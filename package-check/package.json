@@ -1,0 +1,11 @@
+{
+    "name": "package-check",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "typecheck": "tsc --noEmit"
+    },
+    "devDependencies": {
+        "publint": "^0.3.25"
+    }
+}

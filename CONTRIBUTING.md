@@ -67,6 +67,20 @@ The first run pulls the image, which is about 4 GB. The container has no network
 
 Images in `e2e/screenshots` must match exactly. If you change how the chart looks on purpose, run `pnpm e2e --update-snapshots`, open every changed image to check that it is what you meant, run `pnpm e2e` again, and commit the images with your change. On a machine that is not x86-64, the tests run under emulation and are slower.
 
+### Check the packages that users install
+
+Users install the files that `pnpm pack` makes, not the sources in this repository. Tests that run against the sources cannot find a missing file, a wrong entry in `exports`, a lost declaration file or a second copy of core. This command can.
+
+```sh
+pnpm package-check
+```
+
+It builds both packages from scratch, packs them, and inspects the packed files (contents, license, declarations, `'use client'`, paths of the machine that built them, and [publint](https://publint.dev/)). Then it installs only the packed files into two apps in a temporary folder outside the repository, one for core and one for React, and runs the examples of `README.md` as written. It type-checks and builds both apps and draws them in Chromium, Firefox and WebKit. Both apps must use the core that was packed with them, which the command checks by content.
+
+It needs Docker, like `pnpm e2e`, and a network connection to fetch the dependencies of the apps. Do not run it at the same time as `pnpm lint`, `pnpm typecheck`, `pnpm build` or `pnpm e2e`, because they write to the same `dist` folders. Add `--no-browser` to skip the browsers, `--keep-going` to see every problem and not only the first, and `--keep` to keep the temporary folder. The packages are not published to npm, and the command never publishes them.
+
+The first code block after `<!-- example: core -->` and after `<!-- example: react -->` in `README.md` is the example that the apps run. Keep the examples in `README.ja.md` the same, apart from comments.
+
 When you change the behavior, add or update a test. When you change the README, change `README.md` and `README.ja.md` together so that they say the same thing.
 
 ## Open a pull request

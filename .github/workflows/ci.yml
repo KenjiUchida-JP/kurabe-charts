@@ -82,10 +82,45 @@ jobs:
               if: steps.changes.outputs.code == 'true'
               run: pnpm e2e
 
-    # 必須チェックは、このジョブの結果だけで決まる。ブラウザテストを含むすべてのジョブが成功した場合に限り成功とする。
+    # 利用者が導入するもの、つまり pack した配布物だけで、core 単体と React の折れ線が動くかを確かめる。手元の `pnpm package-check` と同じ手順である。
+    # 配布物の検査、リポジトリの外のアプリへの導入、型チェック、ビルド、ブラウザでの表示までを行い、依存の取得にだけ通信を使う。
+    package:
+        runs-on: ubuntu-24.04
+        timeout-minutes: 10
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+                  fetch-depth: 2
+            # README の最小例は、この検証がそのまま実行して確かめる。README を変える PR では省かない。
+            - name: 成果物に影響する変更があるか調べる
+              id: changes
+              run: |
+                  files=$(git diff --name-only --no-renames HEAD^1 HEAD)
+                  if printf '%s\n' "$files" | grep -qvE '^(docs/.*|[^/]+\.md)$' || printf '%s\n' "$files" | grep -qE '^README(\.ja)?\.md$'; then
+                      echo 'code=true' >> "$GITHUB_OUTPUT"
+                  else
+                      echo '文書だけの変更のため、以降の検証を省く。'
+                  fi
+            - name: Node.js、pnpm と依存を用意する
+              if: steps.changes.outputs.code == 'true'
+              uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+              with:
+                  require-lockfile: true
+                  cache: true
+            - name: 版を確認する
+              if: steps.changes.outputs.code == 'true'
+              run: |
+                  test "$(node -v)" = "v$(cat .node-version)"
+                  test "pnpm@$(pnpm --version)" = "$(node -p "require('./package.json').packageManager")"
+            - name: 配布物の検証
+              if: steps.changes.outputs.code == 'true'
+              run: pnpm package-check
+
+    # 必須チェックは、このジョブの結果だけで決まる。ブラウザテストと配布物の検証を含むすべてのジョブが成功した場合に限り成功とする。
     # 先行のジョブが失敗、取り消し、省略のいずれでも、このジョブは省略されずに失敗する。
     check:
-        needs: [lint-and-test, browser]
+        needs: [lint-and-test, browser, package]
         if: ${{ always() }}
         runs-on: ubuntu-24.04
         timeout-minutes: 5
@@ -94,8 +129,11 @@ jobs:
               env:
                   LINT_AND_TEST: ${{ needs.lint-and-test.result }}
                   BROWSER: ${{ needs.browser.result }}
+                  PACKAGE: ${{ needs.package.result }}
               run: |
                   echo "lint-and-test: $LINT_AND_TEST"
                   echo "browser: $BROWSER"
+                  echo "package: $PACKAGE"
                   test "$LINT_AND_TEST" = success
                   test "$BROWSER" = success
+                  test "$PACKAGE" = success

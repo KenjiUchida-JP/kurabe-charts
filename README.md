@@ -18,7 +18,9 @@ Pie charts, scatter plots and other types will follow. Maps, 3D charts and netwo
 
 ## Drawing a line chart
 
-The packages are not on npm yet, so this example runs only inside this repository. The [playground](playground/src/main.ts) shows it in a working page.
+The packages are not published to npm yet, and their names are provisional, so `pnpm add @kurabe-charts/core` does not work yet. CI installs the packed files of both packages into apps outside this repository and runs the two examples on this page as written (see [CONTRIBUTING.md](CONTRIBUTING.md#check-the-packages-that-users-install)). The [playground](playground/src/main.ts) shows the same chart in a working page.
+
+<!-- example: core -->
 
 ```ts
 import { createLineChart } from '@kurabe-charts/core';
@@ -53,7 +55,9 @@ const chart = createLineChart(container, {
 
 ## Using the chart in React
 
-`@kurabe-charts/react` needs React 19, which your app provides. The component takes the same settings as `createLineChart`. Changing the props redraws the chart, and removing the component removes the chart. On the server it renders an empty `div`, and the browser draws the chart after the first render.
+`@kurabe-charts/react` needs React 19, which your app provides. The component takes the same settings as `createLineChart`. Changing the props redraws the chart, and removing the component removes the chart. On the server it renders an empty `div`, and the browser draws the chart after the first render. It is not published to npm yet either.
+
+<!-- example: react -->
 
 ```tsx
 import { LineChart } from '@kurabe-charts/react';

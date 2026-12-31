@@ -9,7 +9,7 @@ export default defineConfig({
         },
     },
     test: {
-        include: ['packages/*/**/*.test.ts', 'e2e/*.test.ts'],
+        include: ['packages/*/**/*.test.ts', 'e2e/*.test.ts', 'package-check/*.test.ts'],
         exclude: ['**/node_modules/**', '**/dist/**'],
     },
 });

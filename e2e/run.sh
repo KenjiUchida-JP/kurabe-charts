@@ -2,6 +2,7 @@
 # Runs the browser tests in the pinned Playwright image, on a laptop and in CI alike.
 # Run it through `pnpm e2e`, which builds the playground first. Arguments go to `playwright test`,
 # for example `pnpm e2e --update-snapshots` or `pnpm e2e --project chromium`.
+# `pnpm package-check` sets E2E_SITE to the apps that it built from the packed files, and E2E_CONFIG to the tests for them.
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -16,8 +17,22 @@ case "$image" in
         exit 2
         ;;
 esac
-if [ ! -f playground/dist/index.html ] || [ ! -f playground/dist/react.html ]; then
-    echo "playground/dist was not found. Run 'pnpm e2e', which builds it first." >&2
+site=${E2E_SITE:-$root/playground/dist}
+config=${E2E_CONFIG:-playwright.config.ts}
+case "$config" in
+    playwright.config.ts | playwright.package.config.ts) ;;
+    *)
+        echo "E2E_CONFIG must be playwright.config.ts or playwright.package.config.ts." >&2
+        exit 2
+        ;;
+esac
+if [ -z "${E2E_SITE:-}" ]; then
+    if [ ! -f playground/dist/index.html ] || [ ! -f playground/dist/react.html ]; then
+        echo "playground/dist was not found. Run 'pnpm e2e', which builds it first." >&2
+        exit 2
+    fi
+elif [ ! -d "$site" ]; then
+    echo "E2E_SITE must be a folder: $site" >&2
     exit 2
 fi
 
@@ -36,7 +51,7 @@ trap 'exit 143' TERM HUP
 pnpm --filter e2e deploy "$work/app" > /dev/null
 find "$work/app" -mindepth 1 -maxdepth 1 ! -name node_modules ! -name package.json -exec rm -rf {} +
 mkdir "$work/app/dist" "$work/app/screenshots" "$work/app/test-results"
-cp -R e2e/tests e2e/playwright.config.ts e2e/serve.ts "$work/app/"
+cp -R e2e/tests e2e/package-tests e2e/playwright.config.ts e2e/playwright.package.config.ts e2e/serve.ts "$work/app/"
 mkdir -p e2e/screenshots e2e/test-results
 rm -rf e2e/test-results/*
 
@@ -55,9 +70,9 @@ docker run --rm --init \
     --env HOME=/tmp \
     ${CI:+--env CI="$CI"} \
     --volume "$work/app:/work:ro" \
-    --volume "$root/playground/dist:/work/dist:ro" \
+    --volume "$site:/work/dist:ro" \
     --volume "$root/e2e/screenshots:/work/screenshots" \
     --volume "$root/e2e/test-results:/work/test-results" \
     --workdir /work \
     "$image" \
-    node node_modules/@playwright/test/cli.js test "$@"
+    node node_modules/@playwright/test/cli.js test --config "$config" "$@"

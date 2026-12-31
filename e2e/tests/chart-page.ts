@@ -66,7 +66,7 @@ export class ChartPage {
         this.svg = page.locator('#chart svg');
     }
 
-    async open(variant: Variant): Promise<void> {
+    async open(variant: { readonly path: string }): Promise<void> {
         await this.page.goto(variant.path);
         await this.svg.waitFor();
         await this.settle();

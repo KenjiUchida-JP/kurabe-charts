@@ -7,5 +7,5 @@
         "allowImportingTsExtensions": true,
         "noEmit": true
     },
-    "include": ["*.ts", "tests"]
+    "include": ["*.ts", "tests", "package-tests"]
 }
