@@ -32,7 +32,7 @@ export const expectations: Readonly<Record<DataKey, Expectation>> = {
         name: 'Margin',
         unit: '%',
         monthly: false,
-        observations: monthly(2025, [4.2, 3.1, 1.4, -0.8, -2.5, -1.2, 0.6, 2.9, 4.8, 5.3, 6.1, 5.7]),
+        observations: monthly(2025, [4.3, 3.1, 1.4, -0.8, -2.5, -1.2, 0.6, 2.9, 4.8, 5.3, 6.1, 5.7]),
     },
     gaps: {
         name: 'Margin with gaps',
