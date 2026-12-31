@@ -16,7 +16,11 @@ const LINE_COLOR = '#3987e5';
 const TITLE_FONT = { 'font-size': 14, 'font-weight': 600 };
 
 /** Used while the chart is hidden and the browser cannot measure text. */
-const APPROXIMATE_CHARACTER_WIDTH = 7;
+const estimateWidth = (text: string): number => {
+    let width = 0;
+    for (const character of text) width += character > '\u2E7F' ? 14 : 8;
+    return width;
+};
 
 const isElement = (value: unknown): value is Element =>
     typeof value === 'object' && value !== null && 'nodeType' in value && value.nodeType === 1;
@@ -100,7 +104,7 @@ export const createLineChart = (container: Element, options: LineChartOptions): 
         svg.append(probe);
         const width = probe.getComputedTextLength();
         probe.remove();
-        return width || text.length * APPROXIMATE_CHARACTER_WIDTH;
+        return width || estimateWidth(text);
     };
 
     /** Measures the container without the current drawing, which could hold it open. */
@@ -116,7 +120,11 @@ export const createLineChart = (container: Element, options: LineChartOptions): 
         assertLineChartOptions(next);
         const attached = svg.parentNode === container;
         if (!attached) container.append(svg);
-        const size = { width: next.width ?? measureContainer(), height: next.height ?? DEFAULT_HEIGHT };
+        const size = {
+            width: next.width ?? measureContainer(),
+            height: next.height ?? DEFAULT_HEIGHT,
+            canWiden: next.width === undefined,
+        };
         let plan: LinePlan;
         try {
             plan = planLineChart(next, size, measureText);
@@ -126,7 +134,7 @@ export const createLineChart = (container: Element, options: LineChartOptions): 
         }
         const [{ name }] = next.series;
 
-        svg.setAttribute('width', String(size.width));
+        svg.setAttribute('width', String(plan.width));
         svg.setAttribute('height', String(size.height));
         svg.setAttribute('aria-label', `${name} (${plan.unit})`);
         svg.replaceChildren(...drawPlan(document, plan));

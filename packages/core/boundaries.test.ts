@@ -38,6 +38,13 @@ describe('core import boundaries', () => {
         expect(await lintCoreSource(code)).toContain('@typescript-eslint/triple-slash-reference');
     });
 
+    it.each(['mts', 'cts', 'tsx'])('applies to .%s files', async (extension) => {
+        const config = (await eslint.calculateConfigForFile(`packages/core/src/file.${extension}`)) as {
+            rules?: Record<string, unknown>;
+        };
+        expect(Object.keys(config.rules ?? {})).toContain('no-restricted-imports');
+    });
+
     it('allows core files and the approved calculation packages', async () => {
         const code = `export * from './line-plan.js';\nexport { scaleLinear } from 'd3-scale';\nexport { line } from 'd3-shape';`;
         expect(await lintCoreSource(code)).toEqual([]);

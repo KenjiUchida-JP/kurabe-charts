@@ -10,7 +10,7 @@ export default defineConfig(
     globalIgnores(['**/dist/', '.claude/worktrees/', '.reports/']),
     js.configs.recommended,
     {
-        files: ['**/*.ts'],
+        files: ['**/*.{ts,tsx,mts,cts}'],
         extends: [tseslint.configs.recommendedTypeChecked],
         languageOptions: {
             parserOptions: {
@@ -20,7 +20,7 @@ export default defineConfig(
         },
     },
     {
-        files: ['packages/core/src/**/*.ts'],
+        files: ['packages/core/src/**/*.{ts,tsx,mts,cts}'],
         ignores: ['**/*.test.ts'],
         rules: {
             'no-restricted-imports': [

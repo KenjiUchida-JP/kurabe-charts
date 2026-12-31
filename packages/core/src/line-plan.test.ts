@@ -88,6 +88,23 @@ describe('planLineChart', () => {
         for (const { label } of timeTicks) expect(label).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     });
 
+    it('shortens timestamps to dates when the full form of both ends does not fit', () => {
+        const start = Date.UTC(2024, 0, 1, 9, 30, 15, 123);
+        const plan = planLineChart(at([start, start + DAY]), { ...size, width: 320 }, measureText);
+
+        expect(labels(plan.timeTicks)).toEqual(['2024-01-01', '2024-01-02']);
+    });
+
+    it('widens an automatic width instead of failing when the labels need more room', () => {
+        const options = monthly([1_000_000_000, 1_200_000_000]);
+
+        expect(() => planLineChart(options, { width: 120, height: 320 }, measureText)).toThrow('width is too small');
+        const plan = planLineChart(options, { width: 120, height: 320, canWiden: true }, measureText);
+        expect(plan.width).toBeGreaterThan(120);
+        expect(plan.plot.right - plan.plot.left).toBeGreaterThanOrEqual(40);
+        expect(planLineChart(options, { ...size, canWiden: true }, measureText).width).toBe(600);
+    });
+
     it('labels a single observation with its own date', () => {
         expect(labels(planLineChart(at([Date.UTC(2024, 4, 15)]), size, measureText).timeTicks)).toEqual(['2024-05-15']);
     });
@@ -109,6 +126,16 @@ describe('planLineChart', () => {
         expect(line?.label).toMatch(/^A very long.*…$/);
         expect(measureText(line?.label ?? '')).toBeLessThanOrEqual(200);
         expect(planLineChart(monthly([1, 2]), size, measureText).lines[0]?.label).toBe('Sales');
+    });
+
+    it('does not split a joined emoji when it shortens a name', () => {
+        const family = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}';
+        const { series: [series], valueAxis } = monthly([1, 2]);
+        const options: LineChartOptions = { series: [{ ...series, name: family.repeat(20) }], valueAxis };
+        const label = planLineChart(options, { ...size, width: 200 }, measureText).lines[0]?.label ?? '';
+
+        expect(label.length).toBeGreaterThan(1);
+        expect(label.slice(0, -1).replaceAll(family, '')).toBe('');
     });
 
     it('shows a readable axis around a constant value', () => {

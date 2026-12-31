@@ -118,6 +118,13 @@ describe('createLineChart', () => {
         expect(container.querySelector('svg')?.getAttribute('width')).toBe('500');
     });
 
+    it('estimates the width of Japanese names while the browser cannot measure text', () => {
+        Object.defineProperty(SVGElement.prototype, 'getComputedTextLength', { configurable: true, value: () => 0 });
+        createLineChart(container, { ...monthly([1, 2], '売上高'.repeat(7)), width: 200 });
+
+        expect(texts(container)[0]).toContain('…');
+    });
+
     it('leaves the page unchanged when the chart cannot be created', () => {
         const before = container.innerHTML;
 

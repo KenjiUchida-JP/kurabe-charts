@@ -10,7 +10,15 @@ export interface AxisTick {
     readonly label: string;
 }
 
+export interface ChartSize {
+    readonly width: number;
+    readonly height: number;
+    /** Allows a wider chart when the axis labels leave no room for the line. */
+    readonly canWiden?: boolean;
+}
+
 export interface LinePlan {
+    readonly width: number;
     readonly plot: {
         readonly left: number;
         readonly right: number;
@@ -40,7 +48,7 @@ const MIN_PLOT_SIZE = 40;
 
 const shorten = (text: string, maxWidth: number, measure: (text: string) => number): string => {
     if (measure(text) <= maxWidth) return text;
-    const characters = Array.from(text);
+    const characters = Array.from(new Intl.Segmenter().segment(text), ({ segment }) => segment);
     const keep = (length: number) => `${characters.slice(0, length).join('')}…`;
     let shortest = 0;
     let longest = characters.length - 1;
@@ -87,7 +95,7 @@ const planValueAxis = (data: readonly LinePoint[], top: number, bottom: number) 
 const planTimeAxis = (
     data: readonly LinePoint[],
     valueLabelWidth: number,
-    width: number,
+    { width: requestedWidth, canWiden = false }: ChartSize,
     measureLabel: (text: string) => number,
 ) => {
     const times = data.map(({ time }) => time);
@@ -97,18 +105,19 @@ const planTimeAxis = (
         return previous ? Math.min(shortest, time.getTime() - previous.getTime()) : shortest;
     }, Infinity);
 
-    const place = (tickTimes: readonly Date[]) => {
-        const labels = formatTimes(tickTimes);
+    const place = (tickTimes: readonly Date[], labels = formatTimes(tickTimes)) => {
         const labelWidth = Math.max(0, ...labels.map(measureLabel));
         const left = Math.max(valueLabelWidth + LABEL_GAP * 2, labelWidth / 2);
-        const right = width - Math.max(LABEL_GAP, labelWidth / 2);
+        const margin = Math.max(LABEL_GAP, labelWidth / 2);
+        const width = canWiden ? Math.max(requestedWidth, left + MIN_PLOT_SIZE + margin) : requestedWidth;
+        const right = width - margin;
         const scale = scaleUtc(domain, [left, right]);
         const ticks = tickTimes.map((time, index) => ({ position: scale(time), label: labels[index] ?? '' }));
         const fits = ticks.every(({ position }, index) => {
             const previous = ticks[index - 1];
             return !previous || position - previous.position >= labelWidth + LABEL_GAP;
         });
-        return { scale, left, right, ticks, fits };
+        return { scale, width, left, right, ticks, fits };
     };
 
     for (let count = Math.min(MAX_TIME_TICKS, times.length); count > 0; count -= 1) {
@@ -120,8 +129,14 @@ const planTimeAxis = (
         if (placed.fits) return placed;
     }
 
-    const ends = place(times.length > 1 ? domain : [domain[0]]);
-    return ends.fits ? ends : place([domain[0]]);
+    if (times.length > 1) {
+        const ends = place(domain);
+        if (ends.fits) return ends;
+        const dates = domain.map((time) => time.toISOString().slice(0, 10));
+        const endDates = place(domain, dates);
+        if (endDates.fits && dates[0] !== dates[1]) return endDates;
+    }
+    return place([domain[0]]);
 };
 
 /** A plot without room would draw changing values as a straight line. */
@@ -135,7 +150,7 @@ const assertPlotSize = (setting: 'width' | 'height', plotSize: number): void => 
 /** Decides every position and label of the chart. It does not touch the DOM. */
 export const planLineChart = (
     options: LineChartOptions,
-    size: { readonly width: number; readonly height: number },
+    size: ChartSize,
     measureText: MeasureText,
 ): LinePlan => {
     const [series] = options.series;
@@ -147,7 +162,7 @@ export const planLineChart = (
 
     const value = planValueAxis(series.data, top, bottom);
     const valueLabelWidth = Math.max(0, ...value.ticks.map(({ label }) => measureLabel(label)));
-    const time = planTimeAxis(series.data, valueLabelWidth, size.width, measureLabel);
+    const time = planTimeAxis(series.data, valueLabelWidth, size, measureLabel);
     assertPlotSize('width', time.right - time.left);
 
     const path = line<LinePoint>()
@@ -155,16 +170,17 @@ export const planLineChart = (
         .y((point) => value.scale(point.value))(series.data);
 
     return {
+        width: time.width,
         plot: { left: time.left, right: time.right, top, bottom },
         timeTicks: time.ticks,
         valueTicks: value.ticks,
         unit: options.valueAxis.unit,
-        unitLabel: shorten(`(${options.valueAxis.unit})`, size.width, measureLabel),
+        unitLabel: shorten(`(${options.valueAxis.unit})`, time.width, measureLabel),
         lines: [
             {
                 id: series.id,
                 name: series.name,
-                label: shorten(series.name, size.width, measureTitle),
+                label: shorten(series.name, time.width, measureTitle),
                 path: path ?? '',
             },
         ],

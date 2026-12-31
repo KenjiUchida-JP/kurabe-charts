@@ -24,9 +24,12 @@ export interface LineChartOptions {
     /** Series to draw. This version accepts exactly one. */
     readonly series: readonly [LineSeries];
     readonly valueAxis: ValueAxisOptions;
-    /** Width in CSS pixels. Defaults to the width of the container when the chart is drawn. */
+    /**
+     * Width in CSS pixels. It throws when the axis labels leave no room for the line.
+     * Defaults to the width of the container when the chart is drawn, or wider if the chart needs more room.
+     */
     readonly width?: number;
-    /** Height in CSS pixels. Defaults to 320. */
+    /** Height in CSS pixels. It throws when there is no room for the line. Defaults to 320. */
     readonly height?: number;
 }
 
