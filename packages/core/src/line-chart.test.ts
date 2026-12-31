@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createLineChart, type LineChartOptions } from './index.js';
 
-const monthly = (values: readonly number[], name = 'Sales'): LineChartOptions => ({
+const monthly = (values: readonly (number | null)[], name = 'Sales'): LineChartOptions => ({
     series: [
         {
             id: 'sales',
@@ -59,6 +59,77 @@ describe('createLineChart', () => {
         expect(texts(container)).toContain('5');
         expect(texts(container)).not.toContain('140');
         expect(container.querySelectorAll('svg')).toHaveLength(1);
+    });
+
+    it('draws a cut in the line as separate stretches and a lone value as a point', () => {
+        createLineChart(container, monthly([1, 2, null, 4, null, 6, 7, 8]));
+
+        const subpaths = (linePath(container) ?? '').split(/(?=M)/);
+        const points = [...container.querySelectorAll('circle[data-isolated-of="sales"]')];
+
+        expect(subpaths.map((subpath) => subpath.match(/[ML]/g)?.length)).toEqual([2, 3]);
+        expect(points).toHaveLength(1);
+        expect(Number(points[0]?.getAttribute('r'))).toBeGreaterThan(2);
+        expect(points[0]?.getAttribute('fill')).toBe(container.querySelector('path')?.getAttribute('stroke'));
+        const [x, y] = [points[0]?.getAttribute('cx'), points[0]?.getAttribute('cy')];
+        expect(subpaths.join('')).not.toContain(`${String(x)},${String(y)}`);
+    });
+
+    it('draws a single value as a point with its date and no line', () => {
+        createLineChart(container, monthly([5]));
+
+        expect(container.querySelectorAll('circle')).toHaveLength(1);
+        expect(container.querySelector('path')?.getAttribute('d')).toBe('');
+        expect(texts(container)).toContain('2024-01-01');
+    });
+
+    it.each([
+        ['no rows', []],
+        ['only missing values', [null, null, null]],
+    ])('shows an empty state for %s', (_, values) => {
+        createLineChart(container, monthly(values));
+
+        expect(texts(container)).toEqual(expect.arrayContaining(['Sales', '(million yen)', 'No data to show']));
+        expect(texts(container)).toHaveLength(3);
+        expect(container.querySelector('path, circle, line')).toBeNull();
+        expect(container.querySelector('svg')?.getAttribute('aria-label')).toBe('Sales (million yen): no data');
+    });
+
+    it('moves between a drawing and an empty state when the data is replaced', () => {
+        const chart = createLineChart(container, monthly([1, 2]));
+
+        chart.update(monthly([null, null]));
+        expect(texts(container)).toContain('No data to show');
+        chart.update(monthly([3, 4, 5]));
+        expect(texts(container)).not.toContain('No data to show');
+        expect(linePath(container)).toMatch(/^M/);
+        expect(container.querySelectorAll('svg')).toHaveLength(1);
+    });
+
+    it('explains an interval that is not supported and keeps the drawing', () => {
+        const chart = createLineChart(container, monthly([1, 2]));
+        const before = container.innerHTML;
+
+        expect(() => { chart.update({ ...monthly([1, 2]), observationInterval: 'week' as 'month' }); }).toThrow(
+            'observationInterval must be "month", but received a string',
+        );
+        expect(container.innerHTML).toBe(before);
+    });
+
+    it('cuts the line at an absent month only when the interval is monthly', () => {
+        const rows = [0, 1, 3, 4].map((month) => ({ time: new Date(Date.UTC(2024, month, 1)), value: month }));
+        const { series, valueAxis } = monthly([]);
+        const [first] = series;
+        const width = 600;
+
+        createLineChart(container, { series: [{ ...first, data: rows }], valueAxis, width, observationInterval: 'month' });
+        expect((linePath(container) ?? '').split(/(?=M)/)).toHaveLength(2);
+
+        const other = document.createElement('div');
+        document.body.append(other);
+        createLineChart(other, { series: [{ ...first, data: rows }], valueAxis, width });
+        expect((linePath(other) ?? '').split(/(?=M)/)).toHaveLength(1);
+        other.remove();
     });
 
     it('keeps the current drawing when an update is invalid', () => {

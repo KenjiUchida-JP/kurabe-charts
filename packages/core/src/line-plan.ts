@@ -1,6 +1,7 @@
 import { scaleLinear, scaleUtc } from 'd3-scale';
 import { line } from 'd3-shape';
-import type { LineChartOptions, LinePoint } from './line-options.js';
+import type { LineChartOptions } from './line-options.js';
+import { splitIntoStretches, type PresentPoint } from './line-segments.js';
 
 /** Returns the width of a text in CSS pixels. Titles are drawn in a larger font than labels. */
 export type MeasureText = (text: string, font: 'label' | 'title') => number;
@@ -35,8 +36,13 @@ export interface LinePlan {
         readonly name: string;
         /** Name to draw, shortened when it does not fit. */
         readonly label: string;
+        /** Stretches of two or more values, each starting with `M`. A cut in the line starts a new stretch. */
         readonly path: string;
+        /** Values with no neighbour on either side. They are drawn as points because a stretch would have no length. */
+        readonly isolated: readonly { readonly x: number; readonly y: number }[];
     }[];
+    /** Text that replaces the plot when there is no value to draw. */
+    readonly emptyMessage?: string;
 }
 
 const HEADER_HEIGHT = 52;
@@ -45,6 +51,7 @@ const LABEL_GAP = 8;
 const VALUE_TICK_SPACING = 48;
 const MAX_TIME_TICKS = 10;
 const MIN_PLOT_SIZE = 40;
+const EMPTY_MESSAGE = 'No data to show';
 
 const shorten = (text: string, maxWidth: number, measure: (text: string) => number): string => {
     if (measure(text) <= maxWidth) return text;
@@ -72,10 +79,10 @@ const formatTimes = (times: readonly Date[]): string[] => {
     return texts;
 };
 
-const planValueAxis = (data: readonly LinePoint[], top: number, bottom: number) => {
+const planValueAxis = (stretches: readonly (readonly PresentPoint[])[], top: number, bottom: number) => {
     let minimum = Infinity;
     let maximum = -Infinity;
-    for (const { value } of data) {
+    for (const { value } of stretches.flat()) {
         minimum = Math.min(minimum, value);
         maximum = Math.max(maximum, value);
     }
@@ -114,7 +121,9 @@ const shortenEnds = (start: Date, end: Date): string[][] => {
 function* listTimeLabels(times: readonly Date[]): Generator<{ tickTimes: readonly Date[]; labels: readonly string[] }> {
     const [start, end] = [times[0], times.at(-1)] as [Date, Date];
     if (times.length === 1) {
-        yield { tickTimes: [start], labels: formatTimes([start]) };
+        // 年や月だけでは、1 点の日付が期間全体に見える。
+        const [label = ''] = formatTimes([start]);
+        yield { tickTimes: [start], labels: [label.length < 10 ? start.toISOString().slice(0, 10) : label] };
         return;
     }
 
@@ -136,12 +145,11 @@ function* listTimeLabels(times: readonly Date[]): Generator<{ tickTimes: readonl
 }
 
 const planTimeAxis = (
-    data: readonly LinePoint[],
+    times: readonly Date[],
     valueLabelWidth: number,
     { width: requestedWidth, canWiden = false }: ChartSize,
     measureLabel: (text: string) => number,
 ) => {
-    const times = data.map(({ time }) => time);
     const domain = [times[0], times.at(-1)] as [Date, Date];
     const duration = domain[1].getTime() - domain[0].getTime();
 
@@ -189,27 +197,55 @@ export const planLineChart = (
     // 描画できる高さがないと、変化する値が平らな線に見える。
     if (bottom - top < MIN_PLOT_SIZE) throw tooSmall('height', MIN_PLOT_SIZE - (bottom - top));
 
-    const value = planValueAxis(series.data, top, bottom);
-    const valueLabelWidth = Math.max(0, ...value.ticks.map(({ label }) => measureLabel(label)));
-    const time = planTimeAxis(series.data, valueLabelWidth, size, measureLabel);
+    const stretches = splitIntoStretches(series.data, options.observationInterval);
+    const describe = (width: number) => ({
+        unit: options.valueAxis.unit,
+        unitLabel: shorten(`(${options.valueAxis.unit})`, width, measureLabel),
+        line: { id: series.id, name: series.name, label: shorten(series.name, width, measureTitle) },
+    });
 
-    const path = line<LinePoint>()
+    if (stretches.length === 0) {
+        const { line: heading, ...unit } = describe(size.width);
+        return {
+            width: size.width,
+            plot: { left: LABEL_GAP, right: size.width - LABEL_GAP, top, bottom },
+            timeTicks: [],
+            valueTicks: [],
+            ...unit,
+            lines: [{ ...heading, path: '', isolated: [] }],
+            emptyMessage: shorten(EMPTY_MESSAGE, size.width, measureLabel),
+        };
+    }
+
+    const value = planValueAxis(stretches, top, bottom);
+    const valueLabelWidth = Math.max(0, ...value.ticks.map(({ label }) => measureLabel(label)));
+    const time = planTimeAxis(
+        series.data.map((point) => point.time),
+        valueLabelWidth,
+        size,
+        measureLabel,
+    );
+
+    const place = (point: PresentPoint) => ({ x: time.scale(point.time), y: value.scale(point.value) });
+    const drawLine = line<PresentPoint>()
         .x((point) => time.scale(point.time))
-        .y((point) => value.scale(point.value))(series.data);
+        .y((point) => value.scale(point.value));
+    const { line: heading, ...unit } = describe(time.width);
 
     return {
         width: time.width,
         plot: { left: time.left, right: time.right, top, bottom },
         timeTicks: time.ticks,
         valueTicks: value.ticks,
-        unit: options.valueAxis.unit,
-        unitLabel: shorten(`(${options.valueAxis.unit})`, time.width, measureLabel),
+        ...unit,
         lines: [
             {
-                id: series.id,
-                name: series.name,
-                label: shorten(series.name, time.width, measureTitle),
-                path: path ?? '',
+                ...heading,
+                path: stretches
+                    .filter((stretch) => stretch.length > 1)
+                    .map((stretch) => drawLine(stretch) ?? '')
+                    .join(''),
+                isolated: stretches.filter((stretch) => stretch.length === 1).map(([only]) => place(only as PresentPoint)),
             },
         ],
     };
