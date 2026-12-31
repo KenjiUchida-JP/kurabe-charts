@@ -1,0 +1,53 @@
+#!/bin/sh
+# sh で起動し、Python からは起動処理を文字列として読み飛ばす。
+""":"
+if command -v uv >/dev/null 2>&1; then
+    exec uv run --no-project --offline python -B "$0" "$@"
+fi
+exec python3 -B "$0" "$@"
+":"""
+
+import argparse
+
+from github_state import check_merge, classify, run, single_issue
+from worktree_state import FAILURES, worktrees
+
+
+def local(number):
+    """手元に残る作業を示す。異常終了した担当の変更を見落とさないために使う。"""
+    try:
+        for _, head, changes in worktrees(number):
+            return {"local": {"head": head, "changes": changes}}
+    except FAILURES:
+        return {"local": "unknown"}
+    return {}
+
+
+def status():
+    repo, issue = single_issue(args.issue)
+    item = {**classify(repo, issue, args.milestone_number), **local(args.issue)}
+    if args.check_merge is not None:
+        return check_merge(item, *args.check_merge)
+    return item
+
+
+parser = argparse.ArgumentParser(
+    description="単一の Issue と、それを閉じる PR の最新状態を表示する。"
+)
+parser.add_argument("issue", type=int)
+parser.add_argument(
+    "--check-merge",
+    nargs=2,
+    metavar=("HEAD", "BASE"),
+    help="検証済みの PR と develop のコミット ID を渡し、マージの条件を確認する。"
+    "満たさなければ終了値 1 を返す",
+)
+parser.add_argument(
+    "--milestone-number",
+    type=int,
+    help="この番号の開いている Milestone に属することも確認する",
+)
+args = parser.parse_args()
+result = run(status)
+if args.check_merge is not None and result["status"] != "waiting_merge":
+    parser.exit(1)

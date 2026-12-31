@@ -1,0 +1,5 @@
+{
+    "軽い": {"model": "gpt-6-luna", "effort": "high"},
+    "標準": {"model": "gpt-6.2-sol", "effort": "medium"},
+    "難しい": {"model": "gpt-6.3-astra", "effort": "high"}
+}

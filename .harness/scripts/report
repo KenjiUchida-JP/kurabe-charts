@@ -1,0 +1,137 @@
+#!/bin/sh
+# sh で起動し、Python からは起動処理を文字列として読み飛ばす。
+""":"
+if command -v uv >/dev/null 2>&1; then
+    exec uv run --no-project --offline python -B "$0" "$@"
+fi
+exec python3 -B "$0" "$@"
+":"""
+
+import argparse
+import base64
+import os
+import re
+import subprocess
+import sys
+from html import escape
+from pathlib import Path
+from string import Template
+from tempfile import TemporaryDirectory
+
+MEDIA = {
+    ".webm": "video/webm",
+    ".mp4": "video/mp4",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+}
+
+
+def destination(number):
+    # Git はメインの作業ツリーを先頭に返す。パスに改行があっても分割しない。
+    records = subprocess.run(
+        ["git", "worktree", "list", "--porcelain", "-z"],
+        capture_output=True,
+        check=True,
+    ).stdout
+    first = records.split(b"\0\0", 1)[0].split(b"\0")
+    label, _, location = first[0].partition(b" ")
+    root = Path(os.fsdecode(location))
+    if label != b"worktree" or not root.is_absolute() or b"bare" in first:
+        sys.exit("メインの作業ツリーが見つかりません。")
+    reports = root / ".reports"
+    page = reports / f"pr-{number}" / "index.html"
+    if any(path.is_symlink() for path in (reports, page.parent, page)):
+        sys.exit("レポートの保存先にシンボリックリンクは使えません。")
+    ignored = subprocess.run(
+        ["git", "-C", root, "check-ignore", "-q", "--", page.relative_to(root)],
+        capture_output=True,
+        check=False,
+    )
+    if ignored.returncode:
+        sys.exit("メインの作業ツリーでレポートが Git の追跡対象外か確認してください。")
+    return page
+
+
+def embed(path, index, total):
+    mime = MEDIA.get(path.suffix.lower())
+    if (
+        path.name.startswith(".env")
+        or path.is_symlink()
+        or ".reports" in path.resolve().parts
+    ):
+        sys.exit("このファイルは添付できません。")
+    if not mime or not path.is_file() or not path.stat().st_size:
+        sys.exit("空でない動画または画像のファイルを指定してください。")
+    if mime.startswith("video/") and total > 1:
+        sys.exit("添付は動画 1 本または画像 2 枚までです。")
+    src = f"data:{mime};base64," + base64.b64encode(path.read_bytes()).decode("ascii")
+    if mime.startswith("video/"):
+        return f'<video controls playsinline preload="metadata" aria-label="動作確認" src="{src}"></video>'
+    label = ("変更前", "変更後")[index] if total == 2 else "動作確認"
+    return f'<figure><img alt="{label}" src="{src}"><figcaption>{label}</figcaption></figure>'
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="ユーザー確認用の HTML をメインの作業ツリーに保存する。"
+    )
+    parser.add_argument("url", help="対象 PR の HTTPS URL")
+    parser.add_argument("--head", required=True, help="検証したコミットの完全な ID")
+    parser.add_argument("--title", required=True, help="利用者にとっての変化を一文で")
+    parser.add_argument(
+        "--change", required=True, action="append", help="主な変更点（最大 3 件）"
+    )
+    parser.add_argument("--tests", required=True, help="テストと動作確認の結果")
+    parser.add_argument(
+        "--unchecked", required=True, help="未確認事項。なければ「なし」"
+    )
+    parser.add_argument(
+        "--media",
+        type=Path,
+        action="append",
+        default=[],
+        help="WebM / MP4 または画像（変更前、変更後の順）",
+    )
+    args = parser.parse_args()
+    pr = re.fullmatch(
+        r"https://[a-zA-Z0-9.-]+/[\w.-]+/[\w.-]+/pull/([1-9][0-9]*)", args.url
+    )
+    if not pr or not re.fullmatch(r"[0-9a-f]{40}", args.head):
+        parser.error("PR の URL とコミット ID を確認してください。")
+    if len(args.change) > 3 or len(args.media) > 2:
+        parser.error("変更点は 3 件、添付は動画 1 本または画像 2 枚までです。")
+    page = destination(pr[1])
+    template = Template(
+        Path(__file__).with_name("report.html").read_text(encoding="utf-8")
+    )
+    html = template.substitute(
+        url=escape(args.url),
+        number=pr[1],
+        head=args.head,
+        short=args.head[:8],
+        title=escape(args.title),
+        tests=escape(args.tests),
+        unchecked=escape(args.unchecked),
+        changes="".join(f"<li>{escape(change)}</li>" for change in args.change),
+        media="".join(
+            embed(path, i, len(args.media)) for i, path in enumerate(args.media)
+        ),
+    )
+    # 完成した 1 ファイルだけを置き換える。失敗時は前回の版を維持する。
+    page.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=page.parent) as folder:
+        pending = Path(folder) / "index.html"
+        pending.write_text(html, encoding="utf-8")
+        pending.replace(page)
+    print(page)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, subprocess.SubprocessError):
+        sys.exit(
+            "レポートを保存できません。Git の状態、添付ファイル、保存先の権限を確認してください。"
+        )
