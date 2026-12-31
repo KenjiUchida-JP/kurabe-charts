@@ -69,7 +69,7 @@ pnpm test
 pnpm build
 ```
 
-The project documents are written in Japanese.
+The project documents are written in Japanese. Issues and pull requests can be written in English or Japanese.
 
 - [Product goals](docs/PRODUCT.md)
 - [Architecture](docs/ARCHITECTURE.md)
@@ -78,4 +78,8 @@ The project documents are written in Japanese.
 
 ## License
 
-The project will be released under the MIT License. The license file has not been added yet.
+Released under the [MIT License](LICENSE).
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). To report a vulnerability, follow [SECURITY.md](SECURITY.md).
