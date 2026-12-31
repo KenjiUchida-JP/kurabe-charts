@@ -57,7 +57,7 @@ pnpm build
 
 Run them one after another. `pnpm lint`, `pnpm typecheck` and `pnpm build` write to the same `packages/core/dist` folder and must not run at the same time. To run a single test file, use `pnpm exec vitest run <part of the path>`.
 
-The browser tests check how the chart looks in Chromium, Firefox and WebKit. They run in a pinned Playwright Docker image, so a laptop and CI draw the same pixels. You need [Docker](https://docs.docker.com/get-started/get-docker/) to run them.
+The browser tests check how the chart looks in Chromium, Firefox and WebKit. They run in a pinned Playwright Docker image, so a laptop and CI draw the same pixels. You need [Docker](https://docs.docker.com/get-started/get-docker/) to run them. The script runs the container as your user, so use a regular (rootful) Docker. Rootless Docker and Podman are not supported.
 
 ```sh
 pnpm e2e

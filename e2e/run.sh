@@ -29,7 +29,10 @@ fi
 # The tests run on a copy of the sources next to their own install of Playwright, so that nothing
 # in the node_modules of this checkout is shared with the container.
 work=$(mktemp -d)
+# dash does not run the EXIT trap when a signal ends the script, so the signals end it through `exit`.
 trap 'rm -rf "$work"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
 pnpm --filter e2e deploy "$work/app" > /dev/null
 find "$work/app" -mindepth 1 -maxdepth 1 ! -name node_modules ! -name package.json -exec rm -rf {} +
 mkdir "$work/app/dist" "$work/app/screenshots" "$work/app/test-results"
