@@ -92,11 +92,12 @@ jobs:
               with:
                   persist-credentials: false
                   fetch-depth: 2
+            # README の最小例は、この検証がそのまま実行して確かめる。README を変える PR では省かない。
             - name: 成果物に影響する変更があるか調べる
               id: changes
               run: |
                   files=$(git diff --name-only --no-renames HEAD^1 HEAD)
-                  if printf '%s\n' "$files" | grep -qvE '^(docs/.*|[^/]+\.md)$'; then
+                  if printf '%s\n' "$files" | grep -qvE '^(docs/.*|[^/]+\.md)$' || printf '%s\n' "$files" | grep -qE '^README(\.ja)?\.md$'; then
                       echo 'code=true' >> "$GITHUB_OUTPUT"
                   else
                       echo '文書だけの変更のため、以降の検証を省く。'
@@ -107,6 +108,11 @@ jobs:
               with:
                   require-lockfile: true
                   cache: true
+            - name: 版を確認する
+              if: steps.changes.outputs.code == 'true'
+              run: |
+                  test "$(node -v)" = "v$(cat .node-version)"
+                  test "pnpm@$(pnpm --version)" = "$(node -p "require('./package.json').packageManager")"
             - name: 配布物の検証
               if: steps.changes.outputs.code == 'true'
               run: pnpm package-check

@@ -120,7 +120,7 @@ playground で、次の操作の結果をブラウザで確かめる。単体テ
 
 - 下書きの PR でも動く。push だけでは動かない。
 - 必須の `check` は、集約するだけのジョブである。`lint-and-test`、`browser`、`package` のどれかが失敗、取り消し、省略のいずれでも、`check` は省略されずに失敗する。ジョブ名 `check` と `inspect` は、ブランチ保護の必須チェックの名前なので変えない。
-- `docs/` とルートの Markdown だけを変えた PR では、`lint-and-test`、`browser`、`package` は検証を省いて成功し、`check` も成功する。`inspect` は省かない。
+- `docs/` とルートの Markdown だけを変えた PR では、`lint-and-test`、`browser`、`package` は検証を省いて成功し、`check` も成功する。ただし `package` は、`README.md` か `README.ja.md` を変える PR では省かない（README の例をそのまま実行して確かめるため）。`inspect` は省かない。
 - 検査は、検出した場合も、検査できなかった場合も失敗する。ただし、ブラウザテスト用のイメージの HIGH だけは、期限つきの一覧で受け入れる（`docs/SECURITY.md`）。定期の検査が失敗すると、GitHub からワークフローの管理者に通知が届く。
 - 定期と手動の実行には、`develop` にあるワークフローが使われる。手動では `gh workflow run security.yml` で起動する。
 - Dependabot は、既知の脆弱性を GitHub 上で通知し、修正の PR を作る。通常の版の更新は行わない。
