@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Kurabe Charts playground</title>
+        <link rel="icon" href="data:," />
+        <link rel="stylesheet" href="/src/style.css" />
+        <script type="module" src="/src/main.ts"></script>
+    </head>
+    <body>
+        <main>
+            <h1>Kurabe Charts playground</h1>
+            <p>All values are synthetic.</p>
+            <form id="controls">
+                <label>
+                    Data
+                    <select name="data">
+                        <option value="revenue">Revenue, 24 months</option>
+                        <option value="margin">Margin, 12 months</option>
+                    </select>
+                </label>
+                <label>
+                    Series name
+                    <input name="name" value="Revenue" required />
+                </label>
+                <button type="button" id="toggle">Remove chart</button>
+            </form>
+            <div id="chart"></div>
+        </main>
+    </body>
+</html>

@@ -1,0 +1,55 @@
+name: CI
+on:
+    pull_request:
+        branches: [develop, main]
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ci-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    check:
+        runs-on: ubuntu-24.04
+        timeout-minutes: 10
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+                  fetch-depth: 2
+            # 必須チェックを保留のまま残さないため、文書だけの変更でもジョブは動かし、以降のステップだけを省く。
+            - name: 成果物に影響する変更があるか調べる
+              id: changes
+              run: |
+                  # 改名を検出させると移動元が一覧に出ず、コードを docs/ へ移す変更を見逃す。
+                  files=$(git diff --name-only --no-renames HEAD^1 HEAD)
+                  if printf '%s\n' "$files" | grep -qvE '^(docs/.*|[^/]+\.md)$'; then
+                      echo 'code=true' >> "$GITHUB_OUTPUT"
+                  else
+                      echo '文書だけの変更のため、以降の検証を省く。'
+                  fi
+            - name: Node.js、pnpm と依存を用意する
+              if: steps.changes.outputs.code == 'true'
+              uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+              with:
+                  require-lockfile: true
+                  cache: true
+            - name: 版を確認する
+              if: steps.changes.outputs.code == 'true'
+              run: |
+                  test "$(node -v)" = "v$(cat .node-version)"
+                  test "pnpm@$(pnpm --version)" = "$(node -p "require('./package.json').packageManager")"
+            - name: lint
+              if: steps.changes.outputs.code == 'true'
+              run: pnpm lint
+            - name: 型チェック
+              if: steps.changes.outputs.code == 'true'
+              run: pnpm typecheck
+            - name: テスト
+              if: steps.changes.outputs.code == 'true'
+              run: pnpm test
+            - name: ビルド
+              if: steps.changes.outputs.code == 'true'
+              run: pnpm build

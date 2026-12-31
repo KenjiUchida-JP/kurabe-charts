@@ -1,0 +1,31 @@
+{
+    "name": "@kurabe-charts/core",
+    "version": "0.0.0",
+    "private": true,
+    "description": "Charts for comparing values without misreading them, usable without a UI framework",
+    "license": "MIT",
+    "type": "module",
+    "sideEffects": false,
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "default": "./dist/index.js"
+        }
+    },
+    "files": [
+        "dist"
+    ],
+    "scripts": {
+        "build": "tsc --project tsconfig.build.json",
+        "dev": "tsc --project tsconfig.build.json --watch --preserveWatchOutput",
+        "typecheck": "tsc --noEmit"
+    },
+    "dependencies": {
+        "d3-scale": "^4.0.3",
+        "d3-shape": "^3.2.1"
+    },
+    "devDependencies": {
+        "@types/d3-scale": "^4.0.9",
+        "@types/d3-shape": "^3.2.0"
+    }
+}
