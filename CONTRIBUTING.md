@@ -87,7 +87,7 @@ The first code block after `<!-- example: core -->` and after `<!-- example: rea
 pnpm perf
 ```
 
-It measures how long the line chart takes to draw and to update with 1,200 months and with 100,000 points, whether memory keeps growing after the chart is removed, and how large the packages are. It runs the pages of the playground in the same pinned Playwright image as `pnpm e2e`, so it needs Docker. The short run takes about two minutes and uses Chromium only. `pnpm perf --full` uses all three browsers and takes about ten minutes. Do not run anything heavy while it runs, and do not run it at the same time as the other commands in this section. Compare results only from the same machine. The `verify` skill (`.agents/skills/verify/SKILL.md`) explains what is measured, how to repeat it and how to read the tables.
+It measures how long the line chart takes to draw and to update with 1,200 months and with 100,000 points, whether memory keeps growing after the chart is removed, and how large the packages are. It runs the pages of the playground in the same pinned Playwright image as `pnpm e2e`, so it needs Docker. The short run takes about two minutes and uses Chromium only. `pnpm perf --full` uses all three browsers and takes about twelve minutes. Do not run anything heavy while it runs, and do not run it at the same time as the other commands in this section. Compare results only from the same machine. The `verify` skill (`.agents/skills/verify/SKILL.md`) explains what is measured, how to repeat it and how to read the tables.
 
 When you change the behavior, add or update a test. When you change the README, change `README.md` and `README.ja.md` together so that they say the same thing.
 
