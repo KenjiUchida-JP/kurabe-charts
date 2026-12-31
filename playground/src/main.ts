@@ -1,5 +1,5 @@
-import { createLineChart, type LineChart, type LineChartOptions } from '@kurabe-charts/core';
-import { datasets, type DatasetKey } from './data.js';
+import { createLineChart, type LineChart } from '@kurabe-charts/core';
+import { chartOptions, datasets, type DatasetKey } from './data.js';
 
 const find = <T extends Element>(selector: string, type: new () => T): T => {
     const element = document.querySelector(selector);
@@ -11,17 +11,11 @@ const container = find('#chart', HTMLDivElement);
 const dataSelect = find('select[name="data"]', HTMLSelectElement);
 const nameInput = find('input[name="name"]', HTMLInputElement);
 const toggle = find('#toggle', HTMLButtonElement);
+const widthSelect = find('select[name="width"]', HTMLSelectElement);
 
 const currentDataset = () => datasets[dataSelect.value as DatasetKey];
 
-const currentOptions = (): LineChartOptions => {
-    const { name, unit, data, observationInterval } = currentDataset();
-    return {
-        series: [{ id: dataSelect.value, name: nameInput.value || name, data }],
-        valueAxis: { unit },
-        ...(observationInterval && { observationInterval }),
-    };
-};
+const currentOptions = () => chartOptions(dataSelect.value as DatasetKey, nameInput.value);
 
 let chart: LineChart | undefined = createLineChart(container, currentOptions());
 
@@ -31,6 +25,10 @@ dataSelect.addEventListener('change', () => {
 });
 
 nameInput.addEventListener('input', () => chart?.update(currentOptions()));
+
+widthSelect.addEventListener('change', () => {
+    container.style.width = widthSelect.value ? `${widthSelect.value}px` : '';
+});
 
 toggle.addEventListener('click', () => {
     if (chart) {

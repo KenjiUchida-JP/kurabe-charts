@@ -103,6 +103,7 @@ const drawPlan = (document: Document, plan: LinePlan): SVGElement[] => {
 
 /**
  * Draws a line chart inside the container, after its existing content.
+ * Unless `width` is given, the chart follows the width of the container as long as it exists.
  * Call `destroy` when the chart is no longer needed.
  */
 export const createLineChart = (container: Element, options: LineChartOptions): LineChart => {
@@ -113,6 +114,9 @@ export const createLineChart = (container: Element, options: LineChartOptions): 
     const svg = createSvgElement(document, 'svg', { role: 'img', 'font-size': 12 });
     svg.style.display = 'block';
     let destroyed = false;
+    let current = options;
+    /** Width of the container at the last drawing, or `undefined` while a fixed width is used. */
+    let measuredWidth: number | undefined;
 
     const measureText: MeasureText = (text, font) => {
         const probe = createSvgElement(document, 'text', font === 'title' ? TITLE_FONT : {}, text);
@@ -135,11 +139,8 @@ export const createLineChart = (container: Element, options: LineChartOptions): 
         assertLineChartOptions(next);
         const attached = svg.parentNode === container;
         if (!attached) container.append(svg);
-        const size = {
-            width: next.width ?? measureContainer(),
-            height: next.height ?? DEFAULT_HEIGHT,
-            canWiden: next.width === undefined,
-        };
+        const canWiden = next.width === undefined;
+        const size = { width: next.width ?? measureContainer(), height: next.height ?? DEFAULT_HEIGHT, canWiden };
         let plan: LinePlan;
         try {
             plan = planLineChart(next, size, measureText);
@@ -153,9 +154,27 @@ export const createLineChart = (container: Element, options: LineChartOptions): 
         svg.setAttribute('height', String(size.height));
         svg.setAttribute('aria-label', `${name} (${plan.unit})${plan.emptyMessage === undefined ? '' : ': no data'}`);
         svg.replaceChildren(...drawPlan(document, plan));
+        current = next;
+        measuredWidth = canWiden ? size.width : undefined;
     };
 
     draw(options);
+
+    const view = document.defaultView;
+    let frame: number | undefined;
+    // Drawing never reports a new size by itself: the container is measured without the drawing,
+    // and the chart is redrawn only when that width differs from the one it was drawn for.
+    const redrawIfResized = (): void => {
+        frame = undefined;
+        if (destroyed || measuredWidth === undefined || measureContainer() === measuredWidth) return;
+        draw(current);
+    };
+    const scheduleRedraw = (): void => {
+        if (view === null || frame !== undefined || measuredWidth === undefined) return;
+        frame = view.requestAnimationFrame(redrawIfResized);
+    };
+    const observer = typeof view?.ResizeObserver === 'function' ? new view.ResizeObserver(scheduleRedraw) : undefined;
+    observer?.observe(container);
 
     return {
         update: (next) => {
@@ -164,6 +183,9 @@ export const createLineChart = (container: Element, options: LineChartOptions): 
         },
         destroy: () => {
             destroyed = true;
+            observer?.disconnect();
+            if (view !== null && frame !== undefined) view.cancelAnimationFrame(frame);
+            frame = undefined;
             svg.remove();
         },
     };

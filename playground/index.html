@@ -11,7 +11,7 @@
     <body>
         <main>
             <h1>Kurabe Charts playground</h1>
-            <p>All values are synthetic.</p>
+            <p>All values are synthetic. This page uses <code>@kurabe-charts/core</code>. <a href="/react.html">Open the React version</a>.</p>
             <form id="controls">
                 <label>
                     Data
@@ -26,6 +26,15 @@
                 <label>
                     Series name
                     <input name="name" value="Revenue" required />
+                </label>
+                <label>
+                    Container width
+                    <select name="width">
+                        <option value="">Fill the page</option>
+                        <option value="480">480 px</option>
+                        <option value="320">320 px</option>
+                        <option value="160">160 px</option>
+                    </select>
                 </label>
                 <button type="button" id="toggle">Remove chart</button>
             </form>

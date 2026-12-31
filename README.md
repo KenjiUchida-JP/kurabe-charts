@@ -4,7 +4,7 @@
 
 A TypeScript charting library for comparing values without misreading them. It aims to be general purpose, starting with charts for financial and time series comparisons.
 
-> **Status:** Early development. The core package can draw a single line chart. There is no npm package yet.
+> **Status:** Early development. The core package and the React package can draw a single line chart. There is no npm package yet.
 
 ## Planned scope
 
@@ -48,7 +48,33 @@ const chart = createLineChart(container, {
 - Write a missing value as `value: null`. The line is cut there, and the value is never drawn as zero or filled in. A value whose neighbours are both missing is drawn as a point.
 - Set `observationInterval: 'month'` to cut the line also at a month that has no row. Each month may have at most one row, and two rows in the same month throw an error. Without it, rows are connected however far apart they are, and only `null` cuts the line.
 - When there is no row or no value, the chart shows "No data to show" instead of axes.
-- Multiple series and automatic resizing are not supported yet. Invalid values, such as `NaN`, throw an error instead of being drawn.
+- Unless you pass `width`, the chart follows the width of its container until you call `chart.destroy()`. It needs at least 160 px and becomes wider than the container below that. Pass `width` to fix it.
+- Multiple series are not supported yet. Invalid values, such as `NaN`, throw an error instead of being drawn.
+
+## Using the chart in React
+
+`@kurabe-charts/react` needs React 19, which your app provides. The component takes the same settings as `createLineChart`. Changing the props redraws the chart, and removing the component removes the chart. On the server it renders an empty `div`, and the browser draws the chart after the first render.
+
+```tsx
+import { LineChart } from '@kurabe-charts/react';
+
+const series = [
+    {
+        id: 'revenue',
+        name: 'Revenue',
+        data: [
+            { time: new Date('2025-01-01'), value: 1200 },
+            { time: new Date('2025-02-01'), value: 1260 },
+            { time: new Date('2025-03-01'), value: 1230 },
+        ],
+    },
+] as const;
+
+export const Revenue = () => <LineChart series={series} valueAxis={{ unit: 'million yen' }} />;
+```
+
+- Define the `series` and `valueAxis` values outside the component, or keep them with `useMemo`. The chart is redrawn whenever one of the props is a new object.
+- Invalid props, such as a `NaN` value, throw an error when React commits the render. Put an error boundary above the chart to show a message. The boundary shows the message until it is reset, so reset it when the props change, for example by changing its `key`. A chart that was already drawn is removed with the error.
 
 ## Development
 
@@ -61,7 +87,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open the local URL that `pnpm dev` prints, usually `http://localhost:5173/`. The page shows a line chart with synthetic monthly data. Press Ctrl+C in the terminal to stop it.
+Open the local URL that `pnpm dev` prints, usually `http://localhost:5173/`. The page shows a line chart with synthetic monthly data. The same chart drawn with the React package is on `/react.html`. Press Ctrl+C in the terminal to stop it.
 
 Run these commands before opening a pull request. The same checks run in CI.
 

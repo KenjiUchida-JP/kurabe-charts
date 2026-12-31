@@ -189,6 +189,199 @@ describe('createLineChart', () => {
         expect(container.querySelector('svg')?.getAttribute('width')).toBe('500');
     });
 
+    describe('following the width of the container', () => {
+        class FakeResizeObserver {
+            static readonly instances: FakeResizeObserver[] = [];
+            observed: Element[] = [];
+            disconnected = false;
+            constructor(readonly callback: () => void) {
+                FakeResizeObserver.instances.push(this);
+            }
+            observe(target: Element) {
+                this.observed.push(target);
+            }
+            disconnect() {
+                this.disconnected = true;
+            }
+            notify() {
+                if (!this.disconnected) this.callback();
+            }
+        }
+
+        let frames: Map<number, () => void>;
+        let nextFrame: number;
+        let available: number;
+        const original = {} as Record<string, unknown>;
+        const view = () => document.defaultView as unknown as Record<string, unknown>;
+        const observer = () => FakeResizeObserver.instances[0] as FakeResizeObserver;
+        const runFrames = () => {
+            const pending = [...frames.values()];
+            frames.clear();
+            for (const callback of pending) callback();
+        };
+        const resizeTo = (width: number) => {
+            available = width;
+            observer().notify();
+            runFrames();
+        };
+        const svgWidth = () => container.querySelector('svg')?.getAttribute('width');
+        const automatic = (): LineChartOptions => {
+            const { series, valueAxis } = monthly([1, 2, 3]);
+            return { series, valueAxis };
+        };
+
+        beforeEach(() => {
+            FakeResizeObserver.instances.length = 0;
+            frames = new Map();
+            nextFrame = 1;
+            available = 600;
+            for (const key of ['ResizeObserver', 'requestAnimationFrame', 'cancelAnimationFrame']) original[key] = view()[key];
+            view().ResizeObserver = FakeResizeObserver;
+            view().requestAnimationFrame = (callback: () => void) => {
+                frames.set(nextFrame, callback);
+                return nextFrame++;
+            };
+            view().cancelAnimationFrame = (id: number) => frames.delete(id);
+            vi.spyOn(container, 'clientWidth', 'get').mockImplementation(() =>
+                Math.max(available, Number(container.querySelector('svg')?.getAttribute('width') ?? 0)),
+            );
+        });
+
+        afterEach(() => {
+            Object.assign(view(), original);
+        });
+
+        it('redraws at the new width when the container is resized, down to a narrow width', () => {
+            createLineChart(container, automatic());
+            expect(svgWidth()).toBe('600');
+
+            resizeTo(1000);
+            expect(svgWidth()).toBe('1000');
+
+            resizeTo(160);
+            expect(svgWidth()).toBe('160');
+            expect(container.querySelector('svg')?.getAttribute('height')).toBe('320');
+            expect(linePath(container)).toMatch(/^M/);
+        });
+
+        it('draws once per frame however many times the size is reported', () => {
+            createLineChart(container, automatic());
+            const drawn = vi.spyOn(container.querySelector('svg') as SVGElement, 'replaceChildren');
+
+            available = 800;
+            for (let count = 0; count < 5; count++) observer().notify();
+            expect(frames.size).toBe(1);
+            runFrames();
+
+            expect(drawn).toHaveBeenCalledTimes(1);
+            expect(svgWidth()).toBe('800');
+        });
+
+        it('does not redraw when its own drawing is what changed the size', () => {
+            createLineChart(container, automatic());
+            const drawn = vi.spyOn(container.querySelector('svg') as SVGElement, 'replaceChildren');
+
+            resizeTo(900);
+            for (let report = 0; report < 3; report++) {
+                observer().notify();
+                runFrames();
+            }
+
+            expect(drawn).toHaveBeenCalledTimes(1);
+            expect(frames.size).toBe(0);
+        });
+
+        it('keeps the width that was asked for and schedules nothing', () => {
+            createLineChart(container, monthly([1, 2, 3]));
+
+            resizeTo(1000);
+
+            expect(svgWidth()).toBe('600');
+            expect(frames.size).toBe(0);
+        });
+
+        it('starts and stops following when an update gives or removes the width', () => {
+            const chart = createLineChart(container, automatic());
+
+            chart.update(monthly([1, 2, 3]));
+            resizeTo(1000);
+            expect(svgWidth()).toBe('600');
+
+            chart.update(automatic());
+            expect(svgWidth()).toBe('1000');
+            resizeTo(700);
+            expect(svgWidth()).toBe('700');
+        });
+
+        it('redraws with the options of the latest update', () => {
+            const chart = createLineChart(container, automatic());
+            chart.update({ ...automatic(), valueAxis: { unit: 'yen' } });
+
+            resizeTo(500);
+
+            expect(texts(container)).toContain('(yen)');
+        });
+
+        it('keeps the drawing when an update is invalid and still follows the container', () => {
+            const chart = createLineChart(container, automatic());
+            expect(() => { chart.update(monthly([1, NaN])); }).toThrow('series[0].data[1].value');
+
+            resizeTo(450);
+
+            expect(svgWidth()).toBe('450');
+            expect(texts(container)).toContain('3.0');
+        });
+
+        it('stops observing and drops the scheduled frame when destroyed', () => {
+            const before = container.innerHTML;
+            const chart = createLineChart(container, automatic());
+            available = 900;
+            observer().notify();
+            expect(frames.size).toBe(1);
+
+            chart.destroy();
+            chart.destroy();
+
+            expect(observer().disconnected).toBe(true);
+            expect(observer().observed).toEqual([container]);
+            expect(frames.size).toBe(0);
+            expect(container.innerHTML).toBe(before);
+        });
+
+        it('does nothing when a frame that was already running arrives after destroy', () => {
+            const chart = createLineChart(container, automatic());
+            available = 900;
+            observer().notify();
+            const [pending] = [...frames.values()];
+
+            chart.destroy();
+            pending?.();
+
+            expect(container.querySelector('svg')).toBeNull();
+        });
+
+        it('observes nothing for a chart that cannot be created', () => {
+            expect(() => createLineChart(container, { ...automatic(), height: 60 })).toThrow('height is too small');
+
+            expect(FakeResizeObserver.instances).toHaveLength(0);
+        });
+
+        it('observes the container once per chart', () => {
+            createLineChart(container, automatic());
+
+            expect(FakeResizeObserver.instances).toHaveLength(1);
+            expect(observer().observed).toEqual([container]);
+        });
+
+        it('still draws where the browser cannot observe sizes', () => {
+            view().ResizeObserver = undefined;
+
+            createLineChart(container, automatic());
+
+            expect(svgWidth()).toBe('600');
+        });
+    });
+
     it('estimates the width of Japanese names while the browser cannot measure text', () => {
         Object.defineProperty(SVGElement.prototype, 'getComputedTextLength', { configurable: true, value: () => 0 });
         createLineChart(container, { ...monthly([1, 2], '売上高'.repeat(7)), width: 200 });
