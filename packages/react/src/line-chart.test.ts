@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { LineChartOptions } from '@kurabe-charts/core';
+import { createLineChart, type LineChartOptions } from '@kurabe-charts/core';
 import { Component, createElement, StrictMode, act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -116,6 +116,22 @@ describe('LineChart', () => {
         expect(path()).toMatch(/^M[\d.,]+L[\d.,]+L[\d.,]+$/);
         expect(texts()).toEqual(expect.arrayContaining(['Sales', '(million yen)', '2024-01', '2024-03', '100', '140']));
         expect(svgs()).toHaveLength(1);
+    });
+
+    it.each([
+        ['values', props([100, 120, 140])],
+        ['a cut and a lone value, monthly', props([1, null, 3, null, null, 6, 7], { observationInterval: 'month' })],
+        ['a fixed size', props([-3, 2, 5, 4], { width: 420, height: 240 })],
+        ['only missing values', props([null, null])],
+    ])('draws exactly what core draws for %s', (_, chart) => {
+        const reference = document.createElement('div');
+        host.after(reference);
+        createLineChart(reference, chart as LineChartOptions);
+
+        render(createElement(LineChart, chart));
+
+        expect(host.innerHTML).toBe(`<div>${reference.innerHTML}</div>`);
+        reference.remove();
     });
 
     it('passes the interval, width and height to core', () => {

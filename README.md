@@ -48,7 +48,7 @@ const chart = createLineChart(container, {
 - Write a missing value as `value: null`. The line is cut there, and the value is never drawn as zero or filled in. A value whose neighbours are both missing is drawn as a point.
 - Set `observationInterval: 'month'` to cut the line also at a month that has no row. Each month may have at most one row, and two rows in the same month throw an error. Without it, rows are connected however far apart they are, and only `null` cuts the line.
 - When there is no row or no value, the chart shows "No data to show" instead of axes.
-- Unless you pass `width`, the chart follows the width of its container until you call `chart.destroy()`. It needs at least 160 px and becomes wider than the container below that. Pass `width` to fix it.
+- Unless you pass `width`, the chart follows the width of its container until you call `chart.destroy()`. It needs at least 160 px and becomes wider than the container below that. Pass `width` to fix it. The width of the container must not depend on the chart: use a block element, or give a flex item `flex: 1` and `min-width: 0`. In a container that shrinks to fit its content, such as an inline-block element or a flex item without `flex: 1`, the chart is drawn at 640 px and does not follow.
 - Multiple series are not supported yet. Invalid values, such as `NaN`, throw an error instead of being drawn.
 
 ## Using the chart in React
