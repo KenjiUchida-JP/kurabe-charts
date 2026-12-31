@@ -3,3 +3,4 @@ packages:
     - playground
     - e2e
     - package-check
+    - perf

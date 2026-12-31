@@ -30,7 +30,7 @@ const restrictImports = (packageName, allowedPackages) => {
 };
 
 export default defineConfig(
-    globalIgnores(['**/dist/', '.claude/worktrees/', '.reports/', 'package-check/apps/']),
+    globalIgnores(['**/dist/', '.claude/worktrees/', '.reports/', 'package-check/apps/', 'perf/entries/']),
     js.configs.recommended,
     {
         files: ['**/*.{ts,tsx,mts,cts}'],

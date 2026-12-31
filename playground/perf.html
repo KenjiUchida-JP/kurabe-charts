@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Kurabe Charts performance page</title>
+        <link rel="icon" href="data:," />
+        <script type="module" src="/src/perf.ts"></script>
+    </head>
+    <body style="margin: 16px; font-family: system-ui, sans-serif">
+        <p>Used by <code>pnpm perf</code>. All values are synthetic. This page uses <code>@kurabe-charts/core</code>.</p>
+        <p>
+            <button type="button" id="mount">Mount</button>
+            <button type="button" id="update">Update</button>
+            <button type="button" id="unmount">Unmount</button>
+            <button type="button" id="nudge">Nudge</button>
+            <span id="marker"></span>
+        </p>
+        <div id="chart" style="width: 760px"></div>
+    </body>
+</html>

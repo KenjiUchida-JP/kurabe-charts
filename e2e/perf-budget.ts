@@ -1,0 +1,16 @@
+const KIBIBYTE = 1024;
+
+/**
+ * The limits for the line chart that the maintainer agreed on (see "性能の扱い" in docs/ARCHITECTURE.md).
+ * Every check reads them from here: the size check in CI, the memory test, and the judgment that `pnpm perf` prints.
+ */
+export const budget = {
+    /** What a package adds to an application, gzipped, with D3 and without React. Equal to the limit passes. */
+    sizeGzipBytes: 25 * KIBIBYTE,
+    /** Growth of the JavaScript heap over a run of drawing and removing. Node and listener counts must not change at all. */
+    heapGrowthBytes: 256 * KIBIBYTE,
+    /** 95th percentile of the time until the main thread has finished the frame, in milliseconds. */
+    frameMs: { months1200: 16.7, points100k: 100 },
+    /** 95th percentile of the time from a click until the result is presented, in milliseconds. */
+    presentedMs: { months1200: 100, points100k: 200 },
+} as const;

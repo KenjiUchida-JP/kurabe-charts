@@ -2,6 +2,7 @@
 # Runs the browser tests in the pinned Playwright image, on a laptop and in CI alike.
 # Run it through `pnpm e2e`, which builds the playground first. Arguments go to `playwright test`,
 # for example `pnpm e2e --update-snapshots` or `pnpm e2e --project chromium`.
+# `pnpm perf` sets E2E_CONFIG to the performance measurements and PERF_MODE to the length of the run.
 # `pnpm package-check` sets E2E_SITE to the apps that it built from the packed files, and E2E_CONFIG to the tests for them.
 set -eu
 
@@ -20,9 +21,9 @@ esac
 site=${E2E_SITE:-$root/playground/dist}
 config=${E2E_CONFIG:-playwright.config.ts}
 case "$config" in
-    playwright.config.ts | playwright.package.config.ts) ;;
+    playwright.config.ts | playwright.package.config.ts | playwright.perf.config.ts) ;;
     *)
-        echo "E2E_CONFIG must be playwright.config.ts or playwright.package.config.ts." >&2
+        echo "E2E_CONFIG must be playwright.config.ts, playwright.package.config.ts or playwright.perf.config.ts." >&2
         exit 2
         ;;
 esac
@@ -51,7 +52,7 @@ trap 'exit 143' TERM HUP
 pnpm --filter e2e deploy "$work/app" > /dev/null
 find "$work/app" -mindepth 1 -maxdepth 1 ! -name node_modules ! -name package.json -exec rm -rf {} +
 mkdir "$work/app/dist" "$work/app/screenshots" "$work/app/test-results"
-cp -R e2e/tests e2e/package-tests e2e/playwright.config.ts e2e/playwright.package.config.ts e2e/serve.ts "$work/app/"
+cp -R e2e/tests e2e/package-tests e2e/perf-tests e2e/perf-stats.ts e2e/perf-budget.ts e2e/playwright.config.ts e2e/playwright.package.config.ts e2e/playwright.perf.config.ts e2e/serve.ts "$work/app/"
 mkdir -p e2e/screenshots e2e/test-results
 rm -rf e2e/test-results/*
 
@@ -69,6 +70,7 @@ docker run --rm --init \
     --tmpfs /tmp \
     --env HOME=/tmp \
     ${CI:+--env CI="$CI"} \
+    ${PERF_MODE:+--env PERF_MODE="$PERF_MODE"} \
     --volume "$work/app:/work:ro" \
     --volume "$site:/work/dist:ro" \
     --volume "$root/e2e/screenshots:/work/screenshots" \

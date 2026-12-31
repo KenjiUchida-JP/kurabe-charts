@@ -1,0 +1,13 @@
+{
+    "name": "perf",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "typecheck": "tsc --noEmit"
+    },
+    "devDependencies": {
+        "@kurabe-charts/core": "workspace:*",
+        "@kurabe-charts/react": "workspace:*",
+        "vite": "^8.4.6"
+    }
+}
