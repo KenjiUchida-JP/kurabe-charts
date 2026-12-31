@@ -19,6 +19,7 @@ describe('core import boundaries', () => {
         ['a private package', `export * from '@example-private/app';`],
         ['a file outside src', `export * from '../../../playground/src/main.js';`],
         ['a file outside src through the current folder', `export * from './../package.json';`],
+        ['the folder above src', `export * from './..';`],
         ['internals of an allowed package', `export * from 'd3-scale/src/linear.js';`],
         ['Node.js built-in modules', `export * from 'node:fs';`],
     ])('rejects %s', async (_, code) => {
@@ -30,6 +31,11 @@ describe('core import boundaries', () => {
         ['an inline import type', `export type Value = import('react').ReactNode;`],
     ])('rejects %s', async (_, code) => {
         expect(await lintCoreSource(code)).toContain('no-restricted-syntax');
+    });
+
+    it('rejects a type reference directive', async () => {
+        const code = `/// <reference types="react" />\nexport {};`;
+        expect(await lintCoreSource(code)).toContain('@typescript-eslint/triple-slash-reference');
     });
 
     it('allows core files and the approved calculation packages', async () => {

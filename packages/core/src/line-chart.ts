@@ -1,5 +1,5 @@
 import { assertLineChartOptions, invalidSetting, type LineChartOptions } from './line-options.js';
-import { planLineChart, type LinePlan } from './line-plan.js';
+import { planLineChart, type LinePlan, type MeasureText } from './line-plan.js';
 
 export interface LineChart {
     /** Redraws the chart with new options. If they are invalid, it throws and keeps the current drawing. */
@@ -10,8 +10,10 @@ export interface LineChart {
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 const FALLBACK_WIDTH = 640;
+const MIN_AUTOMATIC_WIDTH = 160;
 const DEFAULT_HEIGHT = 320;
 const LINE_COLOR = '#3987e5';
+const TITLE_FONT = { 'font-size': 14, 'font-weight': 600 };
 
 /** Used while the chart is hidden and the browser cannot measure text. */
 const APPROXIMATE_CHARACTER_WIDTH = 7;
@@ -23,7 +25,7 @@ const availableWidth = (container: Element): number => {
     const style = container.ownerDocument.defaultView?.getComputedStyle(container);
     const padding = (parseFloat(style?.paddingLeft ?? '') || 0) + (parseFloat(style?.paddingRight ?? '') || 0);
     const width = container.clientWidth - padding;
-    return width > 0 ? width : FALLBACK_WIDTH;
+    return width > 0 ? Math.max(width, MIN_AUTOMATIC_WIDTH) : FALLBACK_WIDTH;
 };
 
 type Attributes = Readonly<Record<string, string | number>>;
@@ -44,14 +46,19 @@ const drawPlan = (document: Document, plan: LinePlan): SVGElement[] => {
     const { plot } = plan;
     const text = (attributes: Attributes, content: string) =>
         createSvgElement(document, 'text', { fill: 'currentColor', ...attributes }, content);
+    const heading = (attributes: Attributes, content: string, fullText: string) => {
+        const element = text(attributes, content);
+        if (content !== fullText) element.append(createSvgElement(document, 'title', {}, fullText));
+        return element;
+    };
     const rule = (x1: number, y1: number, x2: number, y2: number, opacity: number) =>
         createSvgElement(document, 'line', {
             x1, y1, x2, y2, stroke: 'currentColor', 'stroke-opacity': opacity,
         });
 
     return [
-        ...plan.lines.map(({ name }) => text({ x: 0, y: 16, 'font-size': 14, 'font-weight': 600 }, name)),
-        text({ x: 0, y: 38 }, `(${plan.unit})`),
+        ...plan.lines.map(({ name, label }) => heading({ x: 0, y: 16, ...TITLE_FONT }, label, name)),
+        heading({ x: 0, y: 38 }, plan.unitLabel, `(${plan.unit})`),
         ...plan.valueTicks.flatMap(({ position, label }) => [
             rule(plot.left, position, plot.right, position, 0.15),
             text({ x: plot.left - 8, y: position, 'text-anchor': 'end', 'dominant-baseline': 'middle' }, label),
@@ -88,22 +95,35 @@ export const createLineChart = (container: Element, options: LineChartOptions): 
     svg.style.display = 'block';
     let destroyed = false;
 
-    const measureText = (text: string): number => {
-        const probe = createSvgElement(document, 'text', {}, text);
+    const measureText: MeasureText = (text, font) => {
+        const probe = createSvgElement(document, 'text', font === 'title' ? TITLE_FONT : {}, text);
         svg.append(probe);
         const width = probe.getComputedTextLength();
         probe.remove();
         return width || text.length * APPROXIMATE_CHARACTER_WIDTH;
     };
 
+    /** Measures the container without the current drawing, which could hold it open. */
+    const measureContainer = (): number => {
+        const previousWidth = svg.getAttribute('width');
+        svg.setAttribute('width', '0');
+        const width = availableWidth(container);
+        if (previousWidth !== null) svg.setAttribute('width', previousWidth);
+        return width;
+    };
+
     const draw = (next: LineChartOptions): void => {
         assertLineChartOptions(next);
-        const size = {
-            width: next.width ?? availableWidth(container),
-            height: next.height ?? DEFAULT_HEIGHT,
-        };
-        if (svg.parentNode !== container) container.append(svg);
-        const plan = planLineChart(next, size, measureText);
+        const attached = svg.parentNode === container;
+        if (!attached) container.append(svg);
+        const size = { width: next.width ?? measureContainer(), height: next.height ?? DEFAULT_HEIGHT };
+        let plan: LinePlan;
+        try {
+            plan = planLineChart(next, size, measureText);
+        } catch (error) {
+            if (!attached) svg.remove();
+            throw error;
+        }
         const [{ name }] = next.series;
 
         svg.setAttribute('width', String(size.width));

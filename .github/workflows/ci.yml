@@ -23,7 +23,8 @@ jobs:
             - name: 成果物に影響する変更があるか調べる
               id: changes
               run: |
-                  files=$(git diff --name-only HEAD^1 HEAD)
+                  # 改名を検出させると移動元が一覧に出ず、コードを docs/ へ移す変更を見逃す。
+                  files=$(git diff --name-only --no-renames HEAD^1 HEAD)
                   if printf '%s\n' "$files" | grep -qvE '^(docs/.*|[^/]+\.md)$'; then
                       echo 'code=true' >> "$GITHUB_OUTPUT"
                   else

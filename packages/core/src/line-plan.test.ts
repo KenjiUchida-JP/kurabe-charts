@@ -5,6 +5,13 @@ import { planLineChart } from './line-plan.js';
 const measureText = (text: string) => text.length * 7;
 const size = { width: 600, height: 320 };
 
+const DAY = 24 * 60 * 60 * 1000;
+
+const at = (times: readonly number[]): LineChartOptions => ({
+    series: [{ id: 'sales', name: 'Sales', data: times.map((time, index) => ({ time: new Date(time), value: index })) }],
+    valueAxis: { unit: 'million yen' },
+});
+
 const monthly = (values: readonly number[], startYear = 2024): LineChartOptions => ({
     series: [
         {
@@ -63,6 +70,45 @@ describe('planLineChart', () => {
             expect(tick.position + half).toBeLessThanOrEqual(width);
         }
         expect(plot.left).toBeGreaterThan(Math.max(...valueTicks.map(({ label }) => measureText(label))));
+    });
+
+    it('labels the first and last observation when no round date fits', () => {
+        const times = [2, 4, 7, 10].map((month) => Date.UTC(2024, month, 1));
+        const plan = planLineChart(at(times), { ...size, width: 160 }, measureText);
+
+        expect(labels(plan.timeTicks)).toEqual(['2024-03', '2024-11']);
+        expect(plan.timeTicks.map(({ position }) => position)).toEqual([plan.plot.left, plan.plot.right]);
+    });
+
+    it.each([2, 3, 5])('does not put ticks between %i daily observations', (days) => {
+        const times = Array.from({ length: days }, (_, day) => Date.UTC(2024, 0, 1) + day * DAY);
+        const { timeTicks } = planLineChart(at(times), size, measureText);
+
+        expect(timeTicks.length).toBeGreaterThan(1);
+        for (const { label } of timeTicks) expect(label).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    });
+
+    it('labels a single observation with its own date', () => {
+        expect(labels(planLineChart(at([Date.UTC(2024, 4, 15)]), size, measureText).timeTicks)).toEqual(['2024-05-15']);
+    });
+
+    it.each([
+        ['height', { width: 600, height: 60 }],
+        ['width', { width: 60, height: 320 }],
+    ])('rejects a %s that would flatten the line', (setting, small) => {
+        expect(() => planLineChart(monthly([1, 2]), small, measureText)).toThrow(`${setting} is too small`);
+    });
+
+    it('shortens a name that does not fit and keeps the full name', () => {
+        const name = 'A very long series name that cannot fit in a narrow chart';
+        const { series: [series], valueAxis } = monthly([1, 2]);
+        const options: LineChartOptions = { series: [{ ...series, name }], valueAxis };
+        const [line] = planLineChart(options, { ...size, width: 200 }, measureText).lines;
+
+        expect(line?.name).toBe(name);
+        expect(line?.label).toMatch(/^A very long.*…$/);
+        expect(measureText(line?.label ?? '')).toBeLessThanOrEqual(200);
+        expect(planLineChart(monthly([1, 2]), size, measureText).lines[0]?.label).toBe('Sales');
     });
 
     it('shows a readable axis around a constant value', () => {

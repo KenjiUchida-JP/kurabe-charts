@@ -33,12 +33,15 @@ export interface LineChartOptions {
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
     typeof value === 'object' && value !== null;
 
+/** Unlike `instanceof`, this also accepts dates created in another window. */
+const isDate = (value: unknown): value is Date => Object.prototype.toString.call(value) === '[object Date]';
+
 /** Describes the kind of a value without repeating its content. */
 const describeKind = (value: unknown): string => {
     if (value === undefined || value === null || value === 0) return String(value);
     if (value === '') return 'an empty string';
     if (Array.isArray(value)) return `an array of length ${String(value.length)}`;
-    if (value instanceof Date) return Number.isNaN(value.getTime()) ? 'an invalid Date' : 'a Date';
+    if (isDate(value)) return Number.isNaN(value.getTime()) ? 'an invalid Date' : 'a Date';
     if (typeof value === 'number') {
         if (!Number.isFinite(value)) return String(value);
         return value < 0 ? 'a negative number' : 'a number';
@@ -69,7 +72,7 @@ const assertData = (setting: string, data: unknown): void => {
         const name = `${setting}[${String(index)}]`;
         if (!isRecord(point)) throw invalidSetting(name, 'an object', point, 'Pass a { time, value } object.');
         const { time, value } = point;
-        if (!(time instanceof Date) || Number.isNaN(time.getTime())) {
+        if (!isDate(time) || Number.isNaN(time.getTime())) {
             throw invalidSetting(`${name}.time`, 'a valid Date', time, 'Convert it to a Date first.');
         }
         if (time.getTime() <= previousTime) {

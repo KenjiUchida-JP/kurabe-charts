@@ -105,6 +105,26 @@ describe('createLineChart', () => {
         expect(container.querySelector('svg')?.getAttribute('width')).toBe('440');
     });
 
+    it('is not held open by its previous width when the container shrinks', () => {
+        let available = 900;
+        vi.spyOn(container, 'clientWidth', 'get').mockImplementation(() =>
+            Math.max(available, Number(container.querySelector('svg')?.getAttribute('width') ?? 0)),
+        );
+        const { series, valueAxis } = monthly([1, 2]);
+        const chart = createLineChart(container, { series, valueAxis });
+        available = 500;
+        chart.update({ series, valueAxis });
+
+        expect(container.querySelector('svg')?.getAttribute('width')).toBe('500');
+    });
+
+    it('leaves the page unchanged when the chart cannot be created', () => {
+        const before = container.innerHTML;
+
+        expect(() => createLineChart(container, { ...monthly([1, 2]), height: 60 })).toThrow('height is too small');
+        expect(container.innerHTML).toBe(before);
+    });
+
     it('explains a missing container', () => {
         expect(() => createLineChart(null as unknown as Element, monthly([1, 2]))).toThrow(
             'container must be an Element, but received null',

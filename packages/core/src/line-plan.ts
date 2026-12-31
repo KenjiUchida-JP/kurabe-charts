@@ -2,8 +2,8 @@ import { scaleLinear, scaleUtc } from 'd3-scale';
 import { line } from 'd3-shape';
 import type { LineChartOptions, LinePoint } from './line-options.js';
 
-/** Returns the width of a text in CSS pixels. */
-export type MeasureText = (text: string) => number;
+/** Returns the width of a text in CSS pixels. Titles are drawn in a larger font than labels. */
+export type MeasureText = (text: string, font: 'label' | 'title') => number;
 
 export interface AxisTick {
     readonly position: number;
@@ -20,9 +20,13 @@ export interface LinePlan {
     readonly timeTicks: readonly AxisTick[];
     readonly valueTicks: readonly AxisTick[];
     readonly unit: string;
+    /** Unit to draw, shortened when it does not fit. */
+    readonly unitLabel: string;
     readonly lines: readonly {
         readonly id: string;
         readonly name: string;
+        /** Name to draw, shortened when it does not fit. */
+        readonly label: string;
         readonly path: string;
     }[];
 }
@@ -32,6 +36,21 @@ const FOOTER_HEIGHT = 28;
 const LABEL_GAP = 8;
 const VALUE_TICK_SPACING = 48;
 const MAX_TIME_TICKS = 10;
+const MIN_PLOT_SIZE = 40;
+
+const shorten = (text: string, maxWidth: number, measure: (text: string) => number): string => {
+    if (measure(text) <= maxWidth) return text;
+    const characters = Array.from(text);
+    const keep = (length: number) => `${characters.slice(0, length).join('')}…`;
+    let shortest = 0;
+    let longest = characters.length - 1;
+    while (shortest < longest) {
+        const middle = Math.ceil((shortest + longest) / 2);
+        if (measure(keep(middle)) <= maxWidth) shortest = middle;
+        else longest = middle - 1;
+    }
+    return keep(shortest);
+};
 
 /** Uses the shortest ISO 8601 form that still tells every tick apart. */
 const formatTimes = (times: readonly Date[]): string[] => {
@@ -69,26 +88,48 @@ const planTimeAxis = (
     data: readonly LinePoint[],
     valueLabelWidth: number,
     width: number,
-    measureText: MeasureText,
+    measureLabel: (text: string) => number,
 ) => {
     const times = data.map(({ time }) => time);
     const domain = [times[0], times.at(-1)] as [Date, Date];
+    const shortestInterval = times.reduce((shortest, time, index) => {
+        const previous = times[index - 1];
+        return previous ? Math.min(shortest, time.getTime() - previous.getTime()) : shortest;
+    }, Infinity);
 
-    // 観測点より細かい目盛りは、データのない時点に値があるように見えるため出さない。
-    for (let count = Math.min(MAX_TIME_TICKS, times.length); ; count -= 1) {
-        const tickTimes = scaleUtc(domain, [0, 1]).ticks(count);
+    const place = (tickTimes: readonly Date[]) => {
         const labels = formatTimes(tickTimes);
-        const labelWidth = Math.max(0, ...labels.map(measureText));
+        const labelWidth = Math.max(0, ...labels.map(measureLabel));
         const left = Math.max(valueLabelWidth + LABEL_GAP * 2, labelWidth / 2);
-        const right = Math.max(left, width - Math.max(LABEL_GAP, labelWidth / 2));
+        const right = width - Math.max(LABEL_GAP, labelWidth / 2);
         const scale = scaleUtc(domain, [left, right]);
         const ticks = tickTimes.map((time, index) => ({ position: scale(time), label: labels[index] ?? '' }));
         const fits = ticks.every(({ position }, index) => {
             const previous = ticks[index - 1];
             return !previous || position - previous.position >= labelWidth + LABEL_GAP;
         });
-        if (fits || count <= 1) return { scale, left, right, ticks: fits ? ticks : ticks.slice(0, 1) };
+        return { scale, left, right, ticks, fits };
+    };
+
+    for (let count = Math.min(MAX_TIME_TICKS, times.length); count > 0; count -= 1) {
+        const tickTimes = scaleUtc(domain, [0, 1]).ticks(count);
+        const [first, second] = tickTimes;
+        // 目盛りが 1 つでは期間を読み取れず、観測間隔より細かいと、ない観測があるように見える。
+        if (!first || !second || second.getTime() - first.getTime() < shortestInterval) continue;
+        const placed = place(tickTimes);
+        if (placed.fits) return placed;
     }
+
+    const ends = place(times.length > 1 ? domain : [domain[0]]);
+    return ends.fits ? ends : place([domain[0]]);
+};
+
+/** A plot without room would draw changing values as a straight line. */
+const assertPlotSize = (setting: 'width' | 'height', plotSize: number): void => {
+    if (plotSize >= MIN_PLOT_SIZE) return;
+    throw new RangeError(
+        `${setting} is too small to draw the line next to its axis labels. Pass at least ${String(Math.ceil(MIN_PLOT_SIZE - plotSize))} more pixels.`,
+    );
 };
 
 /** Decides every position and label of the chart. It does not touch the DOM. */
@@ -98,12 +139,16 @@ export const planLineChart = (
     measureText: MeasureText,
 ): LinePlan => {
     const [series] = options.series;
+    const measureLabel = (text: string) => measureText(text, 'label');
+    const measureTitle = (text: string) => measureText(text, 'title');
     const top = HEADER_HEIGHT;
-    const bottom = Math.max(top, size.height - FOOTER_HEIGHT);
+    const bottom = size.height - FOOTER_HEIGHT;
+    assertPlotSize('height', bottom - top);
 
     const value = planValueAxis(series.data, top, bottom);
-    const valueLabelWidth = Math.max(0, ...value.ticks.map(({ label }) => measureText(label)));
-    const time = planTimeAxis(series.data, valueLabelWidth, size.width, measureText);
+    const valueLabelWidth = Math.max(0, ...value.ticks.map(({ label }) => measureLabel(label)));
+    const time = planTimeAxis(series.data, valueLabelWidth, size.width, measureLabel);
+    assertPlotSize('width', time.right - time.left);
 
     const path = line<LinePoint>()
         .x((point) => time.scale(point.time))
@@ -114,6 +159,14 @@ export const planLineChart = (
         timeTicks: time.ticks,
         valueTicks: value.ticks,
         unit: options.valueAxis.unit,
-        lines: [{ id: series.id, name: series.name, path: path ?? '' }],
+        unitLabel: shorten(`(${options.valueAxis.unit})`, size.width, measureLabel),
+        lines: [
+            {
+                id: series.id,
+                name: series.name,
+                label: shorten(series.name, size.width, measureTitle),
+                path: path ?? '',
+            },
+        ],
     };
 };

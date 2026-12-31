@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { assertLineChartOptions } from './line-options.js';
 
@@ -15,6 +16,11 @@ const optionsWith = (series: object = {}, rest: object = {}) => ({
 describe('assertLineChartOptions', () => {
     it('accepts valid options', () => {
         expect(() => { assertLineChartOptions(optionsWith({}, { width: 600, height: 300 })); }).not.toThrow();
+    });
+
+    it('accepts dates created in another window', () => {
+        const time: unknown = runInNewContext('new Date(0)');
+        expect(() => { assertLineChartOptions(optionsWith({ data: [{ time, value: 1 }] })); }).not.toThrow();
     });
 
     it.each([

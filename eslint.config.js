@@ -28,11 +28,15 @@ export default defineConfig(
                 {
                     patterns: [
                         {
-                            regex: '^(?!(?:\\./(?!.*\\.\\./).+|d3-scale|d3-shape)$)',
+                            regex: '^(?!(?:\\./(?!(?:.*/)?\\.\\.(?:/|$)).+|d3-scale|d3-shape)$)',
                             message: CORE_IMPORT_MESSAGE,
                         },
                     ],
                 },
+            ],
+            '@typescript-eslint/triple-slash-reference': [
+                'error',
+                { lib: 'never', path: 'never', types: 'never' },
             ],
             'no-restricted-syntax': [
                 'error',
