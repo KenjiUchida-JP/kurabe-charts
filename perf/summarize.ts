@@ -2,7 +2,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { median, summarize } from '../e2e/perf-stats.ts';
-import type { Sizes } from './size.ts';
+import { budget } from '../e2e/perf-budget.ts';
+import { judgeSizes, type Sizes } from './size.ts';
 
 // Turns the sessions that `pnpm perf` saved into tables. Run `node perf/summarize.ts [files]` to read them again.
 // With more than one session, it also shows how much the results differ between sessions.
@@ -194,6 +195,55 @@ export const sizeTable = (sizes: Sizes): string =>
         ],
     );
 
+export interface Verdict {
+    readonly item: string;
+    readonly value: string;
+    readonly limit: string;
+    readonly ok: boolean;
+}
+
+/**
+ * Judges a session against the agreed limits in e2e/perf-budget.ts. Time is judged in Chromium, with the 95th percentile.
+ * A short session has fewer than 20 values per series, so its 95th percentile is the largest value and is stricter.
+ */
+export const judgeBudget = (session: Session): Verdict[] => {
+    const verdicts: Verdict[] = [];
+    const chromium = session.timing.filter(({ browser }) => browser === 'chromium');
+    /** A series that was not measured is `NaN`, and no limit is met by it. */
+    const sizeOf = (samples: readonly TimedSample[]) => (samples.length === 0 ? Number.NaN : summarize(samples.map(({ shown }) => shown)).p95);
+    for (const result of chromium) {
+        const dataset = result.dataset as keyof typeof budget.frameMs;
+        const frame: readonly (readonly [string, readonly TimedSample[]])[] =
+            dataset === 'months1200'
+                ? [['first display, processor idle before', result.firstIdle], ['data update, processor idle before', result.updateIdle], ['first display, 4 times slower main thread', result.slow.first], ['data update, 4 times slower main thread', result.slow.update]]
+                : [['first display', result.first], ['data update', result.update], ['first display, processor idle before', result.firstIdle], ['data update, processor idle before', result.updateIdle]];
+        for (const [label, samples] of frame) {
+            const value = sizeOf(samples);
+            verdicts.push({ item: `${result.variant}, ${result.dataset}: ${label}, frame p95`, value: Number.isNaN(value) ? 'not measured' : `${ms(value)} ms`, limit: `${String(budget.frameMs[dataset])} ms`, ok: value <= budget.frameMs[dataset] });
+        }
+        for (const key of ['first', 'update'] as const) {
+            const value = summarize(result.presented[key].map((time) => time ?? UNREPORTED)).p95;
+            verdicts.push({ item: `${result.variant}, ${result.dataset}: ${key === 'first' ? 'draw' : 'update'}, presented p95`, value: `${ms(value)} ms`, limit: `${String(budget.presentedMs[dataset])} ms`, ok: value <= budget.presentedMs[dataset] });
+        }
+    }
+    for (const result of session.memory.filter(({ cycleMode }) => cycleMode === 'normal')) {
+        const { heapBytesTotal, countsChanged } = result.growth;
+        verdicts.push({
+            item: `${result.variant}, ${result.dataset}: after ${String(result.checkpoints.at(-1)?.cycles)} cycles, heap growth, nodes and listeners`,
+            value: `${kib(heapBytesTotal)}${countsChanged ? ', nodes or listeners changed' : ''}`,
+            limit: `${kib(budget.heapGrowthBytes)}, no change`,
+            ok: heapBytesTotal < budget.heapGrowthBytes && !countsChanged,
+        });
+    }
+    for (const verdict of judgeSizes({ core: session.sizes.core.added, react: session.sizes.react.added })) {
+        verdicts.push({ item: `${verdict.name}: added to an app, gzip`, value: kib(verdict.gzipBytes), limit: kib(verdict.limitBytes), ok: verdict.ok });
+    }
+    return verdicts;
+};
+
+export const budgetTable = (verdicts: readonly Verdict[]): string =>
+    table(['item', 'measured', 'limit', 'result'], verdicts.map(({ item, value, limit, ok }) => [item, value, limit, ok ? 'ok' : 'OVER']));
+
 export const environmentText = (session: Session): string =>
     Object.entries(session.environments)
         .map(([browser, environment]) => `- ${browser}: ${JSON.stringify(environment)}`)
@@ -216,6 +266,8 @@ export const sessionReport = (session: Session): string =>
         memoryTable(session),
         '### Size',
         sizeTable(session.sizes),
+        '### Agreed limits',
+        budgetTable(judgeBudget(session)),
     ].join('\n\n');
 
 /** The range of a value across sessions, relative to its mean. */

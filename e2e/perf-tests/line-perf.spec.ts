@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { CDPSession, Page } from '@playwright/test';
 import { judgeGrowth, summarize, type Checkpoint } from '../perf-stats.ts';
 import { expect, test } from '../tests/chart-page.ts';
+import { budget } from '../perf-budget.ts';
 import { machineDescription } from './environment.ts';
 import type { CycleMode, PageSample, PerfDatasetKey } from './perf-api.ts';
 
@@ -69,7 +70,7 @@ const plans: Readonly<Record<'quick' | 'full', Readonly<Record<PerfDatasetKey, P
 const SLOWDOWN = 4;
 
 /** Growth of the heap over a run, in bytes, that counts as growing. See the `verify` skill for how it was chosen. */
-const GROWTH_THRESHOLD = 256 * 1024;
+const GROWTH_THRESHOLD = budget.heapGrowthBytes;
 
 const variants = [
     { name: 'core', path: '/perf.html' },

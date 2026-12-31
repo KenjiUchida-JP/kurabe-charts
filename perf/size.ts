@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 import { build } from 'vite';
+import { budget } from '../e2e/perf-budget.ts';
 
 // Measures the two sizes that matter to the people who install a package: the files that are published, and what the
 // package adds to an application once the application's bundler has taken what it uses and compressed the result.
@@ -87,13 +88,64 @@ const added = async (entry: string, alias: Readonly<Record<string, string>> = {}
     };
 };
 
-export const measureSizes = async (): Promise<Sizes> => ({
-    core: { published: published('packages/core'), added: await added('core.ts') },
-    react: { published: published('packages/react'), added: await added('react.ts') },
-    d3Only: await added('d3.ts', {
-        'd3-scale': packageFile('packages/core', 'd3-scale'),
-        'd3-shape': packageFile('packages/core', 'd3-shape'),
-    }),
+const d3Alias = () => ({
+    'd3-scale': packageFile('packages/core', 'd3-scale'),
+    'd3-shape': packageFile('packages/core', 'd3-shape'),
 });
+
+/** What the packages add to an application. It is all that the size check needs, so it does not pack the packages. */
+export const measureAddedSizes = async (): Promise<{ readonly core: AddedSize; readonly react: AddedSize; readonly d3Only: AddedSize }> => ({
+    core: await added('core.ts'),
+    react: await added('react.ts'),
+    d3Only: await added('d3.ts', d3Alias()),
+});
+
+export const measureSizes = async (): Promise<Sizes> => {
+    const sizes = await measureAddedSizes();
+    return {
+        core: { published: published('packages/core'), added: sizes.core },
+        react: { published: published('packages/react'), added: sizes.react },
+        d3Only: sizes.d3Only,
+    };
+};
+
+export interface SizeVerdict {
+    readonly name: 'core' | 'react';
+    readonly gzipBytes: number;
+    readonly limitBytes: number;
+    readonly ok: boolean;
+    readonly message: string;
+}
+
+/** A size within the limit passes, and so does a size equal to it. A size that is not a positive number was not measured, and fails. */
+export const judgeSizes = (
+    sizes: Readonly<Record<'core' | 'react', { readonly gzipBytes: number }>>,
+    limitBytes: number = budget.sizeGzipBytes,
+): SizeVerdict[] =>
+    (['core', 'react'] as const).map((name) => {
+        const { gzipBytes } = sizes[name];
+        const measured = Number.isFinite(gzipBytes) && gzipBytes > 0;
+        const ok = measured && gzipBytes <= limitBytes;
+        const kib = (bytes: number) => `${(bytes / 1024).toFixed(2)} KiB`;
+        const message = !measured
+            ? `${name}: the size could not be measured (${String(gzipBytes)} bytes)`
+            : ok
+              ? `${name}: ${kib(gzipBytes)} gzipped, within the limit of ${kib(limitBytes)}`
+              : `${name}: ${kib(gzipBytes)} gzipped is over the limit of ${kib(limitBytes)} by ${kib(gzipBytes - limitBytes)}`;
+        return { name, gzipBytes, limitBytes, ok, message };
+    });
+
+/** Measures and judges. It fails when a package is over the limit, and when the size cannot be measured. */
+export const checkSizes = async (
+    measure: () => Promise<Record<'core' | 'react', { readonly gzipBytes: number }>> = measureAddedSizes,
+    limitBytes: number = budget.sizeGzipBytes,
+): Promise<{ readonly exitCode: 0 | 1; readonly lines: string[] }> => {
+    try {
+        const verdicts = judgeSizes(await measure(), limitBytes);
+        return { exitCode: verdicts.every(({ ok }) => ok) ? 0 : 1, lines: verdicts.map(({ ok, message }) => `${ok ? 'ok' : 'NG'}: ${message}`) };
+    } catch (error) {
+        return { exitCode: 1, lines: [`NG: the size could not be measured: ${(error instanceof Error ? error.message : String(error)).split('\n')[0] ?? ''}`] };
+    }
+};
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) console.log(JSON.stringify(await measureSizes(), null, 4));

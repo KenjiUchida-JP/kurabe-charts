@@ -53,6 +53,10 @@ jobs:
             - name: ビルド
               if: steps.changes.outputs.code == 'true'
               run: pnpm build
+            # core と react がアプリに加える量（gzip）が上限を超えたら、またはその量を測れなかったら失敗する。上限は e2e/perf-budget.ts にある。
+            - name: 配布サイズ
+              if: steps.changes.outputs.code == 'true'
+              run: pnpm size
 
     # 版を固定した Playwright のイメージで、Chromium、Firefox、WebKit の表示を確かめる。手元の `pnpm e2e` と同じ手順である。
     browser:

@@ -3,7 +3,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { measureSizes } from './size.ts';
-import { resultsFolder, sessionReport, type MemoryResult, type Session, type TimingResult } from './summarize.ts';
+import { judgeBudget, resultsFolder, sessionReport, type MemoryResult, type Session, type TimingResult } from './summarize.ts';
 
 // Measures how fast the line chart is drawn and updated, whether memory keeps growing, and how large the packages are.
 // Run it through `pnpm perf`, which builds first. `pnpm perf --full` is the longer measurement. See the `verify` skill for how to read it.
@@ -59,4 +59,6 @@ mkdirSync(resultsFolder, { recursive: true });
 const file = join(resultsFolder, `${id}.json`);
 writeFileSync(file, `${JSON.stringify(session)}\n`);
 console.log(`\n${sessionReport(session)}\n\nSaved to perf/results/${id}.json (not committed). Run the measurement again after some time, then \`node perf/summarize.ts\` shows the variation.`);
-process.exitCode = run.status ?? 1;
+const over = judgeBudget(session).filter(({ ok }) => !ok);
+if (over.length > 0) console.log(`\n${String(over.length)} item(s) are over the agreed limits. See "Agreed limits" above and the verify skill.`);
+process.exitCode = run.status || (over.length > 0 ? 1 : 0);

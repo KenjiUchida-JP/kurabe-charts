@@ -15,7 +15,8 @@
         "typecheck": "pnpm build:packages && pnpm --recursive run typecheck",
         "e2e": "pnpm build && sh e2e/run.sh",
         "package-check": "node package-check/run.ts",
-        "perf": "pnpm build && node perf/run.ts"
+        "perf": "pnpm build && node perf/run.ts",
+        "size": "pnpm build:packages && node perf/check-size.ts"
     },
     "devDependencies": {
         "@eslint/js": "^10.0.1",

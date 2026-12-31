@@ -52,7 +52,7 @@ trap 'exit 143' TERM HUP
 pnpm --filter e2e deploy "$work/app" > /dev/null
 find "$work/app" -mindepth 1 -maxdepth 1 ! -name node_modules ! -name package.json -exec rm -rf {} +
 mkdir "$work/app/dist" "$work/app/screenshots" "$work/app/test-results"
-cp -R e2e/tests e2e/package-tests e2e/perf-tests e2e/perf-stats.ts e2e/playwright.config.ts e2e/playwright.package.config.ts e2e/playwright.perf.config.ts e2e/serve.ts "$work/app/"
+cp -R e2e/tests e2e/package-tests e2e/perf-tests e2e/perf-stats.ts e2e/perf-budget.ts e2e/playwright.config.ts e2e/playwright.package.config.ts e2e/playwright.perf.config.ts e2e/serve.ts "$work/app/"
 mkdir -p e2e/screenshots e2e/test-results
 rm -rf e2e/test-results/*
 
