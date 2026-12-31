@@ -18,7 +18,9 @@
 
 ## 折れ線を表示する
 
-パッケージは npm で未公開のため、次の例はこのリポジトリの中でだけ動きます。実際に動くページは [playground](playground/src/main.ts) にあります。
+パッケージは npm で未公開で、名前も仮のものです。そのため、`pnpm add @kurabe-charts/core` はまだ使えません。CI では、2 つのパッケージを pack したファイルを、このリポジトリの外のアプリに導入し、このページの 2 つの例をそのまま実行して確かめています（[CONTRIBUTING.md](CONTRIBUTING.md#check-the-packages-that-users-install)、英語）。同じ折れ線が動くページは [playground](playground/src/main.ts) にあります。
+
+<!-- example: core -->
 
 ```ts
 import { createLineChart } from '@kurabe-charts/core';
@@ -53,7 +55,9 @@ const chart = createLineChart(container, {
 
 ## React で折れ線を表示する
 
-`@kurabe-charts/react` には、利用アプリ側の React 19 が必要です。部品には `createLineChart` と同じ設定を渡します。props を変えるとグラフを描き直し、部品を取り除くとグラフも取り除かれます。サーバーでは空の `div` だけを出力し、ブラウザが最初の描画の後にグラフを描きます。
+`@kurabe-charts/react` には、利用アプリ側の React 19 が必要です。部品には `createLineChart` と同じ設定を渡します。props を変えるとグラフを描き直し、部品を取り除くとグラフも取り除かれます。サーバーでは空の `div` だけを出力し、ブラウザが最初の描画の後にグラフを描きます。こちらも npm では未公開です。
+
+<!-- example: react -->
 
 ```tsx
 import { LineChart } from '@kurabe-charts/react';
