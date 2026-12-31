@@ -11,7 +11,7 @@ concurrency:
     cancel-in-progress: true
 
 jobs:
-    check:
+    lint-and-test:
         runs-on: ubuntu-24.04
         timeout-minutes: 10
         steps:
@@ -53,3 +53,49 @@ jobs:
             - name: ビルド
               if: steps.changes.outputs.code == 'true'
               run: pnpm build
+
+    # 版を固定した Playwright のイメージで、Chromium、Firefox、WebKit の表示を確かめる。手元の `pnpm e2e` と同じ手順である。
+    browser:
+        runs-on: ubuntu-24.04
+        timeout-minutes: 10
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+                  fetch-depth: 2
+            - name: 成果物に影響する変更があるか調べる
+              id: changes
+              run: |
+                  files=$(git diff --name-only --no-renames HEAD^1 HEAD)
+                  if printf '%s\n' "$files" | grep -qvE '^(docs/.*|[^/]+\.md)$'; then
+                      echo 'code=true' >> "$GITHUB_OUTPUT"
+                  else
+                      echo '文書だけの変更のため、以降の検証を省く。'
+                  fi
+            - name: Node.js、pnpm と依存を用意する
+              if: steps.changes.outputs.code == 'true'
+              uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+              with:
+                  require-lockfile: true
+                  cache: true
+            - name: ブラウザテスト
+              if: steps.changes.outputs.code == 'true'
+              run: pnpm e2e
+
+    # 必須チェックは、このジョブの結果だけで決まる。ブラウザテストを含むすべてのジョブが成功した場合に限り成功とする。
+    # 先行のジョブが失敗、取り消し、省略のいずれでも、このジョブは省略されずに失敗する。
+    check:
+        needs: [lint-and-test, browser]
+        if: ${{ always() }}
+        runs-on: ubuntu-24.04
+        timeout-minutes: 5
+        steps:
+            - name: 先行のジョブがすべて成功したか確かめる
+              env:
+                  LINT_AND_TEST: ${{ needs.lint-and-test.result }}
+                  BROWSER: ${{ needs.browser.result }}
+              run: |
+                  echo "lint-and-test: $LINT_AND_TEST"
+                  echo "browser: $BROWSER"
+                  test "$LINT_AND_TEST" = success
+                  test "$BROWSER" = success

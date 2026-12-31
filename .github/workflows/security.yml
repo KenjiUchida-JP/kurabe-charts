@@ -35,6 +35,13 @@ jobs:
             - name: 依存の脆弱性を検査する
               if: ${{ !cancelled() && steps.scanner.outcome == 'success' }}
               run: .harness/scripts/security lock pnpm-lock.yaml
+            # ブラウザテスト用のイメージは、テストだけに使い、利用者には配布しない。それでも検査の対象に含める。
+            - name: ブラウザテスト用のイメージを取得する
+              if: ${{ !cancelled() }}
+              run: docker pull --platform linux/amd64 "$(cat e2e/PLAYWRIGHT_IMAGE)"
+            - name: ブラウザテスト用のイメージの脆弱性を検査する
+              if: ${{ !cancelled() && steps.scanner.outcome == 'success' }}
+              run: .harness/scripts/security image "$(cat e2e/PLAYWRIGHT_IMAGE)"
             - name: Node.js のサポート期限と更新を確認する
               if: ${{ !cancelled() && github.event_name != 'pull_request' }}
               run: .harness/scripts/runtime node --check "$(cat .node-version)"

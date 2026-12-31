@@ -57,6 +57,16 @@ pnpm build
 
 Run them one after another. `pnpm lint`, `pnpm typecheck` and `pnpm build` write to the same `packages/core/dist` folder and must not run at the same time. To run a single test file, use `pnpm exec vitest run <part of the path>`.
 
+The browser tests check how the chart looks in Chromium, Firefox and WebKit. They run in a pinned Playwright Docker image, so a laptop and CI draw the same pixels. You need [Docker](https://docs.docker.com/get-started/get-docker/) to run them.
+
+```sh
+pnpm e2e
+```
+
+The first run pulls the image, which is about 4 GB. The container has no network, and it does not share `node_modules` with your checkout. Do not run `pnpm e2e` at the same time as `pnpm lint`, `pnpm typecheck` or `pnpm build`. To run a part of the tests, pass the options of Playwright, for example `pnpm e2e --project chromium` or `pnpm e2e --grep gaps`.
+
+Images in `e2e/screenshots` must match exactly. If you change how the chart looks on purpose, run `pnpm e2e --update-snapshots`, open every changed image to check that it is what you meant, run `pnpm e2e` again, and commit the images with your change. On a machine that is not x86-64, the tests run under emulation and are slower.
+
 When you change the behavior, add or update a test. When you change the README, change `README.md` and `README.ja.md` together so that they say the same thing.
 
 ## Open a pull request

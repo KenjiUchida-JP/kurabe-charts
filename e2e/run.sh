@@ -1,0 +1,60 @@
+#!/bin/sh
+# Runs the browser tests in the pinned Playwright image, on a laptop and in CI alike.
+# Run it through `pnpm e2e`, which builds the playground first. Arguments go to `playwright test`,
+# for example `pnpm e2e --update-snapshots` or `pnpm e2e --project chromium`.
+set -eu
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+
+image=$(cat e2e/PLAYWRIGHT_IMAGE)
+version=$(node -p "require('./e2e/package.json').devDependencies['@playwright/test']")
+case "$image" in
+    "mcr.microsoft.com/playwright:v${version}-noble@sha256:"*) ;;
+    *)
+        echo "e2e/PLAYWRIGHT_IMAGE must be the image for @playwright/test ${version}, pinned by digest." >&2
+        exit 2
+        ;;
+esac
+if [ ! -f playground/dist/index.html ] || [ ! -f playground/dist/react.html ]; then
+    echo "playground/dist was not found. Run 'pnpm e2e', which builds it first." >&2
+    exit 2
+fi
+
+# The image is large, so it is pulled only when it is missing. The digest identifies the content.
+if ! docker image inspect "$image" > /dev/null 2>&1; then
+    docker pull --platform linux/amd64 "$image"
+fi
+
+# The tests run on a copy of the sources next to their own install of Playwright, so that nothing
+# in the node_modules of this checkout is shared with the container.
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+pnpm --filter e2e deploy "$work/app" > /dev/null
+find "$work/app" -mindepth 1 -maxdepth 1 ! -name node_modules ! -name package.json -exec rm -rf {} +
+mkdir "$work/app/dist" "$work/app/screenshots" "$work/app/test-results"
+cp -R e2e/tests e2e/playwright.config.ts e2e/serve.ts "$work/app/"
+mkdir -p e2e/screenshots e2e/test-results
+rm -rf e2e/test-results/*
+
+# The container has no network and no capabilities, and runs as the current user so that the files it writes
+# belong to that user. It shares no IPC namespace, ports or names with other containers.
+docker run --rm --init \
+    --platform linux/amd64 \
+    --network none \
+    --cap-drop ALL \
+    --security-opt no-new-privileges \
+    --user "$(id -u):$(id -g)" \
+    --cpus 4 \
+    --memory 6g \
+    --shm-size 1g \
+    --tmpfs /tmp \
+    --env HOME=/tmp \
+    ${CI:+--env CI="$CI"} \
+    --volume "$work/app:/work:ro" \
+    --volume "$root/playground/dist:/work/dist:ro" \
+    --volume "$root/e2e/screenshots:/work/screenshots" \
+    --volume "$root/e2e/test-results:/work/test-results" \
+    --workdir /work \
+    "$image" \
+    node node_modules/@playwright/test/cli.js test "$@"

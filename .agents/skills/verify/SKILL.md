@@ -30,13 +30,37 @@ pnpm install --frozen-lockfile
 | ビルド | `pnpm build`。react は、`dist/index.js` が `'use client'` で始まることも確かめ、なければ失敗する（`packages/react/scripts/check-dist.ts`）。playground は core と react のビルド結果を参照するため、公開する入口の誤りも見つかる |
 | 依存の向き | `pnpm lint`。`packages/core/src` と `packages/react/src` から許可していないものを参照すると失敗する。規則自体は各パッケージの `boundaries.test.ts` で確かめる |
 | サーバー側の描画 | `pnpm exec vitest run packages/react/src/line-chart.server`。DOM のない Node.js の環境で `renderToString` を実行する。ビルド後は、`playground` フォルダで `node --input-type=module -e` から `@kurabe-charts/react` を読み込んでも確かめられる |
+| ブラウザテスト | `pnpm e2e`。Docker が要る。playground をビルドし、版を固定した Playwright のイメージで Chromium、Firefox、WebKit のテストを実行する。対象を絞る場合は `pnpm e2e --project chromium` や `pnpm e2e --grep gaps`。結果は下の「ブラウザテスト」を参照 |
 | 依存の脆弱性 | `.harness/scripts/security lock pnpm-lock.yaml` |
+| ブラウザテストのイメージの脆弱性 | `.harness/scripts/security image "$(cat e2e/PLAYWRIGHT_IMAGE)"`。先に `docker pull --platform linux/amd64 "$(cat e2e/PLAYWRIGHT_IMAGE)"` で取得する |
 | 秘密情報 | `.harness/scripts/security secrets` |
 | Node.js のサポート期限と更新 | `.harness/scripts/runtime node --check "$(cat .node-version)"` |
 
-- `pnpm lint`、`pnpm typecheck`、`pnpm build` は同じ `packages/*/dist` に書き込むため、同時に実行しない。`pnpm test` と検査は並行できる。
+- `pnpm lint`、`pnpm typecheck`、`pnpm build`、`pnpm e2e` は同じ `packages/*/dist` に書き込むため、同時に実行しない。`pnpm test` と検査は並行できる。`pnpm e2e` は、公開するポートや名前付きのコンテナを使わないので、ほかの作業のコンテナと衝突しない。
 - 脆弱性と秘密情報の検査には Trivy が要る。`.github/workflows/security.yml` と同じ版を公式の GitHub リリースから一時フォルダに取得し、チェックサムを確かめて、実行時だけ `PATH` に加える。端末への導入はユーザーの許可を得てから行う。
 - Trivy は `pnpm-lock.yaml` のうちプロジェクトの依存を調べる。先頭の文書に記録された pnpm 本体は対象に含まれない。
+
+## ブラウザテスト
+
+`e2e/` に Playwright のテストがある。テストは `e2e/PLAYWRIGHT_IMAGE` が指すイメージ（タグとダイジェストで固定）の中で動き、手元と CI で同じ描画になる。コンテナはネットワークを持たず、実行したユーザーの権限で動く。ホストの `node_modules` は共有せず、`pnpm --filter e2e deploy` で作った依存を使う。
+
+| ファイル | 確かめること |
+|---|---|
+| `line-geometry.spec.ts` | 6 つのデータ × 4 つの幅 × core と React で、文字が端で切れず重ならないこと、時間軸の始点と終点、線と点の位置が目盛りの示す値と時刻に一致すること（欠損、孤立した値、データの行がない月、負数、空の状態を含む） |
+| `line-screenshots.spec.ts` | 6 つの場面の画像。core と React は同じ画像と比べる。幅を変えた後、別の幅を経由した後、解除して再表示した後のどれも同じ画像になること。意図的に崩した描画を画像の比較が検出すること |
+| `line-lifecycle.spec.ts` | 解除と再表示を 20 回繰り返しても、要素、イベント、サイズの監視、予約した描画が増えないこと |
+
+- 画像は `e2e/screenshots/<名前>-<ブラウザ>.png` にある。許容差は 0 で、1 ピクセルでも違えば失敗する。不安定さを許容差で隠さない。同じ条件で繰り返して安定していることを確かめる。
+- 画像が失敗したら、`e2e/test-results/output/` の `*-actual.png`、`*-expected.png`、`*-diff.png` を見る。意図しない変化なら直す。
+- 意図した表示の変更なら、基準画像を更新する。
+    1. `pnpm e2e --update-snapshots` を実行する。
+    2. `git status e2e/screenshots` で変わった画像を調べ、1 枚ずつ開いて、欠損、負数、桁数の大きい値、時間軸の両端が正しく読めることを目で確かめる。変わるはずのない画像が変わっていたら、原因を調べる。
+    3. `pnpm e2e` をもう一度実行し、同じ画像で成功することを確かめる。
+    4. 画像を変更と同じコミットに含め、PR に何がなぜ変わったかを書く。
+- Playwright の版を変えるときは、`e2e/package.json` の `@playwright/test` と `e2e/PLAYWRIGHT_IMAGE` のタグ（`v<版>-noble`）を同じ版にそろえ、`docker pull --platform linux/amd64 mcr.microsoft.com/playwright:v<版>-noble` で取得したイメージのダイジェスト（`docker image inspect --format '{{index .RepoDigests 0}}'`）も書き換える。`pnpm install` でロックを更新し、イメージを脆弱性検査にかけ、基準画像を更新する。`pnpm e2e` は、版がそろっていないと実行前に失敗する。
+- 画像は linux/amd64 のイメージで作る。Apple Silicon などでは、スクリプトが `--platform linux/amd64` を指定するので、エミュレーションで動き、遅くなる。
+- 描画は、ページの上にある要素の位置で少し変わる。画像は、`isolate` で見出しと操作を隠して、チャートが常に同じ位置にある状態で撮る。
+- playground のデータを変えたら、期待する値を書いた `e2e/tests/expected.ts` も同じ変更で直す。
 
 ## 画面の確認
 
@@ -54,11 +78,12 @@ playground で、次の操作の結果をブラウザで確かめる。単体テ
 
 | ワークフロー | 必須チェック | 起動する条件 | 内容 |
 |---|---|---|---|
-| `ci.yml` | `check` | `develop` と `main` 宛ての PR | lint、型チェック、テスト、ビルド |
-| `security.yml` | `inspect` | `develop` と `main` 宛ての PR、毎週月曜 12:17（日本時間）、手動 | 秘密情報と依存の脆弱性。定期と手動では Node.js のサポート期限と更新も調べる |
+| `ci.yml` | `check` | `develop` と `main` 宛ての PR | ジョブ `lint-and-test`（lint、型チェック、テスト、ビルド）と `browser`（`pnpm e2e`）を並行して実行する。`check` は両方の結果を集め、どちらかが成功でなければ失敗する |
+| `security.yml` | `inspect` | `develop` と `main` 宛ての PR、毎週月曜 12:17（日本時間）、手動 | 秘密情報、依存の脆弱性、ブラウザテスト用のイメージの脆弱性。定期と手動では Node.js のサポート期限と更新も調べる |
 
 - 下書きの PR でも動く。push だけでは動かない。
-- `docs/` とルートの Markdown だけを変えた PR では、`check` は検証を省いて成功する。`inspect` は省かない。
+- 必須の `check` は、集約するだけのジョブである。`lint-and-test` と `browser` が失敗、取り消し、省略のいずれでも、`check` は省略されずに失敗する。ジョブ名 `check` と `inspect` は、ブランチ保護の必須チェックの名前なので変えない。
+- `docs/` とルートの Markdown だけを変えた PR では、`lint-and-test` と `browser` は検証を省いて成功し、`check` も成功する。`inspect` は省かない。
 - 検査は、検出した場合も、検査できなかった場合も失敗する。定期の検査が失敗すると、GitHub からワークフローの管理者に通知が届く。
 - 定期と手動の実行には、`develop` にあるワークフローが使われる。手動では `gh workflow run security.yml` で起動する。
 - Dependabot は、既知の脆弱性を GitHub 上で通知し、修正の PR を作る。通常の版の更新は行わない。
