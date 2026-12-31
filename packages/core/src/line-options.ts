@@ -43,7 +43,8 @@ export interface LineChartOptions {
     readonly observationInterval?: ObservationInterval;
     /**
      * Width in CSS pixels. It throws when the line and its axis labels do not fit.
-     * Defaults to the width of the container when the chart is drawn, or wider if the chart needs more room.
+     * Without it, the chart takes the width of the container and follows it until the chart is destroyed.
+     * It becomes wider than the container if the chart needs more room.
      */
     readonly width?: number;
     /** Height in CSS pixels. It throws when there is no room for the line. Defaults to 320. */
