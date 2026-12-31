@@ -61,4 +61,4 @@ writeFileSync(file, `${JSON.stringify(session)}\n`);
 console.log(`\n${sessionReport(session)}\n\nSaved to perf/results/${id}.json (not committed). Run the measurement again after some time, then \`node perf/summarize.ts\` shows the variation.`);
 const over = judgeBudget(session).filter(({ ok }) => !ok);
 if (over.length > 0) console.log(`\n${String(over.length)} item(s) are over the agreed limits. See "Agreed limits" above and the verify skill.`);
-process.exitCode = run.status || (over.length > 0 ? 1 : 0);
+process.exitCode = (run.status ?? 1) || (over.length > 0 ? 1 : 0);
