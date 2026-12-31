@@ -105,6 +105,78 @@ describe('planLineChart', () => {
         expect(planLineChart(options, { ...size, canWiden: true }, measureText).width).toBe(600);
     });
 
+    describe('at any width', () => {
+        const SECOND = 1000;
+        const every = (count: number, interval: number, start = Date.UTC(2024, 0, 1)) =>
+            Array.from({ length: count }, (_, index) => start + index * interval);
+        const months = (count: number) => Array.from({ length: count }, (_, month) => Date.UTC(2020, month, 1));
+        const morning = Date.UTC(2024, 0, 1, 9, 30, 15);
+        const cases: readonly (readonly [string, readonly number[]])[] = [
+            ['60 months', months(60)],
+            ['2 months', months(2)],
+            ['months that start mid-year', months(60).slice(3)],
+            ['mid-month dates over years', every(50, 31 * DAY, Date.UTC(2020, 2, 15))],
+            ['5 days', every(5, DAY)],
+            ['90 days', every(90, DAY)],
+            ['minutes within a day', every(9, 37 * 60 * SECOND, Date.UTC(2024, 0, 1, 9, 30))],
+            ['seconds within a minute', every(20, SECOND, morning)],
+            ['seconds within a day', every(20, 1234 * SECOND, morning)],
+            ['milliseconds within a second', every(5, 111, morning)],
+            ['seconds across midnight', every(3, 40_000 * SECOND, morning)],
+        ];
+        const withValues = (times: readonly number[], base: number): LineChartOptions => ({
+            series: [
+                { id: 'sales', name: 'Sales', data: times.map((time, index) => ({ time: new Date(time), value: base + index })) },
+            ],
+            valueAxis: { unit: 'yen' },
+        });
+
+        const expectReadablePeriod = ({ timeTicks, width }: ReturnType<typeof planLineChart>) => {
+            expect(timeTicks.length).toBeGreaterThan(1);
+            expect(new Set(labels(timeTicks)).size).toBe(timeTicks.length);
+            expect(timeTicks[0]?.label).toMatch(/^\d{4}/);
+            let end = -Infinity;
+            for (const { position, label } of timeTicks) {
+                const half = measureText(label) / 2;
+                expect(position - half).toBeGreaterThanOrEqual(Math.max(0, end) - 1e-6);
+                end = position + half;
+            }
+            expect(end).toBeLessThanOrEqual(width + 1e-6);
+        };
+
+        it.each(cases)('shows where %s start and end, or explains that a given width is too small', (_, times) => {
+            for (const base of [0, 1_200_000_000]) {
+                const options = withValues(times, base);
+                for (let width = 40; width <= 700; width += 3) {
+                    const automatic = planLineChart(options, { width, height: 220, canWiden: true }, measureText);
+                    expectReadablePeriod(automatic);
+
+                    const fixed = () => planLineChart(options, { width, height: 220 }, measureText);
+                    if (automatic.width > width) expect(fixed).toThrow('width is too small');
+                    else expect(fixed()).toEqual(automatic);
+                }
+            }
+        });
+
+        it.each(cases)('widens the chart for %s only as far as needed', (_, times) => {
+            const options = withValues(times, 1_200_000_000);
+            const { width } = planLineChart(options, { width: 40, height: 220, canWiden: true }, measureText);
+
+            expect(() => planLineChart(options, { width: Math.ceil(width), height: 220 }, measureText)).not.toThrow();
+            expect(() => planLineChart(options, { width: Math.ceil(width) - 1, height: 220 }, measureText)).toThrow(
+                'Pass at least 1 more pixel',
+            );
+        });
+
+        it.each([
+            ['seconds', every(20, SECOND, morning), ['2024-01-01 09:30:15', '09:30:34']],
+            ['milliseconds', every(5, 111, morning), ['2024-01-01 09:30:15.000', '09:30:15.444']],
+        ])('fits %s within a day into a phone width', (_, times, expected) => {
+            const plan = planLineChart(withValues(times, 1_200_000_000), { width: 320, height: 220 }, measureText);
+            expect(labels(plan.timeTicks)).toEqual(expected);
+        });
+    });
+
     it('labels a single observation with its own date', () => {
         expect(labels(planLineChart(at([Date.UTC(2024, 4, 15)]), size, measureText).timeTicks)).toEqual(['2024-05-15']);
     });

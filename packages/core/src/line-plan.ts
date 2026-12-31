@@ -92,6 +92,49 @@ const planValueAxis = (data: readonly LinePoint[], top: number, bottom: number) 
     return { scale, ticks };
 };
 
+const tooSmall = (setting: 'width' | 'height', missing: number): RangeError =>
+    new RangeError(
+        `${setting} is too small to draw the line next to its axis labels. Pass at least ${String(Math.ceil(missing))} more pixels.`,
+    );
+
+/** Labels both ends in shorter forms that keep the date and still tell the ends apart. */
+const shortenEnds = (start: Date, end: Date): string[][] => {
+    const [first, last] = [start.toISOString(), end.toISOString()];
+    const [firstDate, lastDate] = [first.slice(0, 10), last.slice(0, 10)];
+    if (firstDate !== lastDate) return [[firstDate, lastDate]];
+
+    const isWhole = (suffix: string) => first.endsWith(suffix) && last.endsWith(suffix);
+    const exactLength = isWhole(':00.000Z') ? 16 : isWhole('.000Z') ? 19 : 23;
+    return [23, 19, 16]
+        .filter((length) => length <= exactLength && first.slice(0, length) !== last.slice(0, length))
+        .map((length) => [first.slice(0, length).replace('T', ' '), last.slice(11, length)]);
+};
+
+/** Lists ways to label the time axis, from the most to the least preferred. */
+function* listTimeLabels(times: readonly Date[]): Generator<{ tickTimes: readonly Date[]; labels: readonly string[] }> {
+    const [start, end] = [times[0], times.at(-1)] as [Date, Date];
+    if (times.length === 1) {
+        yield { tickTimes: [start], labels: formatTimes([start]) };
+        return;
+    }
+
+    const shortestInterval = times.reduce((shortest, time, index) => {
+        const previous = times[index - 1];
+        return previous ? Math.min(shortest, time.getTime() - previous.getTime()) : shortest;
+    }, Infinity);
+    for (let count = Math.min(MAX_TIME_TICKS, times.length); count > 0; count -= 1) {
+        const tickTimes = scaleUtc([start, end], [0, 1]).ticks(count);
+        const [first, second] = tickTimes;
+        // 目盛りが 1 つでは期間を読み取れず、観測間隔より細かいと、ない観測があるように見える。
+        if (!first || !second || second.getTime() - first.getTime() < shortestInterval) continue;
+        yield { tickTimes, labels: formatTimes(tickTimes) };
+    }
+
+    const ends = [start, end];
+    yield { tickTimes: ends, labels: formatTimes(ends) };
+    for (const labels of shortenEnds(start, end)) yield { tickTimes: ends, labels };
+}
+
 const planTimeAxis = (
     data: readonly LinePoint[],
     valueLabelWidth: number,
@@ -100,51 +143,36 @@ const planTimeAxis = (
 ) => {
     const times = data.map(({ time }) => time);
     const domain = [times[0], times.at(-1)] as [Date, Date];
-    const shortestInterval = times.reduce((shortest, time, index) => {
-        const previous = times[index - 1];
-        return previous ? Math.min(shortest, time.getTime() - previous.getTime()) : shortest;
-    }, Infinity);
+    const duration = domain[1].getTime() - domain[0].getTime();
 
-    const place = (tickTimes: readonly Date[], labels = formatTimes(tickTimes)) => {
-        const labelWidth = Math.max(0, ...labels.map(measureLabel));
-        const left = Math.max(valueLabelWidth + LABEL_GAP * 2, labelWidth / 2);
-        const margin = Math.max(LABEL_GAP, labelWidth / 2);
-        const width = canWiden ? Math.max(requestedWidth, left + MIN_PLOT_SIZE + margin) : requestedWidth;
+    const measure = ({ tickTimes, labels }: { tickTimes: readonly Date[]; labels: readonly string[] }) => {
+        const labelWidths = labels.map(measureLabel);
+        const left = Math.max(valueLabelWidth + LABEL_GAP * 2, (labelWidths[0] ?? 0) / 2);
+        const margin = Math.max(LABEL_GAP, (labelWidths.at(-1) ?? 0) / 2);
+        const plotWidth = tickTimes.reduce((needed, time, index) => {
+            const previous = tickTimes[index - 1];
+            if (!previous) return needed;
+            const distance = ((labelWidths[index - 1] ?? 0) + (labelWidths[index] ?? 0)) / 2 + LABEL_GAP;
+            return Math.max(needed, (distance * duration) / (time.getTime() - previous.getTime()));
+        }, MIN_PLOT_SIZE);
+        return { tickTimes, labels, left, margin, neededWidth: left + plotWidth + margin };
+    };
+    const place = ({ tickTimes, labels, left, margin }: ReturnType<typeof measure>, width: number) => {
         const right = width - margin;
         const scale = scaleUtc(domain, [left, right]);
         const ticks = tickTimes.map((time, index) => ({ position: scale(time), label: labels[index] ?? '' }));
-        const fits = ticks.every(({ position }, index) => {
-            const previous = ticks[index - 1];
-            return !previous || position - previous.position >= labelWidth + LABEL_GAP;
-        });
-        return { scale, width, left, right, ticks, fits };
+        return { scale, width, left, right, ticks };
     };
 
-    for (let count = Math.min(MAX_TIME_TICKS, times.length); count > 0; count -= 1) {
-        const tickTimes = scaleUtc(domain, [0, 1]).ticks(count);
-        const [first, second] = tickTimes;
-        // 目盛りが 1 つでは期間を読み取れず、観測間隔より細かいと、ない観測があるように見える。
-        if (!first || !second || second.getTime() - first.getTime() < shortestInterval) continue;
-        const placed = place(tickTimes);
-        if (placed.fits) return placed;
+    let narrowest: ReturnType<typeof measure> | undefined;
+    for (const candidate of listTimeLabels(times)) {
+        const measured = measure(candidate);
+        if (measured.neededWidth <= requestedWidth) return place(measured, requestedWidth);
+        if (!narrowest || measured.neededWidth < narrowest.neededWidth) narrowest = measured;
     }
-
-    if (times.length > 1) {
-        const ends = place(domain);
-        if (ends.fits) return ends;
-        const dates = domain.map((time) => time.toISOString().slice(0, 10));
-        const endDates = place(domain, dates);
-        if (endDates.fits && dates[0] !== dates[1]) return endDates;
-    }
-    return place([domain[0]]);
-};
-
-/** A plot without room would draw changing values as a straight line. */
-const assertPlotSize = (setting: 'width' | 'height', plotSize: number): void => {
-    if (plotSize >= MIN_PLOT_SIZE) return;
-    throw new RangeError(
-        `${setting} is too small to draw the line next to its axis labels. Pass at least ${String(Math.ceil(MIN_PLOT_SIZE - plotSize))} more pixels.`,
-    );
+    if (!narrowest) throw new Error('A time axis needs at least one observation.');
+    if (!canWiden) throw tooSmall('width', narrowest.neededWidth - requestedWidth);
+    return place(narrowest, narrowest.neededWidth);
 };
 
 /** Decides every position and label of the chart. It does not touch the DOM. */
@@ -158,12 +186,12 @@ export const planLineChart = (
     const measureTitle = (text: string) => measureText(text, 'title');
     const top = HEADER_HEIGHT;
     const bottom = size.height - FOOTER_HEIGHT;
-    assertPlotSize('height', bottom - top);
+    // 描画できる高さがないと、変化する値が平らな線に見える。
+    if (bottom - top < MIN_PLOT_SIZE) throw tooSmall('height', MIN_PLOT_SIZE - (bottom - top));
 
     const value = planValueAxis(series.data, top, bottom);
     const valueLabelWidth = Math.max(0, ...value.ticks.map(({ label }) => measureLabel(label)));
     const time = planTimeAxis(series.data, valueLabelWidth, size, measureLabel);
-    assertPlotSize('width', time.right - time.left);
 
     const path = line<LinePoint>()
         .x((point) => time.scale(point.time))
