@@ -44,8 +44,11 @@ const chart = createLineChart(container, {
 // Call chart.destroy() to remove the chart from the page.
 ```
 
-- Time labels are shown in UTC. `new Date('2025-01-01')` is midnight in UTC, while `new Date(2025, 0, 1)` is midnight in the local time zone and may be drawn on the previous day.
-- Missing values, multiple series and automatic resizing are not supported yet. Invalid values throw an error instead of being drawn.
+- Time labels are shown in UTC, and so are the months described below. `new Date('2025-01-01')` is midnight in UTC, while `new Date(2025, 0, 1)` is midnight in the local time zone and may be drawn on the previous day.
+- Write a missing value as `value: null`. The line is cut there, and the value is never drawn as zero or filled in. A value whose neighbours are both missing is drawn as a point.
+- Set `observationInterval: 'month'` to cut the line also at a month that has no row. Without it, rows are connected however far apart they are, and only `null` cuts the line.
+- When there is no row or no value, the chart shows "No data to show" instead of axes.
+- Multiple series and automatic resizing are not supported yet. Invalid values, such as `NaN`, throw an error instead of being drawn.
 
 ## Development
 
