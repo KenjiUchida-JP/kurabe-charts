@@ -203,9 +203,9 @@ describe('the month boundary in any time zone', () => {
     const boundaries: readonly Row[] = [
         [Date.parse('2024-01-31T23:59:59.999Z'), 1],
         [Date.parse('2024-03-01T00:00:00.000Z'), 2],
-        [Date.parse('2024-03-31T23:59:59.999Z'), 3],
-        [Date.parse('2024-04-01T00:00:00.000Z'), 4],
-        [Date.parse('2024-06-30T23:59:59.999Z'), 5],
+        [Date.parse('2024-04-30T23:59:59.999Z'), 3],
+        [Date.parse('2024-05-01T00:00:00.000Z'), 4],
+        [Date.parse('2024-07-31T23:59:59.999Z'), 5],
         [Date.parse('2024-12-31T23:59:59.999Z'), 6],
         [Date.parse('2025-01-01T00:00:00.000Z'), 7],
     ];
@@ -370,15 +370,21 @@ describe('every combination of gap position, kind of data, size of values and wi
     const widths = Array.from({ length: 56 }, (_, index) => 40 + index * 12);
 
     const parseValue = (label: string) => Number(label.replaceAll('\u2212', '-').replaceAll(',', ''));
-    /** The span of time a label can stand for, from its precision. Labels without a date are not checked. */
-    const parseTimeSpan = (label: string): readonly [start: number, end: number] | undefined => {
-        const match = /^(\d{4})(?:-(\d{2})(?:-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{3}))?)?)?)?)?$/.exec(label);
-        if (!match) return undefined;
-        const parts = match.slice(1).filter((part) => part !== undefined).map(Number);
-        const start = (parts: readonly number[]) =>
-            Date.UTC(parts[0] ?? 0, (parts[1] ?? 1) - 1, parts[2] ?? 1, parts[3] ?? 0, parts[4] ?? 0, parts[5] ?? 0, parts[6] ?? 0);
-        const next = parts.map((part, index) => (index === parts.length - 1 ? part + 1 : part));
-        return [start(parts), start(next)];
+    /**
+     * The span of time a label can stand for, from its precision. A label with only a time of day belongs to the date
+     * of the first label, which is how the two ends of a single day are shortened.
+     */
+    const parseTimeSpan = (label: string, firstLabel: string): readonly [start: number, end: number] => {
+        const full = /^(\d{4})(?:-(\d{2})(?:-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{3}))?)?Z?)?)?)?$/.exec(label);
+        const timeOnly = /^(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{3}))?)?$/.exec(label);
+        const date = /^(\d{4})-(\d{2})-(\d{2})/.exec(firstLabel);
+        const found = full ?? (timeOnly && date ? [label, date[1], date[2], date[3], ...timeOnly.slice(1)] : undefined);
+        if (!found) throw new Error(`The time label "${label}" has a form this test cannot read.`);
+
+        const parts = found.slice(1).filter((part) => part !== undefined).map(Number);
+        const start = (values: readonly number[]) =>
+            Date.UTC(values[0] ?? 0, (values[1] ?? 1) - 1, values[2] ?? 1, values[3] ?? 0, values[4] ?? 0, values[5] ?? 0, values[6] ?? 0);
+        return [start(parts), start(parts.map((part, index) => (index === parts.length - 1 ? part + 1 : part)))];
     };
 
     const expectedStretches = (rows: readonly Row[], interval: ObservationInterval | undefined) => {
@@ -420,8 +426,7 @@ describe('every combination of gap position, kind of data, size of values and wi
         const width = plan.plot.right - plan.plot.left;
         const xOf = (time: number) => (last === first ? plan.plot.left + width / 2 : plan.plot.left + ((time - first) / (last - first)) * width);
         for (const { position, label } of plan.timeTicks) {
-            const span = parseTimeSpan(label);
-            if (!span) continue;
+            const span = parseTimeSpan(label, plan.timeTicks[0]?.label ?? '');
             expect(position).toBeGreaterThanOrEqual(xOf(span[0]) - 1e-6);
             expect(position).toBeLessThanOrEqual(xOf(span[1]) + 1e-6);
         }
