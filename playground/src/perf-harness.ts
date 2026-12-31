@@ -38,6 +38,8 @@ export interface PerfApi {
     readonly interaction: () => Promise<number | null>;
     /** Number of path commands in the drawn line, or `null` when there is no line. */
     readonly drawnSegments: () => number | null;
+    /** A number that identifies the drawn line, so that a test can tell that an update changed it. */
+    readonly drawing: () => number | null;
 }
 
 declare global {
@@ -176,6 +178,13 @@ export const installPerf = (adapter: Adapter): void => {
             const longest = interactions.reduce<number | null>((most, { duration }) => (most === null ? duration : Math.max(most, duration)), null);
             interactions.length = 0;
             return longest;
+        },
+        drawing: () => {
+            const path = document.querySelector('#chart svg path')?.getAttribute('d');
+            if (path === null || path === undefined) return null;
+            let hash = 5381;
+            for (let index = 0; index < path.length; index += 1) hash = (Math.imul(hash, 33) + path.charCodeAt(index)) | 0;
+            return hash;
         },
         drawnSegments: () => {
             const path = document.querySelector('#chart svg path');

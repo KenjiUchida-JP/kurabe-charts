@@ -17,6 +17,7 @@ export interface PerfApi {
     readonly cycles: (count: number, mode: CycleMode, frames: boolean) => Promise<void>;
     readonly interaction: () => Promise<number | null>;
     readonly drawnSegments: () => number | null;
+    readonly drawing: () => number | null;
 }
 
 declare global {

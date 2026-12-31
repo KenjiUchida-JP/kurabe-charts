@@ -215,11 +215,17 @@ for (const variant of variants) {
             // `warm` runs the processor at full speed for a moment first. Without it, a call is measured at whatever speed the processor idled at.
             const series = async (operation: 'first' | 'update', warm: boolean): Promise<Sample[]> => {
                 const samples: Sample[] = [];
+                let drawing = await page.evaluate(() => window.__perf.drawing());
                 for (let run = 0; run < plan.warmup + plan.trials; run += 1) {
                     // The chart is drawn from nothing every time, after the one that was drawn before has been removed.
                     if (operation === 'first') await page.evaluate(() => window.__perf.unmount());
                     const sample = await trial(operation, warm);
                     if (operation === 'first') expect(await page.evaluate(() => window.__perf.drawnSegments()), 'the line is drawn').toBeGreaterThan(0);
+                    else {
+                        const changed = await page.evaluate(() => window.__perf.drawing());
+                        expect(changed, 'an update changes the line that is drawn').not.toBe(drawing);
+                        drawing = changed;
+                    }
                     if (run >= plan.warmup) samples.push(sample);
                 }
                 return samples;

@@ -48,6 +48,8 @@ export interface Session {
     readonly id: string;
     readonly mode: 'quick' | 'full';
     readonly startedAt: string;
+    /** 0 when every test passed. A session of a failed run is kept, but it is not compared with the others. */
+    readonly exitCode: number;
     readonly commit: string;
     readonly node: string;
     readonly image: string;
@@ -225,34 +227,45 @@ const spread = (values: readonly number[]): string => {
 
 export const variationTable = (sessions: readonly Session[]): string => {
     const rows: string[][] = [];
-    const [reference] = sessions;
-    if (!reference) return '';
-    for (const base of reference.timing) {
-        const matches = sessions.flatMap((session) =>
-            session.timing.filter(({ browser, variant, dataset }) => browser === base.browser && variant === base.variant && dataset === base.dataset),
-        );
-        for (const [label, samples] of operations) {
-            if (label.startsWith('no-op') || samples(base).length === 0) continue;
-            const perSession = matches.map((result) => cell(samples(result).map(({ shown }) => shown)));
-            const medians = perSession.map(({ median: value }) => value);
-            const p95s = perSession.map(({ p95 }) => p95);
-            rows.push([
-                base.browser,
-                base.variant,
-                base.dataset,
-                label,
-                medians.map(ms).join(' / '),
-                spread(medians),
-                p95s.map(ms).join(' / '),
-                spread(p95s),
-            ]);
+    // The 95th percentile of 12 values is the largest of them, and of 40 values it is not, so sessions of different length are not mixed.
+    for (const mode of ['quick', 'full'] as const) {
+        const same = sessions.filter((session) => session.mode === mode && session.exitCode === 0);
+        const [reference] = same;
+        if (!reference || same.length < 2) continue;
+        for (const base of reference.timing) {
+            const matches = same.flatMap((session) =>
+                session.timing.filter(({ browser, variant, dataset }) => browser === base.browser && variant === base.variant && dataset === base.dataset),
+            );
+            for (const [label, samples] of operations) {
+                if (label.startsWith('no-op') || samples(base).length === 0) continue;
+                const perSession = matches.map((result) => cell(samples(result).map(({ shown }) => shown)));
+                const medians = perSession.map(({ median: value }) => value);
+                const p95s = perSession.map(({ p95 }) => p95);
+                rows.push([
+                    mode,
+                    String(same.length),
+                    base.browser,
+                    base.variant,
+                    base.dataset,
+                    label,
+                    medians.map(ms).join(' / '),
+                    spread(medians),
+                    p95s.map(ms).join(' / '),
+                    spread(p95s),
+                ]);
+            }
         }
     }
-    return table(['browser', 'chart', 'data', 'operation', 'frame median per session', 'spread', 'frame p95 per session', 'spread'], rows);
+    return rows.length === 0
+        ? 'Not enough sessions: it needs two successful sessions of the same length (`pnpm perf` or `pnpm perf --full`).'
+        : table(['run', 'sessions', 'browser', 'chart', 'data', 'operation', 'frame median per session', 'spread', 'frame p95 per session', 'spread'], rows);
 };
 
 export const readSessions = (files: readonly string[]): Session[] =>
-    files.map((file) => JSON.parse(readFileSync(file, 'utf8')) as Session).sort((a, b) => a.id.localeCompare(b.id));
+    files.map((file) => {
+        const saved = JSON.parse(readFileSync(file, 'utf8')) as Omit<Session, 'exitCode'> & { exitCode?: number };
+        return { ...saved, exitCode: saved.exitCode ?? 0 };
+    }).sort((a, b) => a.id.localeCompare(b.id));
 
 export const resultsFolder = resolve(fileURLToPath(new URL('.', import.meta.url)), 'results');
 
@@ -266,5 +279,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         process.exit(1);
     }
     for (const session of sessions) console.log(`${sessionReport(session)}\n`);
-    if (sessions.length > 1) console.log(`## Variation between ${String(sessions.length)} sessions\n\n${variationTable(sessions)}`);
+    if (sessions.length > 1) console.log(`## Variation between sessions\n\n${variationTable(sessions)}`);
 }

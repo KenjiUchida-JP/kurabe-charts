@@ -43,6 +43,7 @@ const session: Session = {
     id,
     mode,
     startedAt: started.toISOString(),
+    exitCode: run.status ?? 1,
     commit: `${output('git', ['rev-parse', '--short', 'HEAD'])}${output('git', ['status', '--porcelain', '--', '.']) === '' ? '' : ' (with uncommitted changes)'}`,
     node: process.versions.node,
     image: (readFileSync(join(root, 'e2e/PLAYWRIGHT_IMAGE'), 'utf8').match(/:(v[^@\s]+)/)?.[1] ?? 'unknown'),

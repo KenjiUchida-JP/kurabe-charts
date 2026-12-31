@@ -24,6 +24,7 @@ const session = (id: string, scale: number): Session => ({
     id,
     mode: 'quick',
     startedAt: '2026-01-01T00:00:00.000Z',
+    exitCode: 0,
     commit: 'abc1234',
     node: '26.0.0',
     image: 'v1.0.0-noble',
@@ -70,6 +71,12 @@ describe('variationTable', () => {
     it('shows the median and the 95th percentile of each session, and how far apart they are', () => {
         const table = variationTable([session('a', 1), session('b', 2)]);
         expect(table).toContain('| 3.00 / 6.00 | 67% |');
+    });
+
+    it('does not compare a failed session or a session of another length', () => {
+        const failed = { ...session('b', 2), exitCode: 1 };
+        const full = { ...session('c', 2), mode: 'full' as const };
+        expect(variationTable([session('a', 1), failed, full])).toContain('Not enough sessions');
     });
 });
 
