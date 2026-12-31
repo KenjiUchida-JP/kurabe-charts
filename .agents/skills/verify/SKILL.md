@@ -32,7 +32,7 @@ pnpm install --frozen-lockfile
 | サーバー側の描画 | `pnpm exec vitest run packages/react/src/line-chart.server`。DOM のない Node.js の環境で `renderToString` を実行する。ビルド後は、`playground` フォルダで `node --input-type=module -e` から `@kurabe-charts/react` を読み込んでも確かめられる |
 | ブラウザテスト | `pnpm e2e`。Docker が要る。playground をビルドし、版を固定した Playwright のイメージで Chromium、Firefox、WebKit のテストを実行する。対象を絞る場合は `pnpm e2e --project chromium` や `pnpm e2e --grep gaps`。結果は下の「ブラウザテスト」を参照 |
 | 依存の脆弱性 | `.harness/scripts/security lock pnpm-lock.yaml` |
-| ブラウザテストのイメージの脆弱性 | `.harness/scripts/security image "$(cat e2e/PLAYWRIGHT_IMAGE)"`。先に `docker pull --platform linux/amd64 "$(cat e2e/PLAYWRIGHT_IMAGE)"` で取得する |
+| ブラウザテストのイメージの脆弱性 | 先に `docker pull --platform linux/amd64 "$(cat e2e/PLAYWRIGHT_IMAGE)"` で取得し、Trivy を `PATH` に加えて `node e2e/image-security.ts`。`.harness/scripts/security --all image` の結果を、`e2e/image-exceptions.json`（HIGH の一覧と期限）で判定する。判定の単体テストは `pnpm test` に含まれる。失敗したときの対応は下の「イメージの検査が失敗したとき」 |
 | 秘密情報 | `.harness/scripts/security secrets` |
 | Node.js のサポート期限と更新 | `.harness/scripts/runtime node --check "$(cat .node-version)"` |
 
@@ -62,6 +62,18 @@ pnpm install --frozen-lockfile
 - 描画は、ページの上にある要素の位置で少し変わる。画像は、`isolate` で見出しと操作を隠して、チャートが常に同じ位置にある状態で撮る。
 - playground のデータを変えたら、期待する値を書いた `e2e/tests/expected.ts` も同じ変更で直す。
 
+### イメージの検査が失敗したとき
+
+`node e2e/image-security.ts` は、CRITICAL、一覧にない HIGH、期限切れ、別のイメージ向けの一覧、検査不能のどれでも終了値 1 で失敗する。MEDIUM と LOW は件数だけを表示する。`NG:` の行を読んで対応する。検査を緩めたり、一覧に無断で足したりしない。
+
+- **一覧にない HIGH、CRITICAL**　ID、パッケージ、修正版の有無を確かめる。まず、修正版を含む新しいイメージ（Playwright の版を上げる）で解消できるかを調べる。解消できなければ、一覧に足さず、影響、緩和策、期限を示して管理者に判断を求める。承認後に `e2e/image-exceptions.json` へ足し、`docs/SECURITY.md` も直す。
+- **期限切れ**　新しいイメージに移って一覧を作り直すか、管理者の承認を得て `validThroughJst` を延ばす。期限は日本時間の日付で、その日の終わりまで有効である。
+- **別のイメージ向けの一覧**　`e2e/PLAYWRIGHT_IMAGE` を変えたら、新しいイメージを検査して HIGH を確かめ、一覧の `image` と項目を作り直す。内容は管理者が確認する。
+- **検査不能（終了値 2 など）**　Trivy が `PATH` にあるか、イメージを取得したか、脆弱性 DB を取得できたかを確かめて再実行する。合格として扱わない。
+- **使われなくなった項目の表示**　失敗ではない。そのイメージで検出されなくなったので、同じ PR で一覧から削除する。
+
+検査の結果は脆弱性 DB の更新で変わる。CI の結果と手元の結果が違うときは、DB の更新日時を比べる。
+
 ## 画面の確認
 
 playground で、次の操作の結果をブラウザで確かめる。単体テストは文字の幅とレイアウトを再現しないため、表示の崩れは画面で見る。
@@ -79,11 +91,11 @@ playground で、次の操作の結果をブラウザで確かめる。単体テ
 | ワークフロー | 必須チェック | 起動する条件 | 内容 |
 |---|---|---|---|
 | `ci.yml` | `check` | `develop` と `main` 宛ての PR | ジョブ `lint-and-test`（lint、型チェック、テスト、ビルド）と `browser`（`pnpm e2e`）を並行して実行する。`check` は両方の結果を集め、どちらかが成功でなければ失敗する |
-| `security.yml` | `inspect` | `develop` と `main` 宛ての PR、毎週月曜 12:17（日本時間）、手動 | 秘密情報、依存の脆弱性、ブラウザテスト用のイメージの脆弱性。定期と手動では Node.js のサポート期限と更新も調べる |
+| `security.yml` | `inspect` | `develop` と `main` 宛ての PR、毎週月曜 12:17（日本時間）、手動 | 秘密情報、依存の脆弱性、ブラウザテスト用のイメージの脆弱性（`e2e/image-security.ts`）。イメージは、PR ではイメージの指定、一覧、判定スクリプト、`security` スクリプト、このワークフローを変更した場合に検査し、定期と手動では常に検査する。省いたときはログに書く。定期と手動では Node.js のサポート期限と更新も調べる |
 
 - 下書きの PR でも動く。push だけでは動かない。
 - 必須の `check` は、集約するだけのジョブである。`lint-and-test` と `browser` が失敗、取り消し、省略のいずれでも、`check` は省略されずに失敗する。ジョブ名 `check` と `inspect` は、ブランチ保護の必須チェックの名前なので変えない。
 - `docs/` とルートの Markdown だけを変えた PR では、`lint-and-test` と `browser` は検証を省いて成功し、`check` も成功する。`inspect` は省かない。
-- 検査は、検出した場合も、検査できなかった場合も失敗する。定期の検査が失敗すると、GitHub からワークフローの管理者に通知が届く。
+- 検査は、検出した場合も、検査できなかった場合も失敗する。ただし、ブラウザテスト用のイメージの HIGH だけは、期限つきの一覧で受け入れる（`docs/SECURITY.md`）。定期の検査が失敗すると、GitHub からワークフローの管理者に通知が届く。
 - 定期と手動の実行には、`develop` にあるワークフローが使われる。手動では `gh workflow run security.yml` で起動する。
 - Dependabot は、既知の脆弱性を GitHub 上で通知し、修正の PR を作る。通常の版の更新は行わない。
