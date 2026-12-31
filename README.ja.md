@@ -69,7 +69,7 @@ pnpm test
 pnpm build
 ```
 
-設計や方針の文書は次のとおりです。
+設計や方針の文書は日本語で書いています。Issue と PR は、英語でも日本語でも書けます。
 
 - [何を作るか](docs/PRODUCT.md)
 - [どう作るか](docs/ARCHITECTURE.md)
@@ -78,4 +78,8 @@ pnpm build
 
 ## ライセンス
 
-MIT ライセンスで公開する予定です。ライセンスファイルはまだ追加していません。
+[MIT ライセンス](LICENSE)で公開しています。
+
+## 参加方法
+
+[CONTRIBUTING.md](CONTRIBUTING.md)（英語）を参照してください。脆弱性は [SECURITY.md](SECURITY.md)（英語）の手順で非公開に報告してください。
