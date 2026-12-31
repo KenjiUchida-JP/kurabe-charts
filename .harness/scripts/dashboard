@@ -1,0 +1,87 @@
+#!/bin/sh
+# sh で起動し、Python からは起動処理を文字列として読み飛ばす。
+""":"
+if command -v uv >/dev/null 2>&1; then
+    exec uv run --no-project --offline python -B "$0" "$@"
+fi
+exec python3 -B "$0" "$@"
+":"""
+
+import argparse
+import json
+import os
+import re
+import sys
+
+from worktree_state import FAILURES, output, worktrees
+
+
+def sessions():
+    states = {
+        "busy": "処理中",
+        "waiting": "応答待ち",
+        "idle": "待機中",
+        "working": "作業中",
+        "blocked": "要対応",
+        "done": "完了",
+        "failed": "失敗",
+        "stopped": "停止",
+    }
+    prompts = {
+        "permission prompt": "許可",
+        "input needed": "入力",
+        "sandbox request": "サンドボックスの許可",
+        "worker request": "Worker の要求",
+        "dialog open": "ダイアログ",
+    }
+    rows = json.loads(output("claude", "agents", "--json", "--cwd", os.getcwd()))
+    if not isinstance(rows, list):
+        raise TypeError
+    for row in rows:
+        # セッション名には依頼の内容が含まれるため表示しない。
+        if row["kind"] == "background":
+            if not re.fullmatch(r"[a-zA-Z0-9_-]+", row["id"]):
+                raise ValueError
+            label = f"バックグラウンド {row['id']}"
+            state = states.get(row.get("state"), "不明")
+        else:
+            label = f"対話 PID {int(row['pid'])}"
+            state = states.get(row.get("status"), "不明")
+        prompt = prompts.get(row.get("waitingFor"))
+        yield f"{label}  {state}" + (f"（{prompt}）" if prompt else "")
+
+
+def issues():
+    for number, head, changes in worktrees():
+        yield f"#{number}  {head[:8] if head else '初回コミット前'}  変更 {changes} 件"
+
+
+def main():
+    argparse.ArgumentParser(
+        description="プロジェクトの Claude Code セッションと Issue の作業ツリーを表示する。"
+    ).parse_args()
+    failed = False
+    for title, read, hint in [
+        (
+            "Claude Code（Worker の詳細は親セッションの /tasks）",
+            sessions,
+            "claude agents --json の対応状況",
+        ),
+        (
+            "issue-<番号> の作業ツリー（実行中とは限りません）",
+            issues,
+            "Git リポジトリと作業ツリー",
+        ),
+    ]:
+        print(title)
+        try:
+            for line in list(read()) or ["該当なし"]:
+                print("  " + line)
+        except (*FAILURES, TypeError):
+            print(f"  取得失敗。{hint}を確認してください。")
+            failed = True
+    return int(failed)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

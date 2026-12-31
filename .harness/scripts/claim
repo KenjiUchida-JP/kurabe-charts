@@ -1,0 +1,155 @@
+#!/bin/sh
+# sh で起動し、Python からは起動処理を文字列として読み飛ばす。
+""":"
+if command -v uv >/dev/null 2>&1; then
+    exec uv run --no-project --offline python -B "$0" "$@"
+fi
+exec python3 -B "$0" "$@"
+":"""
+
+import argparse
+import json
+import re
+import secrets
+
+from github_state import (
+    ACTIONS,
+    CLAIMS,
+    GitHubError,
+    classify,
+    gh,
+    query,
+    run,
+    single_issue,
+)
+
+NOTE = "Issue の担当が重複しないようにするための一時的なブランチです。\n"
+
+
+def holder():
+    """現在の担当権を返す。なければ None。取得の失敗は例外のまま伝える。"""
+    ref = query(
+        """ref(qualifiedName: $name) {
+            target { oid ... on Commit { committedDate } }
+        }""",
+        name=REF,
+    )["ref"]
+    return ref and ref["target"]
+
+
+def create():
+    """取得のたびに異なるコミットを作り、その ID を担当権の持ち主の証明に使う。"""
+
+    def post(kind, *fields):
+        values = [value for field in fields for value in ("-f", field)]
+        path = "repos/{owner}/{repo}/git/" + kind
+        return json.loads(gh("api", "-X", "POST", path, *values))["sha"]
+
+    # プロジェクトのファイルを含めない。push で動くワークフローも引き継がれない。
+    tree = post(
+        "trees",
+        "tree[][path]=README.md",
+        "tree[][mode]=100644",
+        "tree[][type]=blob",
+        f"tree[][content]={NOTE}",
+    )
+    message = f"Issue {args.issue} の担当権 [skip ci]\n\n{secrets.token_hex(16)}"
+    return post("commits", f"message={message}", f"tree={tree}")
+
+
+def current():
+    """取得後の Issue の状態。直前の担当が作業を終えていれば、ここで分かる。"""
+    try:
+        return classify(*single_issue(args.issue), args.milestone_number)
+    except (GitHubError, KeyError, TypeError):
+        return "unknown"
+
+
+def take():
+    if holder():
+        return {"status": "held"}
+    claim = create()
+    problem = None
+    try:
+        # 同名の ref は 1 つしか作れないため、同時に実行しても成功するのは 1 件だけ。
+        path = "repos/{owner}/{repo}/git/refs"
+        gh("api", "-X", "POST", path, "-f", f"ref={REF}", "-f", f"sha={claim}")
+    except GitHubError as error:
+        # 応答だけが失われた可能性もあるため、実際の持ち主で判定する。
+        problem = error.kind
+        try:
+            owner = holder()
+        except GitHubError:
+            owner = None
+        if owner and owner["oid"] != claim:
+            return {"status": "held"}
+        if not owner:
+            return {
+                "status": "unknown",
+                "claim": claim,
+                "problem": problem,
+                "action": ACTIONS[problem],
+            }
+    return {"status": "taken", "claim": claim, "issue": current()}
+
+
+def release():
+    owner = holder()
+    if owner and owner["oid"] != args.claim:
+        return {"status": "held"}
+    if owner:
+        try:
+            path = "repos/{owner}/{repo}/git/" + REF
+            gh("api", "-X", "DELETE", path)
+        except GitHubError:
+            left = holder()
+            if left and left["oid"] == args.claim:
+                raise
+    return {"status": "released"}
+
+
+def show():
+    owner = holder()
+    if not owner:
+        return {"status": "free"}
+    return {"status": "held", "claim": owner["oid"], "since": owner["committedDate"]}
+
+
+def positive(value):
+    if not re.fullmatch("[1-9][0-9]*", value):
+        raise argparse.ArgumentTypeError("Issue 番号は正の整数で指定してください")
+    return int(value)
+
+
+def commit(value):
+    if not re.fullmatch("[0-9a-f]{40}", value):
+        raise argparse.ArgumentTypeError("取得時に返された claim を指定してください")
+    return value
+
+
+parser = argparse.ArgumentParser(
+    description="Issue の担当権を GitHub 上のブランチで管理し、担当の重複を防ぐ。",
+    allow_abbrev=False,
+)
+commands = parser.add_subparsers(dest="command", required=True)
+for name, action, text in (
+    ("take", take, "担当権を取得する。ほかの担当がいれば終了値 1 を返す"),
+    ("release", release, "指定した ID の担当権だけを解放する"),
+    ("show", show, "担当権の有無、ID、取得した時刻を表示する"),
+):
+    command = commands.add_parser(name, help=text, description=text)
+    command.add_argument("issue", type=positive)
+    command.set_defaults(action=action)
+    if name == "take":
+        command.add_argument(
+            "--milestone-number",
+            type=int,
+            help="取得後に、この番号の開いている Milestone に属することも確認する",
+        )
+    if name == "release":
+        command.add_argument("claim", type=commit)
+args = parser.parse_args()
+REF = f"{CLAIMS}issue-{args.issue}"
+result = run(args.action)
+if args.command != "show" and result["status"] not in ("taken", "released"):
+    parser.exit(1)

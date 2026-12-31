@@ -1,0 +1,217 @@
+#!/bin/sh
+# sh で起動し、Python からは起動処理を文字列として読み飛ばす。
+""":"
+if command -v uv >/dev/null 2>&1; then
+    exec uv run --no-project --offline python -B "$0" "$@"
+fi
+exec python3 -B "$0" "$@"
+":"""
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+LOCKS = {"uv.lock": "uv", "pnpm-lock.yaml": "pnpm"}
+PRIORITY = {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 3, "LOW": 4}
+
+
+def project_file(name):
+    path = Path(name)
+    if (
+        path.is_absolute()
+        or ".." in path.parts
+        or any(
+            part in (".git", ".reports") or part.startswith(".env")
+            for part in path.parts
+        )
+    ):
+        return None
+    source = ROOT / path
+    if source.resolve() != source or not source.is_file():
+        return None
+    return source
+
+
+def stage_sources(folder):
+    """Git 管理対象と未追跡の候補だけを検査し、リンクとローカル設定をたどらない。"""
+    names = subprocess.run(
+        [
+            "git",
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "--",
+            ".",
+            ":(exclude).reports",
+            ":(exclude,glob)**/.env*",
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        check=True,
+        timeout=60,
+    ).stdout
+    count = 0
+    for raw in names.split(b"\0"):
+        if not raw:
+            continue
+        name = os.fsdecode(raw)
+        source = project_file(name)
+        if source:
+            target = folder / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, target)
+            count += 1
+    if not count:
+        raise ValueError
+
+
+def scan(args, folder):
+    command = [
+        "trivy",
+        "image" if args.kind == "image" else "fs",
+        "--quiet",
+        "--disable-telemetry",
+        "--skip-version-check",
+        "--offline-scan",
+        "--format",
+        "json",
+        "--ignorefile=",
+        "--scanners",
+        "secret" if args.kind == "secrets" else "vuln",
+    ]
+    if args.kind == "image":
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/@:-]*", args.image):
+            raise ValueError
+        command += ["--image-src", "docker", args.image]
+    elif args.kind == "lock":
+        source = project_file(args.path)
+        if not source or source.name not in LOCKS:
+            raise ValueError
+        shutil.copyfile(source, folder / source.name)
+        command += ["--include-dev-deps", "."]
+    else:
+        stage_sources(folder / "files")
+        command += ["--secret-config=", "files"]
+
+    # リポジトリの設定による検査の無効化と、生ログへの検出値の露出を避ける。
+    process = subprocess.run(
+        command,
+        cwd=folder,
+        capture_output=True,
+        check=True,
+        timeout=600,
+        env={
+            key: value
+            for key, value in os.environ.items()
+            if not key.startswith("TRIVY_") or key == "TRIVY_CACHE_DIR"
+        },
+    )
+    return json.loads(process.stdout)
+
+
+def summarize(args, report):
+    artifact = "container_image" if args.kind == "image" else "filesystem"
+    if report.get("ArtifactType") != artifact or report.get("SchemaVersion") != 2:
+        raise ValueError
+    results = report.get("Results", [])
+    if not isinstance(results, list):
+        raise TypeError
+    if args.kind == "secrets":
+        return [
+            {
+                "file": item["Target"],
+                "line": secret["StartLine"],
+                "rule": secret["RuleID"],
+            }
+            for item in results
+            for secret in item.get("Secrets", [])
+        ]
+
+    if args.kind == "lock":
+        name = Path(args.path).name
+        if not any(
+            item.get("Target") == name
+            and item.get("Type") == LOCKS[name]
+            and item.get("Packages")
+            for item in results
+        ):
+            raise ValueError
+    elif not any(item.get("Packages") for item in results):
+        raise ValueError
+    findings = [
+        {
+            "id": finding["VulnerabilityID"],
+            "severity": finding["Severity"],
+            "package": finding.get("PkgName"),
+            "fixed": finding.get("FixedVersion"),
+        }
+        for item in results
+        for finding in item.get("Vulnerabilities", [])
+    ]
+    return sorted(findings, key=lambda item: PRIORITY.get(item["severity"], 2))
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Trivy で検査する。終了値 0 は検出なし、1 は要確認、2 は検査不能。"
+    )
+    parser.add_argument(
+        "--all", action="store_true", help="検出結果を全件表示する（既定は先頭 10 件）"
+    )
+    commands = parser.add_subparsers(dest="kind", required=True)
+    lock = commands.add_parser("lock", help="依存関係と開発用依存の脆弱性")
+    lock.add_argument(
+        "path", help="ルートからの相対パス（uv.lock または pnpm-lock.yaml）"
+    )
+    image = commands.add_parser(
+        "image", help="ローカルでビルドした Docker イメージの脆弱性"
+    )
+    image.add_argument("image", help="イメージ名とタグ、またはイメージ ID")
+    commands.add_parser(
+        "secrets", help="Git 管理中のファイルと無視されていない新規ファイルの秘密情報"
+    )
+    args = parser.parse_args()
+    try:
+        with tempfile.TemporaryDirectory() as name:
+            report = scan(args, Path(name))
+            findings = summarize(args, report)
+    except FileNotFoundError:
+        print(json.dumps({"status": "unknown", "reason": "missing_tool_or_file"}))
+        return 2
+    except (
+        OSError,
+        subprocess.SubprocessError,
+        RuntimeError,
+        ValueError,
+        KeyError,
+        TypeError,
+        AttributeError,
+    ):
+        print(
+            json.dumps(
+                {"status": "unknown", "reason": "check_target_scanner_and_database"}
+            )
+        )
+        return 2
+    print(
+        json.dumps(
+            {
+                "status": "findings" if findings else "passed",
+                "count": len(findings),
+                "findings": findings if args.all else findings[:10],
+            }
+        )
+    )
+    return int(bool(findings))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

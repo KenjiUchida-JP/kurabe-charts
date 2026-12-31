@@ -1,0 +1,24 @@
+#!/bin/sh
+# sh で起動し、Python からは起動処理を文字列として読み飛ばす。
+""":"
+if command -v uv >/dev/null 2>&1; then
+    exec uv run --no-project --offline python -B "$0" "$@"
+fi
+exec python3 -B "$0" "$@"
+":"""
+
+import argparse
+from pathlib import Path
+
+from skill_links import apply_links, plan_links
+
+parser = argparse.ArgumentParser(
+    description="共通 Skill に不足している Claude Code のリンクを追加する。"
+)
+parser.add_argument("--dry-run", action="store_true", help="変更予定だけを表示する")
+args = parser.parse_args()
+project = Path(__file__).resolve().parents[2]
+try:
+    apply_links(project, plan_links(project), args.dry_run)
+except (OSError, ValueError) as error:
+    parser.exit(1, f"{error}\n")

@@ -1,0 +1,278 @@
+#!/bin/sh
+# sh で起動し、Python からは起動処理を文字列として読み飛ばす。
+""":"
+if command -v uv >/dev/null 2>&1; then
+    exec uv run --no-project --offline python -B "$0" "$@"
+fi
+exec python3 -B "$0" "$@"
+":"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+from functools import partial
+from pathlib import Path
+
+from github_state import ACTIONS, PRS, GitHubError, query, read
+
+ROOT = Path(__file__).resolve().parents[2]
+LIMIT = 5
+# 現在のコードの検索から除く、ハーネスの導入物と知識。Skill と Tips は別に調べる。
+EXCLUDED = (
+    ".harness",
+    ".agents",
+    ".claude",
+    ".codex/agents",
+    ".grok/agents",
+    "knowledge",
+)
+# 検索語は GitHub に送るため、秘密情報やログの貼り付けに見えるものを拒否する。
+UNSAFE = re.compile(
+    r"[\r\n]|gh[pousr]_\w{20}|github_pat_|AKIA[A-Z0-9]{16}|\bsk-[\w-]{20}|-----BEGIN"
+    r"|eyJ[\w-]+\.[\w-]+\.|://[^/\s]+@"
+    r"|(password|passwd|secret|token|api[_-]?key)\s*[=:]\s*\S",
+    re.IGNORECASE,
+)
+ITEM = "number title url state updatedAt"
+
+
+def entries(folder):
+    if folder.is_symlink() or not folder.is_dir():
+        return
+    for path in sorted(folder.iterdir()):
+        if not path.name.startswith(".") and not path.is_symlink():
+            yield path
+
+
+def tips(path):
+    """コード例を除く第 2 見出しで区切る。見出しがなければ全体を扱う。"""
+    start, title, fence = 0, path.stem, ""
+    lines = path.read_text(encoding="utf-8").splitlines()
+    for number, line in enumerate(lines, 1):
+        if fence:
+            marker = line.strip()
+            if marker.startswith(fence) and not marker.strip(fence[0]):
+                fence = ""
+        elif opening := re.match(r"^ {0,3}(`{3,}|~{3,})", line):
+            fence = opening.group(1)
+        elif line.startswith("## "):
+            if start:
+                yield start, title, "\n".join(lines[start - 1 : number - 1])
+            start, title = number, line[3:].strip()
+    if lines:
+        start = start or 1
+        yield start, title, "\n".join(lines[start - 1 :])
+
+
+def skills():
+    agents = ROOT / ".agents"
+    if agents.is_symlink():
+        return
+    for folder in entries(agents / "skills"):
+        path = folder / "SKILL.md"
+        if not path.is_symlink() and path.is_file():
+            yield path, 1, folder.name, folder.name, path.read_text(encoding="utf-8")
+
+
+def all_tips():
+    for path in entries(ROOT / "knowledge"):
+        if path.suffix == ".md" and path.is_file():
+            for line, title, body in tips(path):
+                yield path, line, title, path.stem, body
+
+
+def documents(sources, terms):
+    terms = [term.casefold() for term in terms]
+    for path, line, title, topic, body in sources:
+        text = (topic + "\n" + body).casefold()
+        if all(term in text for term in terms):
+            name = str(path.relative_to(ROOT))
+            yield {"path": name, "line": line, "title": title[:100]}
+
+
+def git(*args, empty=0):
+    """empty は、該当なしを表す終了コード。"""
+    result = subprocess.run(
+        ["git", *args], capture_output=True, check=False, timeout=60
+    )
+    if result.returncode not in (0, empty):
+        raise OSError
+    return result.stdout.decode(errors="replace")
+
+
+def code(terms):
+    patterns = [value for term in terms for value in ("-e", term)]
+    exclude = [f":(exclude){name}" for name in EXCLUDED]
+    options = ("-z", "-l", "-I", "-i", "-F", "--all-match")
+    found = git("grep", *options, *patterns, "--", ".", *exclude, empty=1)
+    return [{"path": path} for path in found.split("\0") if path]
+
+
+def history(*args):
+    if not git("for-each-ref", "--count=1"):
+        return []  # 最初のコミットの前
+    log = git("log", f"-n{LIMIT + 1}", "--format=%H%x1f%cs%x1f%s", *args)
+    commits = []
+    for line in log.splitlines():
+        oid, date, title = line.split("\x1f", 2)
+        commit = {"commit": oid, "date": date, "title": title[:100]}
+        if match := re.search(r"\(#(\d+)\)$|^Merge pull request #(\d+)", title):
+            commit["pr"] = int(match[1] or match[2])
+        commits.append(commit)
+    return commits
+
+
+def summary(item):
+    """本文は取得しない。必要なものだけを担当が gh で読む。"""
+    return {
+        "number": item["number"],
+        "title": item["title"][:100],
+        "url": item["url"],
+        "state": item["state"],
+        "updated": item["updatedAt"][:10],
+    }
+
+
+def github_terms(terms):
+    # 引用符で囲み、語句中の repo: などを検索条件として解釈させない。
+    search = " ".join('"' + term.replace('"', " ") + '"' for term in terms)
+
+    def items(kind, state):
+        fields = ITEM.replace(" ", ",")
+        found = json.loads(
+            read(
+                *(kind, "list", "--state", state, "--search", search),
+                *("--json", fields, "--limit", str(LIMIT + 1)),
+            )
+        )
+        return [summary(item) for item in found]
+
+    return {"pulls": items("pr", "merged"), "issues": items("issue", "all")}
+
+
+def github_commits(commits):
+    fields = " ".join(
+        f'c{n}: object(oid: "{commit["commit"]}") {{ ... on Commit {{'
+        f" prs: associatedPullRequests(first: 5) {{ nodes {{ {ITEM} }} }} }} }}"
+        for n, commit in enumerate(commits)
+    )
+    repo = query(fields) if commits else {}
+    # 未 push のコミットは GitHub にないため null になる。
+    found = {
+        pr["number"]: summary(pr)
+        for n in range(len(commits))
+        for pr in (repo[f"c{n}"] or {"prs": {"nodes": []}})["prs"]["nodes"]
+    }
+    return {"pulls": list(found.values())}
+
+
+def github_issue(number):
+    source = f"{ITEM} repository {{ nameWithOwner }}"
+    repo = query(
+        f"""issue(number: $number) {{
+            {ITEM}
+            prs: {PRS}(first: 10, includeClosedPrs: true) {{ nodes {{ {source} }} }}
+            timelineItems(last: 50, itemTypes: [CROSS_REFERENCED_EVENT]) {{
+                nodes {{ ... on CrossReferencedEvent {{ source {{
+                    __typename
+                    ... on PullRequest {{ {source} }}
+                    ... on Issue {{ {source} }}
+                }} }} }}
+            }}
+        }}""",
+        number=number,
+    )
+    issue = repo["issue"]
+    pulls, issues = {}, {number: summary(issue)}
+    linked = [(pulls, item) for item in issue["prs"]["nodes"]]
+    for event in issue["timelineItems"]["nodes"]:
+        item = event["source"]
+        group = pulls if item["__typename"] == "PullRequest" else issues
+        linked.append((group, item))
+    for group, item in linked:
+        if item["repository"]["nameWithOwner"] == repo["nameWithOwner"]:
+            group.setdefault(item["number"], summary(item))
+    return {"pulls": list(pulls.values()), "issues": list(issues.values())}
+
+
+def search():
+    """近い情報から順に調べ、GitHub への問い合わせは必要な場合だけ行う。"""
+    if args.issue is not None:
+        found = {"history": history("-E", f"--grep=#{args.issue}([^0-9]|$)")}
+        needed, ask = True, partial(github_issue, args.issue)
+    elif args.file is not None:
+        commits = history("--follow", "--", args.file)
+        if not commits and not (ROOT / args.file).is_file():
+            parser.error("ファイルと履歴が見つかりません")
+        found = {"history": commits}
+        needed = not any("pr" in commit for commit in commits)
+        ask = partial(github_commits, commits[:LIMIT])
+    else:
+        patterns = [f"--grep={term}" for term in terms]
+        found = {
+            "code": code(terms),
+            "skills": list(documents(skills(), terms)),
+            "history": history("-i", "-F", "--all-match", *patterns),
+        }
+        needed = not (found["skills"] or found["history"])
+        ask = partial(github_terms, terms)
+        found_tips = list(documents(all_tips(), terms))
+
+    outcome: dict[str, object] = {"github": "skipped"}
+    if needed or args.github:
+        try:
+            found.update(ask())
+            outcome["github"] = "searched"
+        except (GitHubError, ValueError, KeyError, TypeError) as error:
+            kind = error.kind if isinstance(error, GitHubError) else "api_mismatch"
+            outcome = {"github": "failed", "problem": kind, "action": ACTIONS[kind]}
+    if terms:
+        found["tips"] = found_tips
+    more = [name for name, items in found.items() if len(items) > LIMIT]
+    result = {name: items[:LIMIT] for name, items in found.items()}
+    return {**result, **outcome, **({"more": more} if more else {})}
+
+
+parser = argparse.ArgumentParser(
+    description="現在のコード、共通 Skill、Git 履歴、GitHub の PR・Issue、Tips から"
+    "手掛かりの場所を種類ごとに最大 5 件返す。検索の記録は残さない。",
+    allow_abbrev=False,
+)
+parser.add_argument("terms", nargs="*", help="作業名、技術名、エラーの一部など")
+parser.add_argument("--file", help="このファイルの変更履歴と関連 PR を調べる")
+parser.add_argument(
+    "--issue", type=int, help="この Issue に関係する PR と Issue を調べる"
+)
+parser.add_argument(
+    "--github",
+    action="store_true",
+    help="手元で見つかった場合も GitHub を調べる",
+)
+args = parser.parse_args()
+terms = [term.strip() for term in args.terms]
+if bool(terms) + (args.file is not None) + (args.issue is not None) != 1:
+    parser.error("検索語、--file、--issue のどれか 1 つを指定してください")
+if not all(terms):
+    parser.error("空の検索語は指定できません")
+if any(len(term) > 100 or UNSAFE.search(term) for term in terms):
+    parser.error("秘密情報やログを含めず、短い語句で指定してください")
+if args.file is not None and (
+    os.path.isabs(args.file) or ".." in Path(args.file).parts
+):
+    parser.error("ファイルはプロジェクトのルートからの相対パスで指定してください")
+if args.issue is not None and args.issue < 1:
+    parser.error("Issue 番号は正の整数で指定してください")
+try:
+    os.chdir(ROOT)
+    result = search()
+except (OSError, UnicodeError, ValueError, subprocess.SubprocessError):
+    parser.exit(
+        1, "検索に失敗しました。Git の状態、権限、文字コードを確認してください。\n"
+    )
+print(json.dumps(result, ensure_ascii=False, separators=(",", ":")))
+if result["github"] == "failed":
+    parser.exit(
+        1, "GitHub を検索できませんでした。該当なしとはみなさないでください。\n"
+    )

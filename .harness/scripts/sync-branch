@@ -1,0 +1,49 @@
+#!/bin/sh
+# 検証した両先端から担当 worktree で取り込みだけを行う。コミットと push はしない。
+set -eu
+
+stop() {
+    printf '%s\n' "$1" >&2
+    exit 2
+}
+
+usage="使い方: $0 <Issue 番号> <status の head> <status の base>"
+if [ "$#" -eq 1 ] && [ "$1" = "--help" ]; then
+    echo "$usage"
+    exit 0
+fi
+[ "$#" -eq 3 ] || stop "$usage"
+case "$1" in
+    ''|0*|*[!0-9]*) stop "$usage" ;;
+esac
+branch="issue-$1"
+head=$2
+base=$3
+[ "$(git symbolic-ref -q HEAD)" = "refs/heads/$branch" ] ||
+    stop "担当ブランチと一致しません。"
+for ref in HEAD "refs/remotes/origin/$branch"; do
+    [ -n "$head" ] && [ "$(git rev-parse --verify "$ref")" = "$head" ] ||
+        stop "作業ブランチの先端が一致しません。fetch 後に status と差分を確認してください。"
+done
+[ -n "$base" ] && [ "$(git rev-parse --verify refs/remotes/origin/develop)" = "$base" ] ||
+    stop "develop の先端が一致しません。fetch 後に status を再確認してください。"
+
+for state in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD rebase-apply rebase-merge sequencer; do
+    path=$(git rev-parse --git-path "$state") || stop "作業状態を取得できません。"
+    [ ! -e "$path" ] || stop "進行中の Git 操作を確認してください。"
+done
+changes=$(git status --porcelain --untracked-files=normal) || stop "差分を取得できません。"
+[ -z "$changes" ] || stop "未コミットの変更があります。作業を保全してください。"
+
+# 利用者の自動退避や過去の競合解消を適用せず、確認できる状態で止める。
+if git -c rerere.enabled=false -c merge.autoStash=false merge --no-commit --no-ff \
+    --no-overwrite-ignore "$base" >/dev/null 2>&1; then
+    echo "取り込みを確認しました。差分と両方の完了条件を検証してください。"
+    exit 0
+fi
+unmerged=$(git ls-files --unmerged) || stop "未解決の差分を取得できません。"
+if [ -n "$unmerged" ]; then
+    echo "競合があります。担当 worktree で両方の変更を確認してください。" >&2
+    exit 1
+fi
+stop "取り込みに失敗しました。Git の状態と履歴を確認してください。"

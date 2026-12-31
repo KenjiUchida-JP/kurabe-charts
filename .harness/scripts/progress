@@ -1,0 +1,129 @@
+#!/bin/sh
+# sh で起動し、Python からは起動処理を文字列として読み飛ばす。
+""":"
+if command -v uv >/dev/null 2>&1; then
+    exec uv run --no-project --offline python -B "$0" "$@"
+fi
+exec python3 -B "$0" "$@"
+":"""
+
+import argparse
+import re
+import sys
+
+from github_state import query, report_failure
+from queue_state import add_target, survey
+
+# 表示名、判定、理由。先に一致した行で数え、同じ Issue を重複して数えない。
+ROWS = (
+    ("実行中", "running", None),
+    ("着手可能", "ready", None),
+    ("再開可能", "resume", None),
+    ("計画の整理待ち", "followup", None),
+    ("レビュー待ち", "waiting_checks", ("approval",)),
+    ("CI・設定の確認待ち", "waiting_checks", None),
+    ("マージ待ち", "waiting_merge", None),
+    ("判断待ち", "blocked", ("decision",)),
+    (
+        "依存待ち",
+        "blocked",
+        (
+            "dependency",
+            "dependency_cycle",
+            "self_dependency",
+            "dependency_unmerged",
+            "external_dependency",
+        ),
+    ),
+    ("その他の保留", "blocked", None),
+)
+PROBLEMS = {
+    "decision": "ユーザーの判断が必要",
+    "approval": "レビューの承認待ち",
+    "dependency": "先行 Issue のマージ待ち",
+    "dependency_cycle": "依存関係の循環で進めない",
+    "self_dependency": "自身への依存で進めない",
+    "dependency_unmerged": "先行 Issue がマージされずに閉じられている",
+    "external_dependency": "別リポジトリの依存を確認できない",
+    "difficulty_conflict": "難易度ラベルの整理が必要",
+    "multiple_prs": "対応する PR が複数ある",
+    "ci_missing": "CI が起動していない",
+    "manual_merge": "人のマージ待ち",
+}
+
+
+def group(item):
+    for label, status, reasons in ROWS:
+        if item["status"] == status and (
+            reasons is None or item.get("reason") in reasons
+        ):
+            return label
+    return None
+
+
+def lines():
+    milestone, records, extra = survey(args)
+    counts = query(
+        """milestone(number: $number) {
+            title total: issues { totalCount }
+            closed: issues(states: [CLOSED]) { totalCount }
+        }""",
+        number=milestone,
+    )["milestone"]
+    totals = dict.fromkeys((label for label, *_ in ROWS), 0)
+    for number, item in records.items():
+        label = group(item)
+        # ほかの担当が確保した Issue は、着手や再開の候補に数えない。
+        if number in extra.get("claimed", ()) and item["status"] in ("ready", "resume"):
+            continue
+        if label:
+            totals[label] += 1
+    yield counts["title"]
+    # 閉じただけの Issue も含むため、達成や完了とは表示しない。
+    done, total = counts["closed"]["totalCount"], counts["total"]["totalCount"]
+    yield f"クローズ済み  {done} / {total}"
+    for label, count in totals.items():
+        # 稼働の有無は GitHub から分からない。進行役が渡した番号だけを数える。
+        known = label != "実行中" or args.running
+        text = str(count) if known else "未確認"
+        # 担当が異常終了しても担当権は残るため、実行中とは断定しない。
+        if label == "実行中" and "claimed" in extra:
+            text += f"（担当権あり {len(extra['claimed'])}）"
+        yield f"{label}  {text}"
+
+    problems = []
+    for number, item in sorted(records.items()):
+        reason = item.get("reason")
+        if item["status"] != "blocked" and reason not in PROBLEMS:
+            continue
+        waiting = "、".join(
+            f"#{target}" if isinstance(target, int) else target
+            for target in item.get("waiting", ())
+        )
+        problems.append(
+            f"#{number} {item['title']}: {PROBLEMS.get(reason, reason)}"
+            + (f"（{waiting}）" if waiting else "")
+        )
+    for deadlock in extra.get("deadlocks", ()):
+        path = " → ".join(f"#{number}" for number in deadlock["issues"])
+        problems.append(f"依存関係の循環: {path}")
+    if "cycles_unverified" in extra:
+        numbers = "、".join(f"#{number}" for number in extra["cycles_unverified"])
+        problems.append(f"依存関係の循環の有無を確認できない: {numbers}")
+    if problems:
+        yield ""
+        yield "進行を妨げている問題"
+        yield from (f"・{problem}" for problem in problems)
+
+
+parser = argparse.ArgumentParser(
+    description="Milestone の進行状況を GitHub から取得して表示する。記録は残さない。"
+)
+add_target(parser, single=False)
+args = parser.parse_args()
+with report_failure():
+    output = list(lines())
+# 題名に含まれる制御文字で表示を崩さない。
+sys.stdout.write(
+    "".join(re.sub(r"[\x00-\x1f\x7f-\x9f]+", " ", line) + "\n" for line in output)
+)

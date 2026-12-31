@@ -1,0 +1,11 @@
+# harness:begin
+.env
+.env.*
+!.env.example
+!.env.template
+!.env.sample
+.claude/settings.local.json
+.claude/worktrees/
+/.reports/
+/.harness/.update/
+# harness:end
