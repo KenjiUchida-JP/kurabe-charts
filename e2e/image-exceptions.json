@@ -1,0 +1,106 @@
+{
+    "image": "mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199",
+    "validThroughJst": "2027-03-31",
+    "high": [
+        {
+            "id": "CVE-2025-3887",
+            "package": "gstreamer1.0-plugins-bad"
+        },
+        {
+            "id": "CVE-2025-3887",
+            "package": "libgstreamer-plugins-bad1.0-0"
+        },
+        {
+            "id": "CVE-2026-127109",
+            "package": "promzard"
+        },
+        {
+            "id": "CVE-2026-140118",
+            "package": "tar"
+        },
+        {
+            "id": "CVE-2026-140119",
+            "package": "tar"
+        },
+        {
+            "id": "CVE-2026-140229",
+            "package": "tar"
+        },
+        {
+            "id": "CVE-2026-140230",
+            "package": "tar"
+        },
+        {
+            "id": "CVE-2026-140231",
+            "package": "tar"
+        },
+        {
+            "id": "CVE-2026-140234",
+            "package": "tar"
+        },
+        {
+            "id": "CVE-2026-140235",
+            "package": "tar"
+        },
+        {
+            "id": "CVE-2026-140236",
+            "package": "tar"
+        },
+        {
+            "id": "CVE-2026-140238",
+            "package": "tar"
+        },
+        {
+            "id": "CVE-2026-140239",
+            "package": "tar"
+        },
+        {
+            "id": "CVE-2026-140240",
+            "package": "tar"
+        },
+        {
+            "id": "CVE-2026-140241",
+            "package": "tar"
+        },
+        {
+            "id": "CVE-2026-140242",
+            "package": "tar"
+        },
+        {
+            "id": "CVE-2026-140244",
+            "package": "tar"
+        },
+        {
+            "id": "CVE-2026-140245",
+            "package": "tar"
+        },
+        {
+            "id": "CVE-2026-140246",
+            "package": "tar"
+        },
+        {
+            "id": "CVE-2026-140247",
+            "package": "tar"
+        },
+        {
+            "id": "CVE-2026-140248",
+            "package": "tar"
+        },
+        {
+            "id": "CVE-2026-140249",
+            "package": "tar"
+        },
+        {
+            "id": "CVE-2026-140250",
+            "package": "tar"
+        },
+        {
+            "id": "CVE-2026-140251",
+            "package": "tar"
+        },
+        {
+            "id": "CVE-2026-140252",
+            "package": "tar"
+        }
+    ]
+}

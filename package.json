@@ -12,7 +12,8 @@
         "build:packages": "pnpm --filter \"./packages/*\" run build",
         "lint": "pnpm build:packages && eslint . --max-warnings 0",
         "test": "vitest run",
-        "typecheck": "pnpm build:packages && pnpm --recursive run typecheck"
+        "typecheck": "pnpm build:packages && pnpm --recursive run typecheck",
+        "e2e": "pnpm build && sh e2e/run.sh"
     },
     "devDependencies": {
         "@eslint/js": "^10.0.1",

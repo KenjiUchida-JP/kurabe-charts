@@ -1,0 +1,120 @@
+import { ChartPage, expect, test, variants, type ContainerWidth, type DataKey } from './chart-page.ts';
+
+/** The width of the container, which the page offers, or of the window. */
+type Width = { readonly container: ContainerWidth } | { readonly window: number };
+
+interface Scenario {
+    /** The name of the image. Both implementations are compared with the same image. */
+    readonly image: string;
+    readonly data: DataKey;
+    readonly width: Width;
+    /** Another width to pass through before the target, so that the chart has to follow two changes. */
+    readonly via: Width;
+}
+
+// Each scenario is a case in which a chart is easy to misread. The images are few, so that a person can review them
+// when they are updated. The checks of positions and texts are in line-geometry.spec.ts.
+const scenarios: readonly Scenario[] = [
+    { image: 'revenue-full', data: 'revenue', width: { container: null }, via: { container: 160 } },
+    // Negative values below the zero line, and a label for every month.
+    { image: 'margin-full', data: 'margin', width: { container: null }, via: { container: 160 } },
+    // Missing values, a month without a row and values that stand alone, in a narrow container.
+    { image: 'gaps-320', data: 'gaps', width: { container: 320 }, via: { container: 160 } },
+    { image: 'gaps-160', data: 'gaps', width: { container: 160 }, via: { container: 480 } },
+    // Values of twelve digits on the width of a phone.
+    { image: 'large-phone', data: 'large', width: { window: 375 }, via: { window: 500 } },
+    { image: 'empty-480', data: 'empty', width: { container: 480 }, via: { container: null } },
+];
+
+const apply = async (chart: ChartPage, width: Width): Promise<void> => {
+    if ('window' in width) await chart.setWindowWidth(width.window);
+    else await chart.setContainerWidth(width.container);
+};
+
+for (const variant of variants) {
+    for (const { image, data, width, via } of scenarios) {
+        test.describe(`${variant.name}: ${image}`, () => {
+            test('looks the same when the width is set after the chart is drawn', async ({ page }) => {
+                const chart = new ChartPage(page);
+                await chart.open(variant);
+                await chart.chooseData(data);
+                await apply(chart, width);
+                await chart.isolate();
+                await expect(chart.svg).toHaveScreenshot(`${image}.png`);
+            });
+
+            test('looks the same after following another width first', async ({ page }) => {
+                const chart = new ChartPage(page);
+                await chart.open(variant);
+                await apply(chart, via);
+                await chart.chooseData(data);
+                await apply(chart, width);
+                await chart.isolate();
+                await expect(chart.svg).toHaveScreenshot(`${image}.png`);
+            });
+
+            test('looks the same when the chart is removed and shown again', async ({ page }) => {
+                const chart = new ChartPage(page);
+                await chart.open(variant);
+                await apply(chart, width);
+                await chart.chooseData(data);
+                await chart.toggle();
+                await chart.toggle();
+                await chart.isolate();
+                await expect(chart.svg).toHaveScreenshot(`${image}.png`);
+            });
+        });
+    }
+}
+
+// The comparison must notice a broken drawing. Each case damages the drawing of an image that the tests above compare.
+// `not.toHaveScreenshot` passes only when the screenshot differs from the stored image.
+test.describe('image comparison detects a broken drawing', () => {
+    const damages: readonly (readonly [string, (svg: SVGSVGElement) => void])[] = [
+        ['a value that stands alone is not drawn', (svg) => svg.querySelector('circle')?.remove()],
+        [
+            'two stretches are joined across a missing value',
+            (svg) => {
+                const line = svg.querySelector('path');
+                const joined = (line?.getAttribute('d') ?? '').replace(/(?<=.)M/g, 'L');
+                line?.setAttribute('d', joined);
+            },
+        ],
+        ['the line is one pixel off', (svg) => svg.querySelector('path')?.setAttribute('transform', 'translate(1 0)')],
+        [
+            'a label is one pixel off',
+            (svg) => {
+                const label = svg.querySelector('text:last-of-type');
+                label?.setAttribute('x', String(Number(label.getAttribute('x')) + 1));
+            },
+        ],
+        [
+            'a label reads another month',
+            (svg) => {
+                const label = [...svg.querySelectorAll('text')].find(({ textContent }) => textContent === '2025-04');
+                if (label) label.textContent = '2025-05';
+            },
+        ],
+        ['the line is thinner', (svg) => svg.querySelector('path')?.setAttribute('stroke-width', '1.5')],
+        [
+            'the points are hidden',
+            (svg) => {
+                for (const point of svg.querySelectorAll('circle')) point.setAttribute('r', '0');
+            },
+        ],
+    ];
+
+    for (const [description, damage] of damages) {
+        test(description, async ({ page }) => {
+            const chart = new ChartPage(page);
+            await chart.open(variants[0]);
+            await chart.chooseData('gaps');
+            await chart.setContainerWidth(320);
+            await chart.isolate();
+            await expect(chart.svg).toHaveScreenshot('gaps-320.png');
+
+            await chart.svg.evaluate(damage);
+            await expect(chart.svg).not.toHaveScreenshot('gaps-320.png');
+        });
+    }
+});

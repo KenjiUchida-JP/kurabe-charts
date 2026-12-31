@@ -10,7 +10,7 @@ interface Dataset {
     readonly observationInterval?: ObservationInterval;
 }
 
-export const datasets: Readonly<Record<'revenue' | 'margin' | 'gaps' | 'irregular' | 'empty', Dataset>> = {
+export const datasets: Readonly<Record<'revenue' | 'margin' | 'gaps' | 'irregular' | 'large' | 'empty', Dataset>> = {
     revenue: {
         name: 'Revenue',
         unit: 'million yen',
@@ -43,6 +43,14 @@ export const datasets: Readonly<Record<'revenue' | 'margin' | 'gaps' | 'irregula
             { time: new Date(Date.UTC(2025, 5, 20)), value: 1310 },
             { time: new Date(Date.UTC(2025, 11, 1)), value: 1280 },
         ],
+    },
+    large: {
+        name: 'Large values',
+        unit: 'yen',
+        data: monthly(2025, [
+            48_210_000_000, 52_900_000_000, 61_350_000_000, 58_040_000_000, 73_660_000_000, 69_120_000_000,
+            81_470_000_000, 94_500_000_000, 88_230_000_000, 102_780_000_000, 97_310_000_000, 115_960_000_000,
+        ]),
     },
     empty: {
         name: 'Nothing observed',

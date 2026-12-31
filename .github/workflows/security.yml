@@ -21,6 +21,7 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
+                  fetch-depth: 2
             - name: Trivy を一時フォルダに用意する
               id: scanner
               working-directory: ${{ runner.temp }}
@@ -35,6 +36,42 @@ jobs:
             - name: 依存の脆弱性を検査する
               if: ${{ !cancelled() && steps.scanner.outcome == 'success' }}
               run: .harness/scripts/security lock pnpm-lock.yaml
+            # ブラウザテスト用のイメージは、テストだけに使い、利用者には配布しない。HIGH の一覧を期限つきで受け入れ、
+            # それ以外の検出は失敗にする（docs/SECURITY.md）。PR では、イメージに関わる変更を含む場合だけ検査する。
+            - name: ブラウザテスト用のイメージの検査が必要か調べる
+              id: image_scope
+              if: ${{ !cancelled() }}
+              run: |
+                  if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+                      echo 'required=true' >> "$GITHUB_OUTPUT"
+                      echo '定期または手動の実行のため、イメージを検査する。'
+                      exit 0
+                  fi
+                  # 改名を検出させると移動元が一覧に出ず、対象のファイルを移す変更を見逃す。
+                  files=$(git diff --name-only --no-renames HEAD^1 HEAD)
+                  if printf '%s\n' "$files" | grep -qxF \
+                      -e e2e/PLAYWRIGHT_IMAGE \
+                      -e e2e/image-exceptions.json \
+                      -e e2e/image-security.ts \
+                      -e .harness/scripts/security \
+                      -e .github/workflows/security.yml; then
+                      echo 'required=true' >> "$GITHUB_OUTPUT"
+                      echo 'イメージに関わる変更を含むため、イメージを検査する。'
+                  else
+                      echo 'イメージに関わる変更を含まないため、イメージの検査を省く。'
+                  fi
+            - name: Node.js、pnpm と依存を用意する
+              if: ${{ !cancelled() && steps.image_scope.outputs.required == 'true' }}
+              uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+              with:
+                  require-lockfile: true
+                  cache: true
+            - name: ブラウザテスト用のイメージを取得する
+              if: ${{ !cancelled() && steps.image_scope.outputs.required == 'true' }}
+              run: docker pull --platform linux/amd64 "$(cat e2e/PLAYWRIGHT_IMAGE)"
+            - name: ブラウザテスト用のイメージの脆弱性を検査する
+              if: ${{ !cancelled() && steps.scanner.outcome == 'success' && steps.image_scope.outputs.required == 'true' }}
+              run: node e2e/image-security.ts
             - name: Node.js のサポート期限と更新を確認する
               if: ${{ !cancelled() && github.event_name != 'pull_request' }}
               run: .harness/scripts/runtime node --check "$(cat .node-version)"
