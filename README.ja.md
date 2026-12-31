@@ -4,7 +4,7 @@
 
 値を読み違えずに比べるための、TypeScript 製チャートライブラリです。汎用のライブラリを目標とし、財務や時系列の比較に使うグラフから作ります。
 
-> **現在の状況:** 計画段階です。利用できるコードと npm パッケージはまだありません。
+> **現在の状況:** 開発の初期段階です。core パッケージで 1 系列の折れ線を表示できます。npm パッケージはまだありません。
 
 ## 対応予定の範囲
 
@@ -16,7 +16,60 @@
 
 その後、円グラフや散布図などを追加します。地図、3D グラフ、ネットワーク図は当面の対象外です。
 
+## 折れ線を表示する
+
+パッケージは npm で未公開のため、次の例はこのリポジトリの中でだけ動きます。実際に動くページは [playground](playground/src/main.ts) にあります。
+
+```ts
+import { createLineChart } from '@kurabe-charts/core';
+
+const container = document.querySelector('#chart')!;
+
+const chart = createLineChart(container, {
+    series: [
+        {
+            id: 'revenue',
+            name: 'Revenue',
+            data: [
+                { time: new Date('2025-01-01'), value: 1200 },
+                { time: new Date('2025-02-01'), value: 1260 },
+                { time: new Date('2025-03-01'), value: 1230 },
+            ],
+        },
+    ],
+    valueAxis: { unit: 'million yen' },
+});
+
+// データを差し替えるときは、新しい設定を chart.update() に渡します。
+// グラフをページから取り除くときは chart.destroy() を呼びます。
+```
+
+- 時刻のラベルは UTC で表示します。`new Date('2025-01-01')` は UTC の午前 0 時です。`new Date(2025, 0, 1)` は実行環境の時間帯での午前 0 時なので、前日の位置に描かれることがあります。
+- 欠損した値、複数の系列、幅の自動追従には、まだ対応していません。不正な値を渡すと、描画せずにエラーを返します。
+
 ## 開発
+
+Git と、[.node-version](.node-version) に書かれた版の [Node.js](https://nodejs.org/)、[package.json](package.json) の `packageManager` に書かれた版の [pnpm](https://pnpm.io/installation) が必要です。[fnm](https://github.com/Schniz/fnm) を使う場合は、リポジトリの中で `fnm install` を実行すると、指定した版の Node.js が入ります。
+
+```sh
+git clone https://github.com/KenjiUchida-JP/kurabe-charts.git
+cd kurabe-charts
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+`pnpm dev` が表示する URL（通常は `http://localhost:5173/`）を開くと、月次の合成データの折れ線が表示されます。終了するには、端末で Ctrl+C を押します。
+
+PR を作る前に、次のコマンドを実行してください。CI でも同じ検証が動きます。
+
+```sh
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+```
+
+設計や方針の文書は次のとおりです。
 
 - [何を作るか](docs/PRODUCT.md)
 - [どう作るか](docs/ARCHITECTURE.md)
@@ -25,4 +78,4 @@
 
 ## ライセンス
 
-MIT ライセンスで公開する予定です。ライセンスファイルは最初の実装とあわせて追加します。
+MIT ライセンスで公開する予定です。ライセンスファイルはまだ追加していません。

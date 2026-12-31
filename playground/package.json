@@ -1,0 +1,16 @@
+{
+    "name": "playground",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "build": "vite build",
+        "dev": "vite",
+        "typecheck": "tsc --noEmit"
+    },
+    "devDependencies": {
+        "vite": "^8.4.6"
+    },
+    "dependencies": {
+        "@kurabe-charts/core": "workspace:*"
+    }
+}

@@ -9,3 +9,6 @@
 /.reports/
 /.harness/.update/
 # harness:end
+
+node_modules/
+dist/

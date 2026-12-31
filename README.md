@@ -4,7 +4,7 @@
 
 A TypeScript charting library for comparing values without misreading them. It aims to be general purpose, starting with charts for financial and time series comparisons.
 
-> **Status:** Planning. There is no usable code or npm package yet.
+> **Status:** Early development. The core package can draw a single line chart. There is no npm package yet.
 
 ## Planned scope
 
@@ -16,7 +16,58 @@ A TypeScript charting library for comparing values without misreading them. It a
 
 Pie charts, scatter plots and other types will follow. Maps, 3D charts and network diagrams are out of scope for now.
 
+## Drawing a line chart
+
+The packages are not on npm yet, so this example runs only inside this repository. The [playground](playground/src/main.ts) shows it in a working page.
+
+```ts
+import { createLineChart } from '@kurabe-charts/core';
+
+const container = document.querySelector('#chart')!;
+
+const chart = createLineChart(container, {
+    series: [
+        {
+            id: 'revenue',
+            name: 'Revenue',
+            data: [
+                { time: new Date('2025-01-01'), value: 1200 },
+                { time: new Date('2025-02-01'), value: 1260 },
+                { time: new Date('2025-03-01'), value: 1230 },
+            ],
+        },
+    ],
+    valueAxis: { unit: 'million yen' },
+});
+
+// Call chart.update() with new options to replace the data.
+// Call chart.destroy() to remove the chart from the page.
+```
+
+- Time labels are shown in UTC. `new Date('2025-01-01')` is midnight in UTC, while `new Date(2025, 0, 1)` is midnight in the local time zone and may be drawn on the previous day.
+- Missing values, multiple series and automatic resizing are not supported yet. Invalid values throw an error instead of being drawn.
+
 ## Development
+
+You need Git, [Node.js](https://nodejs.org/) at the version in [.node-version](.node-version), and [pnpm](https://pnpm.io/installation) at the version in the `packageManager` field of [package.json](package.json). If you use [fnm](https://github.com/Schniz/fnm), run `fnm install` in the repository to get the right Node.js version.
+
+```sh
+git clone https://github.com/KenjiUchida-JP/kurabe-charts.git
+cd kurabe-charts
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Open the local URL that `pnpm dev` prints, usually `http://localhost:5173/`. The page shows a line chart with synthetic monthly data. Press Ctrl+C in the terminal to stop it.
+
+Run these commands before opening a pull request. The same checks run in CI.
+
+```sh
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+```
 
 The project documents are written in Japanese.
 
@@ -27,4 +78,4 @@ The project documents are written in Japanese.
 
 ## License
 
-The project will be released under the MIT License. The license file will be added with the initial implementation.
+The project will be released under the MIT License. The license file has not been added yet.

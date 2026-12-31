@@ -1,0 +1,127 @@
+import { assertLineChartOptions, invalidSetting, type LineChartOptions } from './line-options.js';
+import { planLineChart, type LinePlan } from './line-plan.js';
+
+export interface LineChart {
+    /** Redraws the chart with new options. If they are invalid, it throws and keeps the current drawing. */
+    readonly update: (options: LineChartOptions) => void;
+    /** Removes everything the chart added to the page. Calling it again has no effect. */
+    readonly destroy: () => void;
+}
+
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+const FALLBACK_WIDTH = 640;
+const DEFAULT_HEIGHT = 320;
+const LINE_COLOR = '#3987e5';
+
+/** Used while the chart is hidden and the browser cannot measure text. */
+const APPROXIMATE_CHARACTER_WIDTH = 7;
+
+const isElement = (value: unknown): value is Element =>
+    typeof value === 'object' && value !== null && 'nodeType' in value && value.nodeType === 1;
+
+const availableWidth = (container: Element): number => {
+    const style = container.ownerDocument.defaultView?.getComputedStyle(container);
+    const padding = (parseFloat(style?.paddingLeft ?? '') || 0) + (parseFloat(style?.paddingRight ?? '') || 0);
+    const width = container.clientWidth - padding;
+    return width > 0 ? width : FALLBACK_WIDTH;
+};
+
+type Attributes = Readonly<Record<string, string | number>>;
+
+const createSvgElement = <Name extends keyof SVGElementTagNameMap>(
+    document: Document,
+    name: Name,
+    attributes: Attributes,
+    text?: string,
+): SVGElementTagNameMap[Name] => {
+    const element = document.createElementNS(SVG_NAMESPACE, name);
+    for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, String(value));
+    if (text !== undefined) element.textContent = text;
+    return element;
+};
+
+const drawPlan = (document: Document, plan: LinePlan): SVGElement[] => {
+    const { plot } = plan;
+    const text = (attributes: Attributes, content: string) =>
+        createSvgElement(document, 'text', { fill: 'currentColor', ...attributes }, content);
+    const rule = (x1: number, y1: number, x2: number, y2: number, opacity: number) =>
+        createSvgElement(document, 'line', {
+            x1, y1, x2, y2, stroke: 'currentColor', 'stroke-opacity': opacity,
+        });
+
+    return [
+        ...plan.lines.map(({ name }) => text({ x: 0, y: 16, 'font-size': 14, 'font-weight': 600 }, name)),
+        text({ x: 0, y: 38 }, `(${plan.unit})`),
+        ...plan.valueTicks.flatMap(({ position, label }) => [
+            rule(plot.left, position, plot.right, position, 0.15),
+            text({ x: plot.left - 8, y: position, 'text-anchor': 'end', 'dominant-baseline': 'middle' }, label),
+        ]),
+        rule(plot.left, plot.bottom, plot.right, plot.bottom, 0.6),
+        ...plan.timeTicks.flatMap(({ position, label }) => [
+            rule(position, plot.bottom, position, plot.bottom + 5, 0.6),
+            text({ x: position, y: plot.bottom + 20, 'text-anchor': 'middle' }, label),
+        ]),
+        ...plan.lines.map(({ id, path }) =>
+            createSvgElement(document, 'path', {
+                'data-series-id': id,
+                d: path,
+                fill: 'none',
+                stroke: LINE_COLOR,
+                'stroke-width': 2,
+                'stroke-linecap': 'round',
+                'stroke-linejoin': 'round',
+            }),
+        ),
+    ];
+};
+
+/**
+ * Draws a line chart inside the container, after its existing content.
+ * Call `destroy` when the chart is no longer needed.
+ */
+export const createLineChart = (container: Element, options: LineChartOptions): LineChart => {
+    if (!isElement(container)) {
+        throw invalidSetting('container', 'an Element', container, 'Check that the element exists before drawing.');
+    }
+    const document = container.ownerDocument;
+    const svg = createSvgElement(document, 'svg', { role: 'img', 'font-size': 12 });
+    svg.style.display = 'block';
+    let destroyed = false;
+
+    const measureText = (text: string): number => {
+        const probe = createSvgElement(document, 'text', {}, text);
+        svg.append(probe);
+        const width = probe.getComputedTextLength();
+        probe.remove();
+        return width || text.length * APPROXIMATE_CHARACTER_WIDTH;
+    };
+
+    const draw = (next: LineChartOptions): void => {
+        assertLineChartOptions(next);
+        const size = {
+            width: next.width ?? availableWidth(container),
+            height: next.height ?? DEFAULT_HEIGHT,
+        };
+        if (svg.parentNode !== container) container.append(svg);
+        const plan = planLineChart(next, size, measureText);
+        const [{ name }] = next.series;
+
+        svg.setAttribute('width', String(size.width));
+        svg.setAttribute('height', String(size.height));
+        svg.setAttribute('aria-label', `${name} (${plan.unit})`);
+        svg.replaceChildren(...drawPlan(document, plan));
+    };
+
+    draw(options);
+
+    return {
+        update: (next) => {
+            if (destroyed) throw new Error('This chart was destroyed. Create a new chart instead of updating it.');
+            draw(next);
+        },
+        destroy: () => {
+            destroyed = true;
+            svg.remove();
+        },
+    };
+};
