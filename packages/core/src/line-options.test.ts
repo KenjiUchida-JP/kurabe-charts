@@ -23,15 +23,78 @@ describe('assertLineChartOptions', () => {
         expect(() => { assertLineChartOptions(optionsWith({ data: [{ time, value: 1 }] })); }).not.toThrow();
     });
 
+    it('accepts missing values written as null, in any position', () => {
+        const data = [point(0, null), point(1), point(2, null), point(3, null), point(4), point(5, null)];
+        expect(() => { assertLineChartOptions(optionsWith({ data })); }).not.toThrow();
+    });
+
+    it.each([
+        ['no rows', []],
+        ['only missing values', [point(0, null), point(1, null)]],
+    ])('accepts %s so that the chart can show an empty state', (_, data) => {
+        expect(() => { assertLineChartOptions(optionsWith({ data })); }).not.toThrow();
+    });
+
+    it('accepts observations in the same month unless the interval is monthly', () => {
+        const data = [{ time: new Date(Date.UTC(2024, 0, 1)), value: 1 }, { time: new Date(Date.UTC(2024, 0, 20)), value: 2 }];
+
+        expect(() => { assertLineChartOptions(optionsWith({ data })); }).not.toThrow();
+        expect(() => { assertLineChartOptions(optionsWith({ data }, { observationInterval: 'month' })); }).toThrow(
+            'series[0].data[1].time must be in a later month than the previous point',
+        );
+    });
+
+    it.each(['UTC', 'Asia/Tokyo', 'Pacific/Kiritimati', 'Pacific/Pago_Pago'])(
+        'judges the month in UTC when the runtime uses %s',
+        (zone) => {
+            const original = process.env.TZ;
+            process.env.TZ = zone;
+            try {
+                const data = [
+                    { time: new Date('2024-01-31T23:59:59.999Z'), value: 1 },
+                    { time: new Date('2024-02-01T00:00:00.000Z'), value: 2 },
+                ];
+                expect(() => { assertLineChartOptions(optionsWith({ data }, { observationInterval: 'month' })); }).not.toThrow();
+
+                const sameMonth = [
+                    { time: new Date('2024-01-01T00:00:00.000Z'), value: 1 },
+                    { time: new Date('2024-01-31T23:59:59.999Z'), value: 2 },
+                ];
+                expect(() => { assertLineChartOptions(optionsWith({ data: sameMonth }, { observationInterval: 'month' })); }).toThrow(
+                    'in a later month',
+                );
+            } finally {
+                if (original === undefined) delete process.env.TZ;
+                else process.env.TZ = original;
+            }
+        },
+    );
+
+    it('does not accept a missing value in a row that also lacks a valid time', () => {
+        const data = [{ time: new Date('x'), value: null }];
+        expect(() => { assertLineChartOptions(optionsWith({ data })); }).toThrow(
+            'series[0].data[0].time must be a valid Date, but received an invalid Date',
+        );
+    });
+
     it.each([
         ['missing options', undefined, 'options must be an object, but received undefined'],
         ['no series', { ...optionsWith(), series: [] }, 'series must be an array with exactly one series, but received an array of length 0'],
         ['an empty id', optionsWith({ id: '' }), 'series[0].id must be a non-empty string, but received an empty string'],
         ['a name of another type', optionsWith({ name: 1 }), 'series[0].name must be a non-empty string, but received a number'],
-        ['no points', optionsWith({ data: [] }), 'series[0].data must be an array with at least one point, but received an array of length 0'],
-        ['a null value', optionsWith({ data: [point(0), point(1, null)] }), 'series[0].data[1].value must be a finite number, but received null'],
-        ['a numeric string', optionsWith({ data: [point(0, '12345')] }), 'series[0].data[0].value must be a finite number, but received a string'],
-        ['a NaN value', optionsWith({ data: [point(0, NaN)] }), 'series[0].data[0].value must be a finite number, but received NaN'],
+        ['data that is not an array', optionsWith({ data: {} }), 'series[0].data must be an array, but received an object'],
+        ['an undefined value', optionsWith({ data: [point(0), { time: new Date(Date.UTC(2024, 1, 1)), value: undefined }] }), 'series[0].data[1].value must be a finite number or null, but received undefined'],
+        ['a numeric string', optionsWith({ data: [point(0, '12345')] }), 'series[0].data[0].value must be a finite number or null, but received a string'],
+        ['an empty string', optionsWith({ data: [point(0, '')] }), 'series[0].data[0].value must be a finite number or null, but received an empty string'],
+        ['a boolean value', optionsWith({ data: [point(0, false)] }), 'series[0].data[0].value must be a finite number or null, but received a boolean'],
+        ['a bigint value', optionsWith({ data: [point(0, 1n)] }), 'series[0].data[0].value must be a finite number or null, but received a bigint'],
+        ['a NaN value', optionsWith({ data: [point(0, NaN)] }), 'series[0].data[0].value must be a finite number or null, but received NaN'],
+        ['an infinite value', optionsWith({ data: [point(0), point(1, -Infinity)] }), 'series[0].data[1].value must be a finite number or null, but received -Infinity'],
+        ['an interval of another type', optionsWith({}, { observationInterval: 1 }), 'observationInterval must be "month", but received a number'],
+        ['an interval that is not supported', optionsWith({}, { observationInterval: 'week' }), 'observationInterval must be "month", but received a string'],
+        ['a null interval', optionsWith({}, { observationInterval: null }), 'observationInterval must be "month", but received null'],
+        ['a row without a time', optionsWith({ data: [{ value: 1 }] }), 'series[0].data[0].time must be a valid Date, but received undefined'],
+        ['a timestamp number', optionsWith({ data: [{ time: 1704067200000, value: 1 }] }), 'series[0].data[0].time must be a valid Date, but received a number'],
         ['a date string', optionsWith({ data: [{ time: '2024-01-01', value: 1 }] }), 'series[0].data[0].time must be a valid Date, but received a string'],
         ['an invalid date', optionsWith({ data: [{ time: new Date('x'), value: 1 }] }), 'series[0].data[0].time must be a valid Date, but received an invalid Date'],
         ['unsorted times', optionsWith({ data: [point(1), point(0)] }), 'series[0].data[1].time must be later than the time of the previous point'],

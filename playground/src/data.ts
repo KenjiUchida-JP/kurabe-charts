@@ -1,9 +1,16 @@
-import type { LinePoint } from '@kurabe-charts/core';
+import type { LinePoint, ObservationInterval } from '@kurabe-charts/core';
 
-const monthly = (startYear: number, values: readonly number[]): LinePoint[] =>
+const monthly = (startYear: number, values: readonly (number | null)[]): LinePoint[] =>
     values.map((value, month) => ({ time: new Date(Date.UTC(startYear, month, 1)), value }));
 
-export const datasets = {
+interface Dataset {
+    readonly name: string;
+    readonly unit: string;
+    readonly data: readonly LinePoint[];
+    readonly observationInterval?: ObservationInterval;
+}
+
+export const datasets: Readonly<Record<'revenue' | 'margin' | 'gaps' | 'irregular' | 'empty', Dataset>> = {
     revenue: {
         name: 'Revenue',
         unit: 'million yen',
@@ -17,6 +24,31 @@ export const datasets = {
         unit: '%',
         data: monthly(2025, [4.2, 3.1, 1.4, -0.8, -2.5, -1.2, 0.6, 2.9, 4.8, 5.3, 6.1, 5.7]),
     },
-} as const;
+    gaps: {
+        name: 'Margin with gaps',
+        unit: '%',
+        observationInterval: 'month',
+        // March, September and November are missing values, and May has no row. April, October and December stand alone.
+        data: monthly(2025, [4.2, 3.1, null, -0.8, null, -1.2, 0.6, 2.9, null, 5.3, null, 5.7]).filter(
+            ({ time }) => time.getUTCMonth() !== 4,
+        ),
+    },
+    irregular: {
+        name: 'Irregular observations',
+        unit: 'million yen',
+        data: [
+            { time: new Date(Date.UTC(2025, 0, 1)), value: 1200 },
+            { time: new Date(Date.UTC(2025, 1, 15)), value: 1260 },
+            { time: new Date(Date.UTC(2025, 5, 1)), value: 1190 },
+            { time: new Date(Date.UTC(2025, 5, 20)), value: 1310 },
+            { time: new Date(Date.UTC(2025, 11, 1)), value: 1280 },
+        ],
+    },
+    empty: {
+        name: 'Nothing observed',
+        unit: '%',
+        data: monthly(2025, [null, null, null]),
+    },
+};
 
 export type DatasetKey = keyof typeof datasets;

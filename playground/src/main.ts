@@ -15,10 +15,11 @@ const toggle = find('#toggle', HTMLButtonElement);
 const currentDataset = () => datasets[dataSelect.value as DatasetKey];
 
 const currentOptions = (): LineChartOptions => {
-    const { name, unit, data } = currentDataset();
+    const { name, unit, data, observationInterval } = currentDataset();
     return {
         series: [{ id: dataSelect.value, name: nameInput.value || name, data }],
         valueAxis: { unit },
+        ...(observationInterval && { observationInterval }),
     };
 };
 

@@ -13,6 +13,7 @@ const FALLBACK_WIDTH = 640;
 const MIN_AUTOMATIC_WIDTH = 160;
 const DEFAULT_HEIGHT = 320;
 const LINE_COLOR = '#3987e5';
+const POINT_RADIUS = 4;
 const TITLE_FONT = { 'font-size': 14, 'font-weight': 600 };
 
 /** Used while the chart is hidden and the browser cannot measure text. */
@@ -60,9 +61,20 @@ const drawPlan = (document: Document, plan: LinePlan): SVGElement[] => {
             x1, y1, x2, y2, stroke: 'currentColor', 'stroke-opacity': opacity,
         });
 
-    return [
+    const headings = [
         ...plan.lines.map(({ name, label }) => heading({ x: 0, y: 16, ...TITLE_FONT }, label, name)),
         heading({ x: 0, y: 38 }, plan.unitLabel, `(${plan.unit})`),
+    ];
+    if (plan.emptyMessage !== undefined) {
+        const message = text(
+            { x: plan.width / 2, y: (plot.top + plot.bottom) / 2, 'text-anchor': 'middle', 'dominant-baseline': 'middle' },
+            plan.emptyMessage,
+        );
+        return [...headings, message];
+    }
+
+    return [
+        ...headings,
         ...plan.valueTicks.flatMap(({ position, label }) => [
             rule(plot.left, position, plot.right, position, 0.15),
             text({ x: plot.left - 8, y: position, 'text-anchor': 'end', 'dominant-baseline': 'middle' }, label),
@@ -72,7 +84,7 @@ const drawPlan = (document: Document, plan: LinePlan): SVGElement[] => {
             rule(position, plot.bottom, position, plot.bottom + 5, 0.6),
             text({ x: position, y: plot.bottom + 20, 'text-anchor': 'middle' }, label),
         ]),
-        ...plan.lines.map(({ id, path }) =>
+        ...plan.lines.flatMap(({ id, path, isolated }) => [
             createSvgElement(document, 'path', {
                 'data-series-id': id,
                 d: path,
@@ -82,7 +94,10 @@ const drawPlan = (document: Document, plan: LinePlan): SVGElement[] => {
                 'stroke-linecap': 'round',
                 'stroke-linejoin': 'round',
             }),
-        ),
+            ...isolated.map(({ x, y }) =>
+                createSvgElement(document, 'circle', { 'data-isolated-of': id, cx: x, cy: y, r: POINT_RADIUS, fill: LINE_COLOR }),
+            ),
+        ]),
     ];
 };
 
@@ -136,7 +151,7 @@ export const createLineChart = (container: Element, options: LineChartOptions): 
 
         svg.setAttribute('width', String(plan.width));
         svg.setAttribute('height', String(size.height));
-        svg.setAttribute('aria-label', `${name} (${plan.unit})`);
+        svg.setAttribute('aria-label', `${name} (${plan.unit})${plan.emptyMessage === undefined ? '' : ': no data'}`);
         svg.replaceChildren(...drawPlan(document, plan));
     };
 

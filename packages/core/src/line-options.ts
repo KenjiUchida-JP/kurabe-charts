@@ -1,9 +1,18 @@
+import { monthNumber } from './line-segments.js';
+
 /** One observation on a line. */
 export interface LinePoint {
-    /** Instant of the observation. Axis labels show it in UTC. */
+    /** Instant of the observation. Axis labels show it in UTC, and so does the monthly interval. */
     readonly time: Date;
-    readonly value: number;
+    /** The value, or `null` when it is missing. A missing value cuts the line. It is never drawn as zero or filled in. */
+    readonly value: number | null;
 }
+
+/**
+ * How often observations are expected.
+ * - `"month"`: one observation per calendar month in UTC. A month without a row cuts the line, like a missing value.
+ */
+export type ObservationInterval = 'month';
 
 /** A line and the text that identifies it to readers. */
 export interface LineSeries {
@@ -11,7 +20,10 @@ export interface LineSeries {
     readonly id: string;
     /** Name shown in the chart. It is always drawn as plain text. */
     readonly name: string;
-    /** Observations from the oldest to the newest, without repeated times. */
+    /**
+     * Observations from the oldest to the newest, without repeated times. It may be empty.
+     * The chart shows an empty state when it has no row or no value.
+     */
     readonly data: readonly LinePoint[];
 }
 
@@ -24,6 +36,11 @@ export interface LineChartOptions {
     /** Series to draw. This version accepts exactly one. */
     readonly series: readonly [LineSeries];
     readonly valueAxis: ValueAxisOptions;
+    /**
+     * How often observations are expected. With `"month"`, the line is cut wherever a month has no row.
+     * Without it, rows are connected however far apart they are, and only `null` values cut the line.
+     */
+    readonly observationInterval?: ObservationInterval;
     /**
      * Width in CSS pixels. It throws when the line and its axis labels do not fit.
      * Defaults to the width of the container when the chart is drawn, or wider if the chart needs more room.
@@ -66,9 +83,14 @@ const assertLength = (setting: string, value: unknown): void => {
     }
 };
 
-const assertData = (setting: string, data: unknown): void => {
-    if (!Array.isArray(data) || data.length === 0) {
-        throw invalidSetting(setting, 'an array with at least one point', data, 'Pass { time, value } objects.');
+function assertInterval(value: unknown): asserts value is ObservationInterval | undefined {
+    if (value === undefined || value === 'month') return;
+    throw invalidSetting('observationInterval', '"month"', value, 'Pass "month", or omit it to connect rows at any spacing.');
+}
+
+const assertData = (setting: string, data: unknown, interval: ObservationInterval | undefined): void => {
+    if (!Array.isArray(data)) {
+        throw invalidSetting(setting, 'an array', data, 'Pass an array of { time, value } objects, which may be empty.');
     }
     let previousTime = -Infinity;
     for (const [index, point] of (data as readonly unknown[]).entries()) {
@@ -83,9 +105,19 @@ const assertData = (setting: string, data: unknown): void => {
                 `${name}.time must be later than the time of the previous point. Sort the data by time and remove repeated times.`,
             );
         }
+        if (interval === 'month' && previousTime > -Infinity && monthNumber(time) === monthNumber(new Date(previousTime))) {
+            throw new RangeError(
+                `${name}.time must be in a later month than the previous point when observationInterval is "month". Pass one row per month, or omit observationInterval.`,
+            );
+        }
         previousTime = time.getTime();
-        if (typeof value !== 'number' || !Number.isFinite(value)) {
-            throw invalidSetting(`${name}.value`, 'a finite number', value, 'Missing values are not supported yet.');
+        if (value !== null && (typeof value !== 'number' || !Number.isFinite(value))) {
+            throw invalidSetting(
+                `${name}.value`,
+                'a finite number or null',
+                value,
+                'Pass null for a missing value. NaN, undefined and empty strings are not accepted.',
+            );
         }
     }
 };
@@ -93,7 +125,8 @@ const assertData = (setting: string, data: unknown): void => {
 /** Checks values that may come from outside TypeScript, before anything is drawn. */
 export function assertLineChartOptions(options: unknown): asserts options is LineChartOptions {
     if (!isRecord(options)) throw invalidSetting('options', 'an object', options, 'Pass { series, valueAxis }.');
-    const { series, valueAxis, width, height } = options;
+    const { series, valueAxis, observationInterval, width, height } = options;
+    assertInterval(observationInterval);
 
     if (!Array.isArray(series) || series.length !== 1) {
         throw invalidSetting('series', 'an array with exactly one series', series, 'Create one chart per series.');
@@ -102,7 +135,7 @@ export function assertLineChartOptions(options: unknown): asserts options is Lin
     if (!isRecord(first)) throw invalidSetting('series[0]', 'an object', first, 'Pass { id, name, data }.');
     assertText('series[0].id', first.id, 'Pass an identifier that stays the same across updates.');
     assertText('series[0].name', first.name, 'Pass the name to show in the chart.');
-    assertData('series[0].data', first.data);
+    assertData('series[0].data', first.data, observationInterval);
 
     if (!isRecord(valueAxis)) throw invalidSetting('valueAxis', 'an object', valueAxis, 'Pass { unit }.');
     assertText('valueAxis.unit', valueAxis.unit, 'Pass the unit of the values, such as "%".');
