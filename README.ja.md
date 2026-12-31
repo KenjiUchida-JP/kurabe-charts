@@ -73,6 +73,7 @@ const series = [
 export const Revenue = () => <LineChart series={series} valueAxis={{ unit: 'million yen' }} />;
 ```
 
+- パッケージの入口は `'use client'` で始まるので、React Server Components に対応したフレームワークなどのサーバーコンポーネントから、`LineChart` を直接 import できます。サーバーコンポーネントが渡す props は、React がブラウザへ送れる値に限ります。プレーンなオブジェクト、配列、文字列、数値、`null`、`Date` は渡せるので、`series` と `valueAxis` を渡せます。データベースのライブラリが返す行のようなクラスのインスタンスや、関数は渡せません。先にプレーンなオブジェクトへ変換してください。
 - `series` と `valueAxis` は、部品の外で定義するか `useMemo` で保持します。props のどれかが新しいオブジェクトになるたびに、グラフを描き直します。
 - `NaN` の値などの不正な props を渡すと、React が描画を確定するときにエラーになります。メッセージを表示するには、グラフの上位にエラー境界を置きます。エラー境界は、リセットするまでメッセージを表示し続けるので、props が変わったときに（たとえば `key` を変えて）リセットしてください。すでに描いたグラフも、エラーとともに取り除かれます。
 

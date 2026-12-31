@@ -27,7 +27,7 @@ pnpm install --frozen-lockfile
 | 起動 | `pnpm dev`。表示された URL を開く。5173 番が使用中なら別のポートで起動する。core と react の変更も画面に反映される。core 版は `/`、React 版（Strict Mode）は `/react.html` |
 | テスト | `pnpm test`。対象を絞る場合は `pnpm exec vitest run <パスの一部>` |
 | lint と型 | `pnpm lint` と `pnpm typecheck`。どちらも先に `packages/` の配布物（core、react の順）をビルドする |
-| ビルド | `pnpm build`。playground は core と react のビルド結果を参照するため、公開する入口の誤りも見つかる |
+| ビルド | `pnpm build`。react は、`dist/index.js` が `'use client'` で始まることも確かめ、なければ失敗する（`packages/react/scripts/check-dist.ts`）。playground は core と react のビルド結果を参照するため、公開する入口の誤りも見つかる |
 | 依存の向き | `pnpm lint`。`packages/core/src` と `packages/react/src` から許可していないものを参照すると失敗する。規則自体は各パッケージの `boundaries.test.ts` で確かめる |
 | サーバー側の描画 | `pnpm exec vitest run packages/react/src/line-chart.server`。DOM のない Node.js の環境で `renderToString` を実行する。ビルド後は、`playground` フォルダで `node --input-type=module -e` から `@kurabe-charts/react` を読み込んでも確かめられる |
 | 依存の脆弱性 | `.harness/scripts/security lock pnpm-lock.yaml` |

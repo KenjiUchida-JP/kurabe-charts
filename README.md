@@ -73,6 +73,7 @@ const series = [
 export const Revenue = () => <LineChart series={series} valueAxis={{ unit: 'million yen' }} />;
 ```
 
+- The entry of the package starts with `'use client'`, so a Server Component, such as one in a framework that supports React Server Components, can import `LineChart` directly. The props that a Server Component passes must be values that React can send to the browser: plain objects, arrays, strings, numbers, `null` and `Date` work, so `series` and `valueAxis` can be passed. Instances of classes, such as rows from some database libraries, and functions cannot. Convert them to plain objects first.
 - Define the `series` and `valueAxis` values outside the component, or keep them with `useMemo`. The chart is redrawn whenever one of the props is a new object.
 - Invalid props, such as a `NaN` value, throw an error when React commits the render. Put an error boundary above the chart to show a message. The boundary shows the message until it is reset, so reset it when the props change, for example by changing its `key`. A chart that was already drawn is removed with the error.
 

@@ -16,7 +16,7 @@
         "dist"
     ],
     "scripts": {
-        "build": "tsc --project tsconfig.build.json",
+        "build": "tsc --project tsconfig.build.json && node scripts/check-dist.ts",
         "dev": "tsc --project tsconfig.build.json --watch --preserveWatchOutput",
         "typecheck": "tsc --noEmit"
     },
