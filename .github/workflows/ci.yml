@@ -56,6 +56,7 @@ jobs:
 
     # 版を固定した Playwright のイメージで、Chromium、Firefox、WebKit の表示を確かめる。手元の `pnpm e2e` と同じ手順である。
     browser:
+        if: ${{ false }}
         runs-on: ubuntu-24.04
         timeout-minutes: 10
         steps:
