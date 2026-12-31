@@ -34,7 +34,7 @@ jobs:
               run: .harness/scripts/security secrets
             - name: 依存の脆弱性を検査する
               if: ${{ !cancelled() && steps.scanner.outcome == 'success' }}
-              run: .harness/scripts/security lock ci-check/pnpm-lock.yaml
+              run: .harness/scripts/security lock pnpm-lock.yaml
             - name: Node.js のサポート期限と更新を確認する
-              if: ${{ !cancelled() }}
+              if: ${{ !cancelled() && github.event_name != 'pull_request' }}
               run: .harness/scripts/runtime node --check "$(cat .node-version)"

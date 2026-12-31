@@ -59,7 +59,7 @@ const planValueAxis = (data: readonly LinePoint[], top: number, bottom: number) 
     }
 
     const count = Math.max(2, Math.floor((bottom - top) / VALUE_TICK_SPACING));
-    const scale = scaleLinear([minimum, maximum], [top, bottom]).nice(count);
+    const scale = scaleLinear([minimum, maximum], [bottom, top]).nice(count);
     const format = scale.tickFormat(count);
     const ticks = scale.ticks(count).map((value) => ({ position: scale(value), label: format(value) }));
     return { scale, ticks };
