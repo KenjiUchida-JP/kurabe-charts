@@ -73,6 +73,9 @@ export interface DrawnSeries {
     readonly isolated: readonly Point[];
     /** Shapes of the values that stand alone, without their positions. */
     readonly isolatedShapes: readonly string[];
+    /** Marks on the values of the stretches, and their shapes. */
+    readonly points: readonly Point[];
+    readonly pointShapes: readonly string[];
     /** The entry of the series in the legend, or `null` when there is no legend. */
     readonly legend: {
         readonly text: string;
@@ -132,6 +135,11 @@ export class ChartPage {
 
     async colorFirst(color: string): Promise<void> {
         await this.page.locator('input[name="color"]').fill(color);
+        await this.settle();
+    }
+
+    async setShowPoints(show: boolean): Promise<void> {
+        await this.page.locator('input[name="points"]').setChecked(show);
         await this.settle();
     }
 
@@ -278,7 +286,10 @@ export class ChartPage {
             const dashesOf = (line: Element) => getComputedStyle(line).strokeDasharray;
             const series = [...svg.querySelectorAll('path[data-series-id]')].map((path): DrawnSeries => {
                 const id = path.getAttribute('data-series-id') ?? '';
-                const symbols = [...svg.querySelectorAll('[data-isolated-of]')].filter((symbol) => symbol.getAttribute('data-isolated-of') === id);
+                const symbolsBy = (attribute: string) =>
+                    [...svg.querySelectorAll(`[${attribute}]`)].filter((symbol) => symbol.getAttribute(attribute) === id);
+                const symbols = symbolsBy('data-isolated-of');
+                const marks = symbolsBy('data-point-of');
                 const entry = [...svg.querySelectorAll('[data-legend-of]')].find((candidate) => candidate.getAttribute('data-legend-of') === id);
                 const [line, symbol, text] = [...(entry?.children ?? [])];
                 return {
@@ -288,6 +299,8 @@ export class ChartPage {
                     stretches: stretchesOf(path),
                     isolated: symbols.map(centerOf),
                     isolatedShapes: symbols.map(shapeOf),
+                    points: marks.map(centerOf),
+                    pointShapes: marks.map(shapeOf),
                     legend:
                         line && symbol && text
                             ? {

@@ -13,6 +13,7 @@ const nameInput = find('input[name="name"]', HTMLInputElement);
 const colorInput = find('input[name="color"]', HTMLInputElement);
 const arrangementSelect = find('select[name="arrangement"]', HTMLSelectElement);
 const grayscaleInput = find('input[name="grayscale"]', HTMLInputElement);
+const pointsInput = find('input[name="points"]', HTMLInputElement);
 const message = find('#message', HTMLParagraphElement);
 const toggle = find('#toggle', HTMLButtonElement);
 const labelsSelect = find('select[name="labels"]', HTMLSelectElement);
@@ -25,6 +26,7 @@ const currentChoice = () =>
         color: colorInput.value,
         arrangement: arrangementSelect.value as Arrangement,
         labelOrientation: labelsSelect.value as LabelOrientation,
+        showPoints: pointsInput.checked,
     });
 
 type Shown = { readonly kind: 'line'; readonly chart: LineChart } | { readonly kind: 'bar'; readonly chart: BarChart };
@@ -70,7 +72,7 @@ dataSelect.addEventListener('change', () => {
 });
 
 for (const input of [nameInput, colorInput]) input.addEventListener('input', update);
-for (const select of [arrangementSelect, labelsSelect]) select.addEventListener('change', update);
+for (const control of [arrangementSelect, labelsSelect, pointsInput]) control.addEventListener('change', update);
 
 grayscaleInput.addEventListener('change', () => {
     container.classList.toggle('grayscale', grayscaleInput.checked);

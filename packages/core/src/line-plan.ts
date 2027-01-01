@@ -11,6 +11,8 @@ export interface LineMarks {
     readonly path: string;
     /** Values with no neighbour on either side. They are drawn as points because a stretch would have no length. */
     readonly isolated: readonly { readonly x: number; readonly y: number }[];
+    /** The other values, each of which gets a mark. Empty unless points are shown and there is room for all of them. */
+    readonly points: readonly { readonly x: number; readonly y: number }[];
 }
 
 export type LinePlan = ChartPlan<LineMarks>;
@@ -18,6 +20,22 @@ export type LinePlan = ChartPlan<LineMarks>;
 /** Start of a name in the legend, after the piece of line and the symbol. */
 const LEGEND_TEXT_X = 54;
 const SHORTEST_MONTH = 28 * 24 * 60 * 60 * 1000;
+// 円の印の直径の 2 倍。これより狭いと、印が連なり、間の線と破線の種類を読み取りにくい。
+const MIN_POINT_SPACING = 16;
+
+/** Whether there is room from left to right for a mark on every value. It stops at the first value that has none. */
+const haveRoom = (stretches: readonly (readonly PresentPoint[])[], x: (point: PresentPoint) => number): boolean => {
+    let previous = -Infinity;
+    return stretches.every((stretch) =>
+        stretch.every((point) => {
+            const position = x(point);
+            // 座標の丸め誤差で、ちょうどの間隔を狭いとみなさない。
+            const isApart = position - previous > MIN_POINT_SPACING - 1e-6;
+            previous = position;
+            return isApart;
+        }),
+    );
+};
 
 /** Lowest and highest value to show, widened around a single value so that it does not lie on an edge. */
 const valueExtent = (stretches: readonly (readonly PresentPoint[])[]): [number, number] => {
@@ -131,7 +149,7 @@ export const planLineChart = (
     measureText: MeasureText,
     styles: StyleAssignment = assignStyles(options.series, new Map()),
 ): LinePlan => {
-    const { series, observationInterval } = options;
+    const { series, observationInterval, showPoints = false } = options;
     const stretchesOf = series.map(({ data }) => splitIntoStretches(data, observationInterval));
     const period = periodOf(series);
     const start = period.start.getTime();
@@ -149,7 +167,10 @@ export const planLineChart = (
             const drawLine = line<PresentPoint>()
                 .x(({ time }) => x(time.getTime() - start))
                 .y(({ value }) => y(value));
+            // 一部だけ省くと、印のない位置に観測値がないように見えるので、系列のすべての値で判断する。
+            const marksAll = showPoints && haveRoom(stretches, (point) => place(point).x);
             return {
+                points: marksAll ? stretches.filter((stretch) => stretch.length > 1).flat().map(place) : [],
                 path: stretches
                     .filter((stretch) => stretch.length > 1)
                     .map((stretch) => drawLine(stretch) ?? '')

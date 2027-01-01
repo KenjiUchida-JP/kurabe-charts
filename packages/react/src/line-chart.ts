@@ -8,6 +8,8 @@ export interface LineChartProps {
     readonly valueAxis: LineChartOptions['valueAxis'];
     readonly timeAxis?: LineChartOptions['timeAxis'] | undefined;
     readonly observationInterval?: ObservationInterval | undefined;
+    /** Marks every value where there is room for it. Defaults to `false`. */
+    readonly showPoints?: boolean | undefined;
     /** Omit it to follow the width of the parent element. */
     readonly width?: number | undefined;
     readonly height?: number | undefined;

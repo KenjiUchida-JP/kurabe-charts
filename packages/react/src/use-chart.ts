@@ -14,7 +14,15 @@ export type PropsOf<ChartOptions extends Options> = {
  */
 export const useChart = <ChartOptions extends Options>(
     create: (container: Element, options: ChartOptions) => { update: (options: ChartOptions) => void; destroy: () => void },
-    { series, valueAxis, timeAxis, observationInterval, width, height }: PropsOf<ChartOptions>,
+    {
+        series,
+        valueAxis,
+        timeAxis,
+        observationInterval,
+        showPoints,
+        width,
+        height,
+    }: PropsOf<ChartOptions> & { readonly showPoints?: boolean | undefined },
 ): ReactElement => {
     const containerRef = useRef<HTMLDivElement>(null);
     const chartRef = useRef<ReturnType<typeof create> | null>(null);
@@ -28,12 +36,13 @@ export const useChart = <ChartOptions extends Options>(
             valueAxis,
             ...(timeAxis !== undefined && { timeAxis }),
             ...(observationInterval !== undefined && { observationInterval }),
+            ...(showPoints !== undefined && { showPoints }),
             ...(width !== undefined && { width }),
             ...(height !== undefined && { height }),
         } as ChartOptions;
         if (chartRef.current === null) chartRef.current = create(container, options);
         else chartRef.current.update(options);
-    }, [create, series, valueAxis, timeAxis, observationInterval, width, height]);
+    }, [create, series, valueAxis, timeAxis, observationInterval, showPoints, width, height]);
 
     // Strict Mode and Offscreen run this cleanup and then draw again, so the chart is created by the effect above.
     useLayoutEffect(

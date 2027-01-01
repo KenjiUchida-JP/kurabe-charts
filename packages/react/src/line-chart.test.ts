@@ -129,6 +129,7 @@ describe('LineChart', () => {
         ['a cut and a lone value, monthly', props([1, null, 3, null, null, 6, 7], { observationInterval: 'month' })],
         ['a fixed size', props([-3, 2, 5, 4], { width: 420, height: 240 })],
         ['slanted time labels', props([1, 2, 3], { timeAxis: { labelOrientation: 'slanted' } })],
+        ['marks on every point', props([1, 2, null, 4], { showPoints: true })],
         ['only missing values', props([null, null])],
         [
             'several series, one with a color and one without a value',
@@ -275,6 +276,24 @@ describe('LineChart', () => {
 
         resizeTo(1400);
         expect(host.querySelector('svg')?.getAttribute('width')).toBe('1400');
+    });
+
+    it('marks the points when the setting is on and the width leaves room between them', () => {
+        const values = Array.from({ length: 24 }, (_, month) => month);
+        const marks = () => host.querySelectorAll('[data-point-of="sales"]').length;
+        render(createElement(LineChart, props(values)));
+        expect(marks()).toBe(0);
+
+        render(createElement(LineChart, props(values, { showPoints: true })));
+        expect(marks()).toBe(24);
+
+        resizeTo(320);
+        expect(marks()).toBe(0);
+        resizeTo(600);
+        expect(marks()).toBe(24);
+
+        render(createElement(LineChart, props(values)));
+        expect(marks()).toBe(0);
     });
 
     it('keeps a width that is given and ignores resizes', () => {

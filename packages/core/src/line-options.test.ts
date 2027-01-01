@@ -54,6 +54,20 @@ describe('assertLineChartOptions', () => {
         expect(() => { assertLineChartOptions(optionsWith({}, { timeAxis })); }).not.toThrow();
     });
 
+    it.each([undefined, true, false])('accepts showPoints %s', (showPoints) => {
+        expect(() => { assertLineChartOptions(optionsWith({}, { showPoints })); }).not.toThrow();
+    });
+
+    it.each([
+        ['a string', 'true', 'a string'],
+        ['a number', 1, 'a number'],
+        ['null', null, 'null'],
+    ])('explains how to fix showPoints given as %s', (_, showPoints, kind) => {
+        expect(() => { assertLineChartOptions(optionsWith({}, { showPoints })); }).toThrow(
+            new TypeError(`showPoints must be a boolean, but received ${kind}. Pass true to mark every point, or omit it.`),
+        );
+    });
+
     it('accepts dates created in another window', () => {
         const time: unknown = runInNewContext('new Date(0)');
         expect(() => { assertLineChartOptions(optionsWith({ data: [{ time, value: 1 }] })); }).not.toThrow();
