@@ -134,7 +134,7 @@ createLineChart(document.querySelector('#chart')!, {
 - Every value stays visible. A value that a cut leaves alone is drawn as a point.
 - Only the series that has `breakBefore` is cut. To cut all lines, pass the same array to every series.
 - Times are compared as instants, and labels show them in UTC. Make the times of `data` and `breakBefore` in the same way, such as `new Date('2025-04-01')` for both. In New York, `new Date(2025, 3, 1)` is four hours after `new Date('2025-04-01')`, so an observation made the second way would stay on the earlier side of a break made the first way.
-- The cut is as wide as the space between the observations on its two sides. Where observations are only a few pixels apart, such as ten years of months on a phone, it is hard to see and can look like a gap of a dashed line.
+- The cut is as wide as the space between the observations on its two sides. Where observations are only a few pixels apart, such as ten years of months on a phone, it is hard to see. A solid line has round ends, so the cut disappears entirely when the observations are 2 px apart or closer, and on a dashed line it can look like one of the gaps between dashes.
 - `createLineChart` and the React `LineChart` take the same `series`, so `breakBefore` works the same in both. Bar charts do not use it.
 
 ## Drawing a bar chart
