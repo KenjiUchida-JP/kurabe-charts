@@ -43,8 +43,8 @@ const manyPointsTrialsOf: Readonly<Record<Mode, Omit<Plan, 'memory'>>> = {
     full: { warmup: 3, trials: 40, cold: 15, presented: 20 },
 };
 
-/** The memory run of a chart that was added after the line chart of one series. It leaves out `forget`, which is not judged. */
-const addedMemory = (warmup: Readonly<Record<Mode, number>>, pointer: boolean): Readonly<Record<Mode, Plan['memory']>> => {
+/** The memory run of the datasets other than the line chart of one series. It leaves out `forget`, which is not judged. */
+const otherMemory = (warmup: Readonly<Record<Mode, number>>, pointer: boolean): Readonly<Record<Mode, Plan['memory']>> => {
     const retain = { checkpoints: 3, cyclesPerCheckpoint: 5 };
     return {
         quick: { warmupCycles: warmup.quick, checkpoints: 6, cyclesPerCheckpoint: 30, modes: ['normal'], pointer },
@@ -52,7 +52,7 @@ const addedMemory = (warmup: Readonly<Record<Mode, number>>, pointer: boolean): 
     };
 };
 
-const added = (memory: Readonly<Record<Mode, Plan['memory']>>): Readonly<Record<Mode, Plan>> => ({
+const withTrials = (memory: Readonly<Record<Mode, Plan['memory']>>): Readonly<Record<Mode, Plan>> => ({
     quick: { ...trialsOf.quick, memory: memory.quick },
     full: { ...trialsOf.full, memory: memory.full },
 });
@@ -66,10 +66,10 @@ const plans: Readonly<Record<PerfDatasetKey, Readonly<Record<Mode, Plan>>>> = {
         quick: { ...manyPointsTrialsOf.quick, memory: { warmupCycles: 10, checkpoints: 6, cyclesPerCheckpoint: 3, modes: ['normal'] } },
         full: { ...manyPointsTrialsOf.full, memory: { warmupCycles: 20, checkpoints: 8, cyclesPerCheckpoint: 10, modes: ['normal', 'retain', 'forget'] } },
     },
-    lines5x1200: added(addedMemory({ quick: 100, full: 200 }, true)),
-    bars7x10: added(addedMemory({ quick: 500, full: 1000 }, true)),
-    combo7x40: added(addedMemory({ quick: 500, full: 1000 }, true)),
-    sparklines200: added(addedMemory({ quick: 100, full: 200 }, false)),
+    lines5x1200: withTrials(otherMemory({ quick: 100, full: 200 }, true)),
+    bars7x10: withTrials(otherMemory({ quick: 500, full: 1000 }, true)),
+    combo7x40: withTrials(otherMemory({ quick: 500, full: 1000 }, true)),
+    sparklines200: withTrials(otherMemory({ quick: 100, full: 200 }, false)),
 };
 
 /**
@@ -363,7 +363,7 @@ test.describe('memory', () => {
                     // Dropping the page's container without calling `destroy` is reported but not judged, because it is not a defect of the library.
                     // The growth of the heap is judged only where its limit has been agreed on. Nodes and listeners must never change.
                     if (cycleMode === 'normal') {
-                        const agreed = Object.hasOwn(budget.frameMs, key);
+                        const agreed = (budget.heapDatasets as readonly string[]).includes(key);
                         expect(agreed ? growth.growing : growth.countsChanged, 'memory after repeated drawing and removal').toBe(false);
                     }
                     if (cycleMode === 'retain') expect(growth.growing, 'a chart kept after its removal must be found').toBe(true);

@@ -11,6 +11,8 @@ export const budget = {
     comboSizeGzipBytes: 30 * KIBIBYTE,
     /** Growth of the JavaScript heap over a run of drawing and removing. Node and listener counts must not change at all. */
     heapGrowthBytes: 256 * KIBIBYTE,
+    /** The datasets of the performance measurement whose heap growth `heapGrowthBytes` limits. */
+    heapDatasets: ['months1200', 'points100k'],
     /** 95th percentile of the time until the main thread has finished the frame, in milliseconds. */
     frameMs: { months1200: 16.7, points100k: 100 },
     /** 95th percentile of the time from a click until the result is presented, in milliseconds. */

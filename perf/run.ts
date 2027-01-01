@@ -14,10 +14,12 @@ const mode = full ? 'full' : 'quick';
 
 /** `--only bar,combo` measures these charts only, in the browser. The sizes are always measured for all of them. */
 const CHARTS = ['line', 'bar', 'combo', 'sparkline'];
-const onlyAt = process.argv.indexOf('--only');
-const only = onlyAt === -1 ? undefined : (process.argv[onlyAt + 1] ?? '');
-if (only !== undefined && !only.split(',').every((chart) => CHARTS.includes(chart))) {
-    console.error(`--only takes a list of ${CHARTS.join(', ')}, separated by commas.`);
+const options = process.argv.slice(2).filter((argument) => argument !== '--full');
+const only = options[0] === '--only' ? (options[1] ?? '') : undefined;
+const known = only === undefined ? options.length === 0 : options.length === 2 && only.split(',').every((chart) => CHARTS.includes(chart));
+if (!known) {
+    // A misspelled argument would otherwise measure every chart, which takes much longer.
+    console.error(`The arguments are --full, and --only with a list of ${CHARTS.join(', ')}, separated by commas.`);
     process.exit(2);
 }
 

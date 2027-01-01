@@ -176,7 +176,7 @@ describe('a chart without an agreed limit', () => {
         const result = { ...timing(1000), dataset: 'bars7x10' };
         const [kept] = base.memory;
         if (!kept) throw new Error('the fixture has a memory result');
-        const memory = { ...kept, dataset: 'bars7x10', cycleMode: 'normal' as const, growth: { ...kept.growth, heapBytesTotal: 10 * budget.heapGrowthBytes } };
+        const memory = { ...kept, dataset: 'bars7x10', cycleMode: 'normal' as const, growth: { ...kept.growth, heapBytesTotal: 10 * budget.heapGrowthBytes, countsChanged: false } };
         return { ...base, timing: [result], memory: [memory], tooltip: [tooltip(500)] };
     };
 
@@ -189,6 +189,20 @@ describe('a chart without an agreed limit', () => {
         expect(own.map(({ item }) => item).join('\n')).toContain('tooltip');
         expect(budgetTable(own)).toContain('| not judged |');
         expect(budgetTable(own)).not.toContain('OVER');
+    });
+
+    it('fails when nodes or listeners are left behind, because that does not depend on a limit', () => {
+        const base = slow();
+        const [memory] = base.memory;
+        if (!memory) throw new Error('the fixture has a memory result');
+        const leaking = { ...base, memory: [{ ...memory, growth: { ...memory.growth, countsChanged: true } }] };
+        expect(judgeBudget(leaking).filter(({ ok }) => ok === false).map(({ item }) => item)).toEqual([
+            'core, bars7x10: after 10 cycles, heap growth, nodes and listeners',
+        ]);
+    });
+
+    it('is not judged on the heap when only its time has an agreed limit', () => {
+        expect(budget.heapDatasets).toEqual(['months1200', 'points100k']);
     });
 });
 

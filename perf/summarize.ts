@@ -101,7 +101,7 @@ export interface Session {
     readonly tooltip?: readonly TooltipResult[];
     /** The charts that were measured, when not all of them were. */
     readonly only?: string;
-    /** How long the browser measurements took. */
+    /** How long the measurement in the container took, with preparing it. */
     readonly seconds?: number;
 }
 
@@ -297,8 +297,8 @@ export interface Verdict {
 
 const NOT_AGREED = 'not agreed';
 
-/** The limits on time and memory were agreed on for these datasets only. See e2e/perf-budget.ts. */
-const isAgreed = (dataset: string): dataset is keyof typeof budget.frameMs => Object.hasOwn(budget.frameMs, dataset);
+/** The limits on time were agreed on for these datasets only. See e2e/perf-budget.ts. */
+const hasTimeLimit = (dataset: string): dataset is keyof typeof budget.frameMs => Object.hasOwn(budget.frameMs, dataset);
 
 type Series = readonly (readonly [string, (result: TimingResult) => readonly TimedSample[]])[];
 
@@ -336,7 +336,7 @@ export const judgeBudget = (session: Session): Verdict[] => {
     const p95 = (values: readonly number[]) => (values.length === 0 ? Number.NaN : summarize(values).p95);
     for (const result of session.timing.filter(({ browser }) => browser === 'chromium')) {
         const { dataset, variant } = result;
-        const agreed = isAgreed(dataset) ? dataset : undefined;
+        const agreed = hasTimeLimit(dataset) ? dataset : undefined;
         for (const [label, samples] of dataset === 'points100k' ? pcSeries : slowerSeries) {
             judge(`${variant}, ${dataset}: ${label}, frame p95`, p95(samples(result).map(({ shown }) => shown)), agreed && budget.frameMs[agreed]);
         }
@@ -352,12 +352,13 @@ export const judgeBudget = (session: Session): Verdict[] => {
     }
     for (const result of session.memory.filter(({ cycleMode }) => cycleMode === 'normal')) {
         const { heapBytesTotal, countsChanged } = result.growth;
-        const agreed = isAgreed(result.dataset);
+        const agreed = (budget.heapDatasets as readonly string[]).includes(result.dataset);
         verdicts.push({
             item: `${result.variant}, ${result.dataset}: after ${String(result.checkpoints.at(-1)?.cycles)} cycles, heap growth, nodes and listeners`,
             value: `${kib(heapBytesTotal)}${countsChanged ? ', nodes or listeners changed' : ''}`,
             limit: agreed ? `${kib(budget.heapGrowthBytes)}, no change` : NOT_AGREED,
-            ok: agreed ? heapBytesTotal < budget.heapGrowthBytes && !countsChanged : undefined,
+            // Nodes and listeners that are left behind are a defect, with or without a limit on the heap.
+            ok: countsChanged ? false : agreed ? heapBytesTotal < budget.heapGrowthBytes : undefined,
         });
     }
     const { core, react, bar, combo, sparkline } = session.sizes;
@@ -392,7 +393,7 @@ export const environmentText = (session: Session): string =>
 
 export const sessionReport = (session: Session): string =>
     [
-        `## Session ${session.id} (${session.mode}${session.only ? `, only ${session.only}` : ''}, commit ${session.commit}, Node.js ${session.node}, ${session.image}${session.seconds === undefined ? '' : `, ${String(session.seconds)} s in the browser`})`,
+        `## Session ${session.id} (${session.mode}${session.only ? `, only ${session.only}` : ''}, commit ${session.commit}, Node.js ${session.node}, ${session.image}${session.seconds === undefined ? '' : `, measured in ${String(session.seconds)} s`})`,
         '### Environment',
         `${environmentText(session)}${loadText(session)}`,
         '### What was drawn',
