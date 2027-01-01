@@ -1,4 +1,13 @@
-import { ChartPage, expect, test, variants, type ContainerWidth, type DataKey, type LabelOrientation } from './chart-page.ts';
+import {
+    ChartPage,
+    expect,
+    test,
+    variants,
+    type ContainerWidth,
+    type DataKey,
+    type LabelOrientation,
+    type SeriesDataKey,
+} from './chart-page.ts';
 
 /** The width of the container, which the page offers, or of the window. */
 type Width = { readonly container: ContainerWidth } | { readonly window: number };
@@ -6,12 +15,14 @@ type Width = { readonly container: ContainerWidth } | { readonly window: number 
 interface Scenario {
     /** The name of the image. Both implementations are compared with the same image. */
     readonly image: string;
-    readonly data: DataKey;
+    readonly data: DataKey | SeriesDataKey;
     readonly width: Width;
     /** Another width to pass through before the target, so that the chart has to follow two changes. */
     readonly via: Width;
     /** Direction of the time labels. Horizontal when omitted. */
     readonly labels?: LabelOrientation;
+    /** Draws without color, or on the background of a dark page. */
+    readonly look?: 'grayscale' | 'dark';
 }
 
 // Each scenario is a case in which a chart is easy to misread. The images are few, so that a person can review them
@@ -29,6 +40,12 @@ const scenarios: readonly Scenario[] = [
     // Slanted labels for every month, and in the narrowest container.
     { image: 'revenue-slanted-full', data: 'revenue', width: { container: null }, via: { container: 320 }, labels: 'slanted' },
     { image: 'gaps-slanted-160', data: 'gaps', width: { container: 160 }, via: { container: 480 }, labels: 'slanted' },
+    // Seven series and a value of each that stands alone. Without color, only the dashes and the symbols tell them apart.
+    { image: 'regions-gray-full', data: 'regions', width: { container: null }, via: { container: 160 }, look: 'grayscale' },
+    { image: 'regions-gray-160', data: 'regions', width: { container: 160 }, via: { container: 480 }, look: 'grayscale' },
+    { image: 'regions-dark-480', data: 'regions', width: { container: 480 }, via: { container: 320 }, look: 'dark' },
+    // Series observed at different times, one of them without any value and one with a color of its own.
+    { image: 'mixed-320', data: 'mixed', width: { container: 320 }, via: { container: null } },
 ];
 
 const apply = async (chart: ChartPage, width: Width): Promise<void> => {
@@ -36,8 +53,13 @@ const apply = async (chart: ChartPage, width: Width): Promise<void> => {
     else await chart.setContainerWidth(width.container);
 };
 
+const applyLook = async (chart: ChartPage, look: Scenario['look']): Promise<void> => {
+    if (look === 'grayscale') await chart.setGrayscale();
+    if (look === 'dark') await chart.page.emulateMedia({ colorScheme: 'dark' });
+};
+
 for (const variant of variants) {
-    for (const { image, data, width, via, labels = 'horizontal' } of scenarios) {
+    for (const { image, data, width, via, labels = 'horizontal', look } of scenarios) {
         test.describe(`${variant.name}: ${image}`, () => {
             test('looks the same when the width is set after the chart is drawn', async ({ page }) => {
                 const chart = new ChartPage(page);
@@ -45,6 +67,7 @@ for (const variant of variants) {
                 await chart.chooseData(data);
                 await chart.chooseLabels(labels);
                 await apply(chart, width);
+                await applyLook(chart, look);
                 await chart.isolate();
                 await expect(chart.svg).toHaveScreenshot(`${image}.png`);
             });
@@ -56,6 +79,7 @@ for (const variant of variants) {
                 await chart.chooseData(data);
                 await chart.chooseLabels(labels);
                 await apply(chart, width);
+                await applyLook(chart, look);
                 await chart.isolate();
                 await expect(chart.svg).toHaveScreenshot(`${image}.png`);
             });
@@ -68,6 +92,7 @@ for (const variant of variants) {
                 await chart.chooseLabels(labels);
                 await chart.toggle();
                 await chart.toggle();
+                await applyLook(chart, look);
                 await chart.isolate();
                 await expect(chart.svg).toHaveScreenshot(`${image}.png`);
             });

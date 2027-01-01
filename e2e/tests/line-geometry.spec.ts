@@ -10,9 +10,7 @@ import {
     type LabelOrientation,
 } from './chart-page.ts';
 import { expectations, readScales, stretchesOf } from './expected.ts';
-
-// Firefox rounds the horizontal extent of a text outwards to whole pixels, and its text measure differs by a pixel.
-const EDGE_ROUNDING = 2;
+import { expectTextsApart } from './geometry.ts';
 
 const keys: readonly DataKey[] = ['revenue', 'margin', 'gaps', 'irregular', 'large', 'empty'];
 const widths: readonly ContainerWidth[] = [null, 480, 320, 160];
@@ -28,27 +26,6 @@ const labelledEnds: readonly (readonly [DataKey, ContainerWidth, readonly [strin
     ['large', 160, ['2025-01', '2025-12']],
 ];
 
-type Box = Inspection['texts'][number];
-
-/** How far two texts reach into each other. Texts that do not overlap can be separated along an edge of one of them. */
-const overlapDepth = (first: Box, second: Box): number => {
-    let depth = Infinity;
-    for (const { corners } of [first, second]) {
-        const [a, b, c] = corners;
-        if (!a || !b || !c) throw new Error('A text box needs four corners.');
-        for (const [from, to] of [[a, b], [b, c]] as const) {
-            const length = Math.hypot(to.x - from.x, to.y - from.y);
-            if (length === 0) continue;
-            const along = (box: Box) => box.corners.map(({ x, y }) => (x * (to.x - from.x) + y * (to.y - from.y)) / length);
-            const [one, other] = [along(first), along(second)];
-            depth = Math.min(depth, Math.min(Math.max(...one), Math.max(...other)) - Math.max(Math.min(...one), Math.min(...other)));
-        }
-    }
-    return depth;
-};
-
-const isUpright = ({ corners: [a, b] }: Box): boolean => a?.y === b?.y;
-
 const expectReadable = (inspection: Inspection, key: DataKey, width: ContainerWidth, orientation: LabelOrientation): void => {
     const { name, unit } = expectations[key];
     const { drawing, available, texts, plot, stretches, isolated } = inspection;
@@ -60,25 +37,7 @@ const expectReadable = (inspection: Inspection, key: DataKey, width: ContainerWi
     if (key === 'large' && width === 160) expect(drawing.width).toBeGreaterThan(available);
     else expect(drawing.width).toBe(available);
 
-    // Nothing is cut off at an edge, and no two texts overlap.
-    for (const text of texts) {
-        expect(text.left, `left edge of "${text.text}"`).toBeGreaterThanOrEqual(-EDGE_ROUNDING);
-        expect(text.right, `right edge of "${text.text}"`).toBeLessThanOrEqual(drawing.width + EDGE_ROUNDING);
-        expect(text.top, `top edge of "${text.text}"`).toBeGreaterThanOrEqual(-EDGE_ROUNDING);
-        expect(text.bottom, `bottom edge of "${text.text}"`).toBeLessThanOrEqual(drawing.height + EDGE_ROUNDING);
-        expect(text.text, 'a text must not be shortened').not.toContain('…');
-    }
-    texts.forEach((first, index) => {
-        for (const second of texts.slice(index + 1)) {
-            const overlapX = Math.min(first.right, second.right) - Math.max(first.left, second.left);
-            const overlapY = Math.min(first.bottom, second.bottom) - Math.max(first.top, second.top);
-            const overlaps =
-                isUpright(first) && isUpright(second)
-                    ? overlapX > EDGE_ROUNDING && overlapY > 0.5
-                    : overlapDepth(first, second) > 0.5;
-            expect(overlaps, `"${first.text}" overlaps "${second.text}"`).toBe(false);
-        }
-    });
+    expectTextsApart(inspection);
 
     if (key === 'empty') {
         expect(texts.map(({ text }) => text)).toEqual([name, `(${unit})`, 'No data to show']);

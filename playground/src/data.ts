@@ -1,16 +1,58 @@
-import type { LineChartOptions, LinePoint, ObservationInterval, TimeAxisOptions } from '@kurabe-charts/core';
+import type { LineChartOptions, LinePoint, LineSeries, ObservationInterval, TimeAxisOptions } from '@kurabe-charts/core';
 
 const monthly = (startYear: number, values: readonly (number | null)[]): LinePoint[] =>
     values.map((value, month) => ({ time: new Date(Date.UTC(startYear, month, 1)), value }));
 
+/** Seven series of 24 months. Each has one value that stands alone, in a different month. */
+const regions: readonly LineSeries[] = ['North', 'East', 'South', 'West', 'Central', 'Islands', 'Overseas'].map((name, index) => ({
+    id: name.toLowerCase(),
+    name,
+    data: monthly(
+        2024,
+        Array.from({ length: 24 }, (_, month) =>
+            month === 3 + index * 2 || month === 5 + index * 2
+                ? null
+                : Math.round(820 - index * 90 + 70 * Math.sin(month / 3 + index * 1.7) + month * (index - 3)),
+        ),
+    ),
+}));
+
+/** Series that differ in when they are observed and in what is missing. */
+const mixed: readonly LineSeries[] = [
+    { id: 'monthly', name: 'Monthly', data: monthly(2025, [4.2, 3.1, null, 2.8, null, 1.2, 0.6, 2.9, 3.4, null, 5.3, 5.7]) },
+    {
+        id: 'quarterly',
+        name: 'Quarterly',
+        data: [1.5, 2.4, -1.1, 0.4].map((value, quarter) => ({ time: new Date(Date.UTC(2025, quarter * 3 + 1, 15)), value })),
+    },
+    {
+        id: 'since-june',
+        name: 'Since June',
+        color: '#008080',
+        data: monthly(2025, [-2.2, -1.4, -2.6, null, -0.5, null, 0.3]).map(({ time, value }) => ({
+            time: new Date(Date.UTC(2025, time.getUTCMonth() + 5, 1)),
+            value,
+        })),
+    },
+    { id: 'planned', name: 'Planned', data: monthly(2025, [null, null, null]) },
+];
+
 interface Dataset {
+    readonly unit: string;
+    readonly series: readonly LineSeries[];
+    readonly observationInterval?: ObservationInterval;
+}
+
+type SingleKey = 'revenue' | 'margin' | 'gaps' | 'irregular' | 'large' | 'empty';
+
+interface SingleDataset {
     readonly name: string;
     readonly unit: string;
     readonly data: readonly LinePoint[];
     readonly observationInterval?: ObservationInterval;
 }
 
-export const datasets: Readonly<Record<'revenue' | 'margin' | 'gaps' | 'irregular' | 'large' | 'empty', Dataset>> = {
+const single: Readonly<Record<SingleKey, SingleDataset>> = {
     revenue: {
         name: 'Revenue',
         unit: 'million yen',
@@ -59,18 +101,45 @@ export const datasets: Readonly<Record<'revenue' | 'margin' | 'gaps' | 'irregula
     },
 };
 
-export type DatasetKey = keyof typeof datasets;
+export type DatasetKey = SingleKey | 'regions' | 'mixed';
+
+export const datasets = {
+    ...Object.fromEntries(
+        Object.entries(single).map(([id, { name, data, ...rest }]) => [id, { ...rest, series: [{ id, name, data }] }]),
+    ),
+    regions: { unit: 'million yen', series: regions },
+    mixed: { unit: '%', series: mixed },
+} as Readonly<Record<DatasetKey, Dataset>>;
+
+/** Name and color of the first series of a dataset, which the page lets readers change. */
+export const firstSeries = (key: DatasetKey) => {
+    const { name = '', color = '' } = datasets[key].series[0] ?? {};
+    return { name, color };
+};
 
 export type LabelOrientation = NonNullable<TimeAxisOptions['labelOrientation']>;
 
-export const chartOptions = (
-    key: DatasetKey,
-    seriesName: string,
-    labelOrientation: LabelOrientation,
-): LineChartOptions => {
-    const { name, unit, data, observationInterval } = datasets[key];
+/** Which series are shown, and in which order. */
+export type Arrangement = 'all' | 'reversed' | 'without-first';
+
+export interface Settings {
+    readonly key: DatasetKey;
+    /** Name of the first series. */
+    readonly name: string;
+    /** Color of the first series. The chart picks one when it is empty. */
+    readonly color: string;
+    readonly arrangement: Arrangement;
+    readonly labelOrientation: LabelOrientation;
+}
+
+export const chartOptions = ({ key, name, color, arrangement, labelOrientation }: Settings): LineChartOptions => {
+    const { unit, series, observationInterval } = datasets[key];
+    const all = series.map((item, index) =>
+        index === 0 ? { ...item, name: name || item.name, ...(color && { color }) } : item,
+    );
+    const arranged = { all, reversed: [...all].reverse(), 'without-first': all.length > 1 ? all.slice(1) : all };
     return {
-        series: [{ id: key, name: seriesName || name, data }],
+        series: arranged[arrangement],
         valueAxis: { unit },
         ...(labelOrientation === 'slanted' && { timeAxis: { labelOrientation } }),
         ...(observationInterval && { observationInterval }),

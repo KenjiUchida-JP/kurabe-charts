@@ -21,6 +21,9 @@ export const test = base.extend({
 export { expect };
 
 export type DataKey = 'revenue' | 'margin' | 'gaps' | 'irregular' | 'large' | 'empty';
+/** Datasets with several series. */
+export type SeriesDataKey = 'regions' | 'mixed';
+export type Arrangement = 'all' | 'reversed' | 'without-first';
 /** The widths offered by the playground. `null` fills the page. */
 export type ContainerWidth = 480 | 320 | 160 | null;
 export const labelOrientations = ['horizontal', 'slanted'] as const;
@@ -28,7 +31,7 @@ export type LabelOrientation = (typeof labelOrientations)[number];
 
 interface TextBox {
     readonly text: string;
-    /** `heading` is the name and the unit, `value` and `time` are tick labels, and `message` is the empty state. */
+    /** `heading` is the name of a series and the unit, `value` and `time` are tick labels, and `message` is the empty state. */
     readonly kind: 'heading' | 'value' | 'time' | 'message';
     /** Position of the text in the coordinates of the drawing. */
     readonly x: number;
@@ -51,13 +54,42 @@ interface Point {
     readonly y: number;
 }
 
+interface Extent {
+    readonly left: number;
+    readonly right: number;
+    readonly top: number;
+    readonly bottom: number;
+}
+
+/** What is drawn for one series. */
+export interface DrawnSeries {
+    readonly id: string;
+    /** The color that the browser uses, and the dash pattern. */
+    readonly color: string;
+    readonly dashes: string;
+    readonly stretches: readonly (readonly Point[])[];
+    readonly isolated: readonly Point[];
+    /** Shapes of the values that stand alone, without their positions. */
+    readonly isolatedShapes: readonly string[];
+    /** The entry of the series in the legend, or `null` when there is no legend. */
+    readonly legend: {
+        readonly text: string;
+        readonly color: string;
+        readonly dashes: string;
+        readonly shape: string;
+        /** Extent of the piece of line and the symbol. */
+        readonly sample: Extent;
+    } | null;
+}
+
 export interface Inspection {
     readonly drawing: { readonly width: number; readonly height: number; readonly label: string | null; readonly role: string | null };
     /** Width available to the drawing in its container. */
     readonly available: number;
     readonly texts: readonly TextBox[];
     /** Horizontal extent of the plot, taken from the grid lines. */
-    readonly plot: { readonly left: number; readonly right: number; readonly top: number; readonly bottom: number } | null;
+    readonly plot: Extent | null;
+    readonly series: readonly DrawnSeries[];
     /** The vertices of each stretch of the line. */
     readonly stretches: readonly (readonly Point[])[];
     readonly isolated: readonly Point[];
@@ -76,13 +108,33 @@ export class ChartPage {
         await this.settle();
     }
 
-    async chooseData(key: DataKey): Promise<void> {
+    async chooseData(key: DataKey | SeriesDataKey): Promise<void> {
         await this.page.locator('select[name="data"]').selectOption(key);
         await this.settle();
     }
 
     async chooseLabels(orientation: LabelOrientation): Promise<void> {
         await this.page.locator('select[name="labels"]').selectOption(orientation);
+        await this.settle();
+    }
+
+    async arrange(arrangement: Arrangement): Promise<void> {
+        await this.page.locator('select[name="arrangement"]').selectOption(arrangement);
+        await this.settle();
+    }
+
+    async renameFirst(name: string): Promise<void> {
+        await this.page.locator('input[name="name"]').fill(name);
+        await this.settle();
+    }
+
+    async colorFirst(color: string): Promise<void> {
+        await this.page.locator('input[name="color"]').fill(color);
+        await this.settle();
+    }
+
+    async setGrayscale(): Promise<void> {
+        await this.page.locator('input[name="grayscale"]').check();
         await this.settle();
     }
 
@@ -196,13 +248,56 @@ export class ChartPage {
                       }
                     : null;
 
-            const stretches: Point[][] = [];
-            for (const path of svg.querySelectorAll('path')) {
-                for (const [, command, x, y] of (path.getAttribute('d') ?? '').matchAll(/([ML])(-?[\d.e+-]+),(-?[\d.e+-]+)/g)) {
+            const stretchesOf = (path: Element | null): Point[][] => {
+                const stretches: Point[][] = [];
+                for (const [, command, x, y] of (path?.getAttribute('d') ?? '').matchAll(/([ML])(-?[\d.e+-]+),(-?[\d.e+-]+)/g)) {
                     if (command === 'M') stretches.push([]);
                     stretches.at(-1)?.push({ x: Number(x), y: Number(y) });
                 }
-            }
+                return stretches;
+            };
+            // A circle has its center in attributes, and every other symbol is a path that starts by moving to its center.
+            const centerOf = (symbol: Element): Point => {
+                if (symbol.tagName === 'circle') return { x: number(symbol, 'cx'), y: number(symbol, 'cy') };
+                const [, x, y] = /^M([\d.]+),([\d.]+)/.exec(symbol.getAttribute('d') ?? '') ?? [];
+                return { x: Number(x), y: Number(y) };
+            };
+            const shapeOf = (symbol: Element): string =>
+                symbol.tagName === 'circle' ? 'circle' : (symbol.getAttribute('d') ?? '').replace(/^M[\d.,]+/, '');
+            const extentOf = (elements: readonly Element[]): Extent => {
+                const boxes = elements.map((element) => element.getBoundingClientRect());
+                return {
+                    left: Math.min(...boxes.map(({ left }) => left)) - origin.left,
+                    right: Math.max(...boxes.map(({ right }) => right)) - origin.left,
+                    top: Math.min(...boxes.map(({ top }) => top)) - origin.top,
+                    bottom: Math.max(...boxes.map(({ bottom }) => bottom)) - origin.top,
+                };
+            };
+            const dashesOf = (line: Element) => getComputedStyle(line).strokeDasharray;
+            const series = [...svg.querySelectorAll('path[data-series-id]')].map((path): DrawnSeries => {
+                const id = path.getAttribute('data-series-id') ?? '';
+                const symbols = [...svg.querySelectorAll('[data-isolated-of]')].filter((symbol) => symbol.getAttribute('data-isolated-of') === id);
+                const entry = [...svg.querySelectorAll('[data-legend-of]')].find((candidate) => candidate.getAttribute('data-legend-of') === id);
+                const [line, symbol, text] = [...(entry?.children ?? [])];
+                return {
+                    id,
+                    color: getComputedStyle(path).stroke,
+                    dashes: dashesOf(path),
+                    stretches: stretchesOf(path),
+                    isolated: symbols.map(centerOf),
+                    isolatedShapes: symbols.map(shapeOf),
+                    legend:
+                        line && symbol && text
+                            ? {
+                                  text: text.firstChild?.textContent ?? '',
+                                  color: getComputedStyle(line).stroke,
+                                  dashes: dashesOf(line),
+                                  shape: shapeOf(symbol),
+                                  sample: extentOf([line, symbol]),
+                              }
+                            : null,
+                };
+            });
             const parent = svg.parentElement;
             return {
                 drawing: {
@@ -214,8 +309,9 @@ export class ChartPage {
                 available: parent?.clientWidth ?? 0,
                 texts,
                 plot,
-                stretches,
-                isolated: [...svg.querySelectorAll('circle')].map((circle) => ({ x: number(circle, 'cx'), y: number(circle, 'cy') })),
+                series,
+                stretches: series.flatMap(({ stretches }) => stretches),
+                isolated: series.flatMap(({ isolated }) => isolated),
             };
         });
     }

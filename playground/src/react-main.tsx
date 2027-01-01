@@ -1,7 +1,7 @@
 import { LineChart } from '@kurabe-charts/react';
 import { Component, StrictMode, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { chartOptions, datasets, type DatasetKey, type LabelOrientation } from './data.js';
+import { chartOptions, datasets, firstSeries, type Arrangement, type DatasetKey, type LabelOrientation } from './data.js';
 
 /** Shows the error, and tries again when `resetKey` changes, which is when the props of the chart have changed. */
 class ErrorBoundary extends Component<{ resetKey: string; children: ReactNode }, { error: Error | null }> {
@@ -22,20 +22,25 @@ class ErrorBoundary extends Component<{ resetKey: string; children: ReactNode },
 }
 
 const dataKeys = Object.keys(datasets) as DatasetKey[];
+const optionNames = Object.fromEntries(
+    dataKeys.map((key) => [key, datasets[key].series.map(({ name }) => name).join(', ')]),
+) as Record<DatasetKey, string>;
 
 function App() {
     const [key, setKey] = useState<DatasetKey>('revenue');
-    const [name, setName] = useState(datasets.revenue.name);
+    const [name, setName] = useState(firstSeries('revenue').name);
+    const [color, setColor] = useState('');
+    const [arrangement, setArrangement] = useState<Arrangement>('all');
+    const [grayscale, setGrayscale] = useState(false);
     const [width, setWidth] = useState('');
     const [labels, setLabels] = useState<LabelOrientation>('horizontal');
     const [shown, setShown] = useState(true);
     const [broken, setBroken] = useState(false);
 
-    const options = chartOptions(key, name, labels);
-    const [series] = options.series;
+    const options = chartOptions({ key, name, color, arrangement, labelOrientation: labels });
     // A NaN value is what an application would pass after a failed calculation.
     const props = broken
-        ? { ...options, series: [{ ...series, data: series.data.map((point, index) => (index === 1 ? { ...point, value: NaN } : point)) }] as const }
+        ? { ...options, series: options.series.map((series) => ({ ...series, data: series.data.map((point, index) => (index === 1 ? { ...point, value: NaN } : point)) })) }
         : options;
 
     return (
@@ -54,16 +59,17 @@ function App() {
                         onChange={(event) => {
                             const next = event.target.value as DatasetKey;
                             setKey(next);
-                            setName(datasets[next].name);
+                            setName(firstSeries(next).name);
+                            setColor(firstSeries(next).color);
                         }}
                     >
                         {dataKeys.map((value) => (
-                            <option key={value} value={value}>{datasets[value].name}</option>
+                            <option key={value} value={value}>{optionNames[value]}</option>
                         ))}
                     </select>
                 </label>
                 <label>
-                    Series name
+                    Name of the first series
                     <input
                         name="name"
                         value={name}
@@ -72,6 +78,31 @@ function App() {
                             setName(event.target.value);
                         }}
                     />
+                </label>
+                <label>
+                    Color of the first series
+                    <input
+                        name="color"
+                        value={color}
+                        placeholder="Automatic"
+                        onChange={(event) => {
+                            setColor(event.target.value);
+                        }}
+                    />
+                </label>
+                <label>
+                    Series
+                    <select
+                        name="arrangement"
+                        value={arrangement}
+                        onChange={(event) => {
+                            setArrangement(event.target.value as Arrangement);
+                        }}
+                    >
+                        <option value="all">All</option>
+                        <option value="reversed">All, in reverse order</option>
+                        <option value="without-first">Without the first</option>
+                    </select>
                 </label>
                 <label>
                     Time labels
@@ -105,6 +136,19 @@ function App() {
                     <span>
                         <input
                             type="checkbox"
+                            name="grayscale"
+                            checked={grayscale}
+                            onChange={(event) => {
+                                setGrayscale(event.target.checked);
+                            }}
+                        />{' '}
+                        Show in grayscale
+                    </span>
+                </label>
+                <label>
+                    <span>
+                        <input
+                            type="checkbox"
                             name="broken"
                             checked={broken}
                             onChange={(event) => {
@@ -124,9 +168,9 @@ function App() {
                     {shown ? 'Remove chart' : 'Show chart'}
                 </button>
             </form>
-            <div id="chart" style={width ? { width: `${width}px` } : undefined}>
+            <div id="chart" className={grayscale ? 'grayscale' : undefined} style={width ? { width: `${width}px` } : undefined}>
                 {shown && (
-                    <ErrorBoundary resetKey={`${key}|${name}|${labels}|${String(broken)}`}>
+                    <ErrorBoundary resetKey={`${key}|${name}|${color}|${arrangement}|${labels}|${String(broken)}`}>
                         <LineChart {...props} />
                     </ErrorBoundary>
                 )}

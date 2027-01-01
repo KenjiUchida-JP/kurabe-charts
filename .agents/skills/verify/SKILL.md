@@ -50,7 +50,8 @@ pnpm install --frozen-lockfile
 | ファイル | 確かめること |
 |---|---|
 | `line-geometry.spec.ts` | 6 つのデータ × 4 つの幅 × x 軸の文字の向き（横向きと斜め）× core と React で、文字が端で切れず重ならないこと、時間軸の始点と終点、線と点の位置が目盛りの示す値と時刻に一致すること（欠損、孤立した値、データの行がない月、負数、空の状態を含む）。24 か月の月次データでは、斜めの方が目盛りが多いこと、広い画面で毎月表示されること、単位が数値より小さいことも確かめる |
-| `line-screenshots.spec.ts` | 8 つの場面の画像（うち 2 つは斜めの文字）。core と React は同じ画像と比べる。幅を変えた後、別の幅を経由した後、解除して再表示した後のどれも同じ画像になること。意図的に崩した描画を画像の比較が検出すること |
+| `line-series.spec.ts` | 複数系列の 2 つのデータ（7 系列と、観測時刻や欠損が系列ごとに違う 4 系列）で、凡例の線種・色・記号が線と一致すること、凡例が文字、線、軸に重ならないこと、系列ごとの値の位置、並べ替え・名前の変更・追加・削除をしても見た目が変わらないこと、色の指定と、色ではない値のエラーを確かめる |
+| `line-screenshots.spec.ts` | 12 の場面の画像（うち 2 つは斜めの文字、4 つは複数系列で、白黒と暗い背景を含む）。core と React は同じ画像と比べる。幅を変えた後、別の幅を経由した後、解除して再表示した後のどれも同じ画像になること。意図的に崩した描画を画像の比較が検出すること |
 | `line-lifecycle.spec.ts` | 解除と再表示を 20 回繰り返しても、要素、イベント、サイズの監視、予約した描画が増えないこと |
 
 - 画像は `e2e/screenshots/<名前>-<ブラウザ>.png` にある。許容差は 0 で、1 ピクセルでも違えば失敗する。不安定さを許容差で隠さない。同じ条件で繰り返して安定していることを確かめる。
@@ -88,7 +89,7 @@ pnpm install --frozen-lockfile
 | 中身の検査（`inspect.ts`） | `exports` の入口と型定義が実在する、`type: module`、配布するのは `package.json`・`LICENSE`・`dist` の `.js` と `.d.ts` だけ（テスト、デモ、ソース、source map を含まない）、`dist` の import がすべて配布物の中か宣言した依存を指す、端末固有のパス（ホームや一時フォルダ、pnpm のストア）を含まない、`workspace:` や `link:` を含まない、`LICENSE` がリポジトリのものと同じで著作権表示を含む、他のプロジェクトの表示（`/*!`、`@license`、`Copyright`）がない（依存を同梱した場合に必要になる表示が欠けないようにする）、react の入口が `'use client'` で始まる、react が同じ版の core に依存する |
 | 検査が誤りを見つけられること | 実際の tarball に、上の各項目を壊す変更（`mutations.ts`）を 1 つずつ加え、すべて見つかることを確かめる。見逃すと失敗する |
 | publint | 2 つの tarball を `--strict` で検査する |
-| README の例 | `README.md` の `<!-- example: core -->` と `<!-- example: react -->` の直後のコードブロックを取り出し、アプリにそのまま置く。`README.ja.md` の例と、コメントを除いて同じである |
+| README の例 | `README.md` の `<!-- example: core -->`、`<!-- example: react -->`、`<!-- example: several-series -->` の直後のコードブロックを取り出し、アプリにそのまま置く（最後の 1 つは core のアプリに置き、型だけを確かめる）。`README.ja.md` の例と、コメントを除いて同じである |
 | 導入 | 一時フォルダに core 用と react 用のアプリを作り、tarball だけを導入する（`pnpm install --ignore-scripts`）。React、Vite、TypeScript の版はこのリポジトリと同じ。react アプリでは、react が依存する core も、同じ変更の tarball に差し替える（`pnpm-workspace.yaml` の `overrides`。npm にある同名のものを取得しないためでもある） |
 | 導入物の確認 | ロックファイルが tarball のハッシュを持ち、`workspace:` や `link:`、リポジトリのパスを含まない。導入された `node_modules` の中身が tarball と同じ内容で、react が読み込む core も同じ tarball の内容である |
 | 型チェック | 各アプリで `tsc --noEmit`（`skipLibCheck: false`、strict）。読み込んだファイルがすべてアプリの中にある。型定義が効いていることは、間違った引数を渡す `@ts-expect-error` で確かめる |
@@ -130,7 +131,7 @@ pnpm install --frozen-lockfile
 | 1,200 か月 | 100 年分の月次 1 系列。100 行に 1 つ値が欠損し、`observationInterval: 'month'` を指定する |
 | 10 万点 | 5 分間隔の 1 系列（約 1 年分）。5,000 行に 1 つ値が欠損する。観測間隔は指定しない |
 
-- データは合成で、`playground/src/perf-data.ts` が固定の乱数から作る。折れ線は 1 系列しか描けないので、複数系列は測らない。
+- データは合成で、`playground/src/perf-data.ts` が固定の乱数から作る。複数系列の測定は、合格値とともに後から加える。
 - 画面は 800 × 700、画素密度 1、コンテナの幅 760 px、高さ 320 px（既定）。ほかのブラウザテストと同じ固定の画面を使う。
 - 測定のページは `playground/perf.html`（core）と `playground/perf-react.html`（React）で、測定の仕組みは `playground/src/perf-harness.ts` にある。時間はページの中で `performance.now()` を使って測るので、Playwright の通信は含まれない。
 
@@ -211,7 +212,9 @@ playground で、次の操作の結果をブラウザで確かめる。単体テ
 
 - 「Data」を切り替えると、線、両方の軸、単位が変わる。
 - 「Time labels」を「Slanted」にすると、x 軸の文字が斜めになり、重ならず、端で切れない。
-- 「Series name」に HTML を入力しても、文字のまま表示される。
+- 「Name of the first series」に HTML を入力しても、文字のまま表示される。
+- 「Data」で「Seven regions」を選び、「Series」で並べ替えや 1 系列目の削除をしても、残った線の色と線種が変わらない。「Show in grayscale」でも線と孤立した値を凡例と対応づけられる。
+- 「Color of the first series」に色を入力すると線と凡例の色が変わる。core 版では、色でない文字の間は前の描画が残り、理由が表示される。
 - 「Remove chart」を押すと、`#chart` の中が空になる。「Show chart」で再び表示される。
 - 幅 375 px 程度で表示しても、ラベルが重ならず、端で切れない。
 - 「Container width」を 160 px、480 px、「Fill the page」に切り替える、またはウィンドウの幅を変えると、グラフの幅が追従する。160 px でも線と軸が読める。

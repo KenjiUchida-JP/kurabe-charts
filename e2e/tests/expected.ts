@@ -1,17 +1,20 @@
 import { expect } from '@playwright/test';
-import type { DataKey, Inspection } from './chart-page.ts';
+import type { DataKey, Inspection, SeriesDataKey } from './chart-page.ts';
 
 interface Observation {
     readonly time: number;
     readonly value: number | null;
 }
 
-interface Expectation {
+interface ExpectedLine {
     readonly name: string;
-    readonly unit: string;
     readonly observations: readonly Observation[];
     /** Whether a month without a row cuts the line. */
     readonly monthly: boolean;
+}
+
+interface Expectation extends ExpectedLine {
+    readonly unit: string;
 }
 
 const monthly = (year: number, values: readonly (number | null)[], skipMonths: readonly number[] = []): Observation[] =>
@@ -70,10 +73,50 @@ export const expectations: Readonly<Record<DataKey, Expectation>> = {
     },
 };
 
+const line = (name: string, observations: readonly Observation[]): ExpectedLine => ({ name, observations, monthly: false });
+
+/** The series of the datasets with more than one, by id. */
+export const seriesExpectations: Readonly<Record<SeriesDataKey, { readonly unit: string; readonly lines: Readonly<Record<string, ExpectedLine>> }>> = {
+    regions: {
+        unit: 'million yen',
+        lines: Object.fromEntries(
+            ['North', 'East', 'South', 'West', 'Central', 'Islands', 'Overseas'].map((name, index) => [
+                name.toLowerCase(),
+                line(
+                    name,
+                    monthly(
+                        2024,
+                        Array.from({ length: 24 }, (_, month) =>
+                            // The value between two missing ones stands alone, in another month for each series.
+                            [3 + index * 2, 5 + index * 2].includes(month)
+                                ? null
+                                : Math.round(820 - index * 90 + 70 * Math.sin(month / 3 + index * 1.7) + month * (index - 3)),
+                        ),
+                    ),
+                ),
+            ]),
+        ),
+    },
+    mixed: {
+        unit: '%',
+        lines: {
+            monthly: line('Monthly', monthly(2025, [4.2, 3.1, null, 2.8, null, 1.2, 0.6, 2.9, 3.4, null, 5.3, 5.7])),
+            quarterly: line('Quarterly', [
+                { time: Date.UTC(2025, 1, 15), value: 1.5 },
+                { time: Date.UTC(2025, 4, 15), value: 2.4 },
+                { time: Date.UTC(2025, 7, 15), value: -1.1 },
+                { time: Date.UTC(2025, 10, 15), value: 0.4 },
+            ]),
+            'since-june': line('Since June', monthly(2025, [0, 0, 0, 0, 0, -2.2, -1.4, -2.6, null, -0.5, null, 0.3], [0, 1, 2, 3, 4])),
+            planned: line('Planned', monthly(2025, [null, null, null])),
+        },
+    },
+};
+
 const monthIndex = (time: number): number => new Date(time).getUTCFullYear() * 12 + new Date(time).getUTCMonth();
 
 /** Splits the observations where the line must be cut: at a missing value, and at a month without a row if it is monthly. */
-export const stretchesOf = ({ observations, monthly: isMonthly }: Expectation): Observation[][] => {
+export const stretchesOf = ({ observations, monthly: isMonthly }: ExpectedLine): Observation[][] => {
     const stretches: Observation[][] = [];
     let previous: Observation | undefined;
     for (const observation of observations) {

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createLineChart, type LineChartOptions } from './index.js';
+import { createLineChart, type LineChartOptions, type LineSeries } from './index.js';
 
 const monthly = (values: readonly (number | null)[], name = 'Sales'): LineChartOptions => ({
     series: [
@@ -144,7 +144,7 @@ describe('createLineChart', () => {
     it('cuts the line at an absent month only when the interval is monthly', () => {
         const rows = [0, 1, 3, 4].map((month) => ({ time: new Date(Date.UTC(2024, month, 1)), value: month }));
         const { series, valueAxis } = monthly([]);
-        const [first] = series;
+        const [first] = series as [LineSeries];
         const width = 600;
 
         createLineChart(container, { series: [{ ...first, data: rows }], valueAxis, width, observationInterval: 'month' });
