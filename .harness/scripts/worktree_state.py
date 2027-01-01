@@ -11,14 +11,25 @@ def output(*command):
     return subprocess.run(command, capture_output=True, check=True, timeout=10).stdout
 
 
-def worktrees(only=None):
-    """issue-<番号> の作業ツリーごとに、番号、コミット ID、変更件数を返す。"""
-    records = output("git", "worktree", "list", "--porcelain", "-z")
-    for record in records.rstrip(b"\0").split(b"\0\0"):
+def entries():
+    """登録済みの作業ツリーの情報を、メインの作業ツリーから順に返す。"""
+    command = ("git", "worktree", "list", "--porcelain")
+    try:
+        end, records = b"\0", output(*command, "-z")
+    except subprocess.CalledProcessError:
+        # Git 2.36 より前には -z がない。
+        end, records = b"\n", output(*command)
+    for record in records.rstrip(end).split(end * 2):
         fields = {}
-        for line in record.split(b"\0"):
+        for line in record.split(end):
             key, _, value = line.partition(b" ")
             fields[key] = value
+        yield fields
+
+
+def worktrees(only=None):
+    """issue-<番号> の作業ツリーごとに、番号、コミット ID、変更件数を返す。"""
+    for fields in entries():
         issue = re.fullmatch(rb"refs/heads/issue-([0-9]+)", fields.get(b"branch", b""))
         if not issue or b"prunable" in fields:
             continue

@@ -162,6 +162,32 @@ Milestone の実行中に Issue を別の段階へ移すか Milestone を閉じ�
 
 `status` が `ready` でも、`local` があれば push 前の続きが残っている。`local` の `head` が PR の `head` と異なる場合や、`changes` が 0 でない場合も同じである。再開後も PR のコミット、手元の変更、判定理由のどれも変わらなければ 1 回で止め、`要判断` とする。交代前の失敗も通算し、同じ失敗は 3 回までとする。
 
+### 作業ツリーの名前
+
+Claude Code の担当の作業ツリーは `.claude/worktrees/issue-<番号>` に作る。Claude Code は担当の作業ツリーに `agent-<ID>` という名前を付け、変更する設定がない。そのため、進行役が起動直前に [`worktree`](scripts/worktree) で番号と GitHub の既定ブランチを控え、`.claude/settings.json` の [`WorktreeCreate` フック](https://code.claude.com/docs/en/hooks#worktreecreate)がその番号で用意する。同じ Issue の作業ツリーが残っていれば、未コミットの変更も含めて引き継ぐ。その Issue のブランチをメインの作業ツリーで開いている間は、担当を起動できない。
+
+`.claude/settings.json` は更新の対象外である。以前から導入しているプロジェクトでは、次の `hooks` を追加してコミットする。追加するまでは `agent-<ID>` のまま動作する。
+
+```json
+{
+    "hooks": {
+        "WorktreeCreate": [
+            {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "\"$CLAUDE_PROJECT_DIR\"/.harness/scripts/worktree --hook"
+                    }
+                ]
+            }
+        ]
+    }
+}
+```
+
+- フックは、このプロジェクトで Claude Code が作るすべての作業ツリーに使われる。番号の予約がなければ、Claude Code が渡した名前で作る。`.worktreeinclude` と `worktree` の設定は反映されない。
+- フックで作った担当の作業ツリーは自動では削除されない。マージ後に不要になったら `git worktree remove .claude/worktrees/issue-<番号>` で削除する。未コミットの変更が残っていれば Git が中止する。Git の除外対象のファイルは一緒に消えるため、必要なものがないか先に確かめる。
+
 ### 難易度とモデルの選択
 
 `/breakdown` と Planner は[難易度の基準](../.agents/skills/breakdown/SKILL.md#難易度)に沿って、新しい Issue に `軽い`・`標準`・`難しい` のいずれかを付ける。既存の Issue は未指定なら `標準`、複数付いていれば整理するまで保留する。優先度やレビューの強さは変えない。
@@ -199,14 +225,19 @@ Milestone の実行中に Issue を別の段階へ移すか Milestone を閉じ�
 
 ### 開発中の様子を見る
 
-Worker ごとの担当と直近の操作は、`/build` を実行した製品の画面で確認する。Claude Code では [`/tasks`](https://code.claude.com/docs/en/sub-agents) を開く。Claude Code のセッションと各 Issue の作業ツリーは、別の端末からも確認できる。プロジェクトのルートで次を実行する。
+Worker の詳しい様子は、`/build` を実行した製品の画面で確認する。Claude Code では [`/tasks`](https://code.claude.com/docs/en/sub-agents) を開く。Claude Code のセッション、各 Issue の作業ツリーと直近の操作は、別の端末からも確認できる。プロジェクトのルートで次を実行する。
 
 ```sh
-.harness/scripts/dashboard
-watch -n 5 .harness/scripts/dashboard
+.harness/scripts/dashboard            # 1 回だけ表示する
+.harness/scripts/dashboard --watch    # 2 秒ごとに更新する（Ctrl+C で終了）
+.harness/scripts/dashboard --watch 5  # 5 秒ごとに更新する
 ```
 
-[`.harness/scripts/dashboard`](scripts/dashboard) は [Claude Code のセッション](https://code.claude.com/docs/en/agent-view#list-sessions-as-json)の状態を表示する。`issue-<番号>` の作業ツリーごとに最新のコミット ID と未コミットの変更件数も示す。作業ツリーは担当の終了後も残るため、稼働の判定には使わない。`watch` を使うと 5 秒ごとに更新できる。GitHub への問い合わせや活動履歴の保存は行わない。
+[`.harness/scripts/dashboard`](scripts/dashboard) は [Claude Code のセッション](https://code.claude.com/docs/en/agent-view#list-sessions-as-json)の状態を表示する。`issue-<番号>` の作業ツリーごとに最新のコミット ID と未コミットの変更件数も示す。作業ツリーは担当の終了後も残るため、稼働の判定には使わない。GitHub への問い合わせや活動履歴の保存は行わない。
+
+起動中の Claude Code のセッションが `issue-<番号>` のブランチで動いていれば、最後の動きからの経過時間と直近の操作 3 件を、動きが新しい Issue から順に表示する。長い処理の実行中も経過時間は延びるため、停止したとは限らない。表示するのはツール名、ファイル名、主なコマンドの名前、担当が付けた短い説明だけである。コマンドの引数や編集の内容は、秘密情報を含むおそれがあるため表示しない。コマンド名は、`dashboard` を実行した端末で見つかるものに限る。
+
+直近の操作は、Claude Code が端末に保存している[セッションの記録](https://code.claude.com/docs/en/sessions#where-transcripts-are-stored)から読み取る。この記録は内部形式で、更新により変わることがある。読み取れない場合はその旨を示し、セッションと作業ツリーだけを表示する。Codex と Grok の操作は対象外である。
 
 Milestone 全体の進み具合は次のコマンドで確認する。実行のたびに GitHub から取得し、記録は残さない。
 
@@ -222,13 +253,22 @@ Milestone 全体の進み具合は次のコマンドで確認する。実行の�
 
 担当が [`.harness/scripts/report`](scripts/report) で同じ PR の最新版だけを保存する。Worker の作業ツリーを片付けても残るが、Git では共有されない。生成に失敗した場合は前の版が残ることがある。再開時の判断には GitHub を使う。
 
+### 席を外している間に進めるとき
+
+`/build 商品検索 マージまで 留守番` のように `留守番` を付けると、質問が出ても全体を止めない。進行役は質問を Issue に書いて `要判断` を付け、関係しない Issue を先に進める。回答を待つ Issue と、それに依存する Issue は止まったままになる。
+
+- **開始時**　対象や費用の確認は最初に済ませるため、担当が動き始めるまでは席を外さない。
+- **回答**　進行役との会話に番号を添えて返信するか、次の「判断を求められたとき」の手順で Issue に書く。`/build` が終了していなければ、どちらの方法でも同じ実行の中で再開する。
+- **変わらないこと**　推奨案を自動で採用しない。`マージまで` がなければマージしない。指定した段階が終わったら止まり、次の段階には進まない。
+- **対象外**　製品が出す操作の許可、利用上限、PC のスリープによる停止は防げない。製品と PC の設定で対処する。
+
 ### 判断を求められたとき
 
 担当交代を含めて同じ失敗が 3 回続いたときや、ユーザーの判断が要るときは、Issue に質問と推奨案を書いて `要判断` ラベルを付ける。Milestone を進めている場合は、影響を受けない別の Issue に進む。
 
 1. `要判断` の付いた Issue を開く（`gh issue list --label 要判断`）。
 2. 決めたことをコメントに書き、ラベルを外す。
-3. `/build <Issue 番号>` をもう一度実行する。
+3. `/build` が終了していれば、同じ対象でもう一度実行する。
 
 ### GitHub の操作に失敗したとき
 
