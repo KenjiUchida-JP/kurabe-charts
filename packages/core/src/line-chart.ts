@@ -50,12 +50,12 @@ const LINE_CHART: ChartKind<LineChartOptions, LinePlan> = {
         ...series.flatMap(({ id, points, style }) =>
             points.map(({ x, y }) => drawSymbol(draw, style, x, y, { 'data-point-of': id })),
         ),
+        ...series.flatMap(({ id, cutMarks }) =>
+            cutMarks.length > 0 ? [drawCutMarks(draw, cutMarks, { 'data-cut-of': id })] : [],
+        ),
         // 孤立した値は線で位置を読み取れないので、ほかの系列の線や印に隠れないように、最後に描く。
         ...series.flatMap(({ id, isolated, style }) =>
             isolated.map(({ x, y }) => drawSymbol(draw, style, x, y, { 'data-isolated-of': id })),
-        ),
-        ...series.flatMap(({ id, cutMarks }) =>
-            cutMarks.length > 0 ? [drawCutMarks(draw, cutMarks, { 'data-cut-of': id })] : [],
         ),
     ],
     drawSample: (draw, style, x, middle) => [

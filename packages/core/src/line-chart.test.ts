@@ -87,6 +87,14 @@ describe('createLineChart', () => {
         expect(container.querySelector('[data-cut-of]')).toBeNull();
     });
 
+    it('draws a value that stands alone over the mark of the cut next to it, so that its symbol stays whole', () => {
+        const values = Array.from({ length: 120 }, (_, index) => (index === 40 || index === 42 ? null : 500 + index));
+        createLineChart(container, { ...monthly(values), width: 320 });
+        const drawn = [...container.querySelectorAll('[data-cut-of], [data-isolated-of]')];
+
+        expect(drawn.map((element) => element.hasAttribute('data-cut-of'))).toEqual([true, false]);
+    });
+
     it('updates the line and both axes when the data is replaced', () => {
         const chart = createLineChart(container, monthly([100, 120, 140]));
         const before = linePath(container);
