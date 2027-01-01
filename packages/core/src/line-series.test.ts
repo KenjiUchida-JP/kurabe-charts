@@ -299,6 +299,42 @@ describe('legend', () => {
         expectLegendApart(plan);
     });
 
+    it('shows where names differ also when only one of them has the note', () => {
+        const names = ['Cash flow from operating activities', 'Cash flow from investing activities'];
+        for (let width = 185; width <= 330; width += 5) {
+            const plan = planLineChart(
+                chartOf(names.map((name, index) => seriesOf(String(index), index === 0 ? [] : monthly([1, 2]), name))),
+                { ...size, width },
+                measureText,
+            );
+            const [empty, full] = plan.lines.map(({ label }) => label);
+            expect(empty, `width ${String(width)}`).toMatch(/(from |… ?)o.* \(no data\)$/);
+            expect(full, `width ${String(width)}`).toMatch(/(from |… ?)i/);
+            expectLegendApart(plan);
+        }
+    });
+
+    it('does not cut the note off in a narrow chart, but asks for more width', () => {
+        const options = chartOf([seriesOf('a', []), seriesOf('b')]);
+        const needed = SAMPLE + measureText('… (no data)');
+
+        expect(() => planLineChart(options, { ...size, width: needed - 1 }, measureText)).toThrow(
+            'width is too small to draw the line next to its labels. Pass at least 1 more pixels.',
+        );
+        expectLegendApart(planLineChart(options, { ...size, width: needed }, measureText));
+        expectLegendApart(planLineChart(options, { ...size, width: 60, canWiden: true }, measureText));
+    });
+
+    it('uses the whole width when the labels of the axes make the chart wider than its container', () => {
+        const large = (id: string, name: string) => seriesOf(id, monthly([1_000_000_000_000, 1_200_000_000_000]), name);
+        const options = chartOf([large('a', 'Name of 20 letters a'), large('b', 'Name of 20 letters b')]);
+        const plan = planLineChart(options, { width: 160, height: 320, canWiden: true }, measureText);
+
+        expect(plan.width).toBeGreaterThan(SAMPLE + 20 * 7);
+        expect(plan.lines.map(({ label }) => label)).toEqual(['Name of 20 letters a', 'Name of 20 letters b']);
+        expectLegendApart(plan);
+    });
+
     it('makes an automatic width wider when the legend leaves no height for the lines', () => {
         const options = chartOf(manySeries(7));
         const short = { width: 160, height: 190 };

@@ -18,6 +18,8 @@ interface LegendEntry {
 
 export interface Legend {
     readonly rows: number;
+    /** Width that an entry needs at least, with nothing but an ellipsis left of its name. */
+    readonly minWidth: number;
     /** One per entry, in the same order. */
     readonly items: readonly { readonly label: string; readonly x: number; readonly row: number }[];
 }
@@ -29,10 +31,16 @@ export const layoutLegend = (entries: readonly LegendEntry[], width: number, mea
     const labelOf = (name: string, { showNoData }: LegendEntry) => (showNoData ? `${name}${NO_DATA}` : name);
     const measureFor = (entry: LegendEntry) => (name: string) => measure(labelOf(name, entry));
     const shortened = entries.map((entry) => shorten(entry.name, space, measureFor(entry)));
-    // 書き出しが同じ名前は、末尾を省くと同じ文字になり、どの線か分からなくなる。
+    // 書き出しが同じ名前は、末尾を省くとどれも同じ書き出しだけになり、どの線か分からなくなる。
+    const keptOf = (index: number) => shortened[index]?.replace(/…$/, '') ?? '';
     const names = entries.map((entry, index) => {
-        const lookalikes = entries.filter(({ name }, other) => name !== entry.name && shortened[other] === shortened[index]);
-        if (lookalikes.length === 0) return shortened[index] ?? '';
+        const short = shortened[index] ?? '';
+        if (short === entry.name) return short;
+        const kept = keptOf(index);
+        const lookalikes = entries.filter(
+            ({ name }, other) => name !== entry.name && (kept.startsWith(keptOf(other)) || keptOf(other).startsWith(kept)),
+        );
+        if (lookalikes.length === 0) return short;
         return shortenAmong(entry.name, lookalikes.map(({ name }) => name), space, measureFor(entry));
     });
 
@@ -49,5 +57,6 @@ export const layoutLegend = (entries: readonly LegendEntry[], width: number, mea
         right = x + entryWidth;
         return { label, x, row };
     });
-    return { rows: row + 1, items };
+    const minWidth = LEGEND_TEXT_X + Math.max(...entries.map((entry) => measureFor(entry)('…')));
+    return { rows: row + 1, minWidth, items };
 };

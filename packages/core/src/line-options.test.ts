@@ -31,6 +31,10 @@ describe('assertLineChartOptions', () => {
         const options = optionsWith({ color: 'secret-color' });
         expect(() => { assertLineChartOptions(options); }).not.toThrow();
 
+        // A test environment may define only a part of the object.
+        vi.stubGlobal('CSS', { escape: String });
+        expect(() => { assertLineChartOptions(options); }).not.toThrow();
+
         vi.stubGlobal('CSS', { supports: (_property: string, value: string) => value === 'teal' });
         try {
             expect(() => { assertLineChartOptions(optionsWith({ color: 'teal' })); }).not.toThrow();

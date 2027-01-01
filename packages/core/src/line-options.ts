@@ -159,8 +159,8 @@ const assertColor = (setting: string, color: unknown): void => {
     if (color === undefined) return;
     const fix = 'Pass a CSS color such as "#1f77b4" or "var(--brand)", or omit it.';
     assertText(setting, color, fix);
-    // サーバーなど、ブラウザ以外の環境には CSS がない。
-    if (typeof CSS !== 'undefined' && !CSS.supports('color', color as string)) throw invalidSetting(setting, 'a CSS color', color, fix);
+    // サーバーやテストなど、ブラウザ以外の環境では、CSS がないか、一部の関数しかない。
+    if (typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && !CSS.supports('color', color as string)) throw invalidSetting(setting, 'a CSS color', color, fix);
 };
 
 const assertSeries = (series: unknown, interval: ObservationInterval | undefined): void => {

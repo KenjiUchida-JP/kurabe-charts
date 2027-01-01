@@ -29,14 +29,18 @@ const currentOptions = () =>
 
 let chart: LineChart | undefined = createLineChart(container, currentOptions());
 
-/** The chart keeps its drawing when the new options are invalid, for example while a color is being typed. */
-const update = () => {
+/** Shows why a chart cannot be drawn, for example while a color is being typed. A chart on the page keeps its drawing. */
+const explainErrors = (draw: () => void) => {
     message.textContent = '';
     try {
-        chart?.update(currentOptions());
+        draw();
     } catch (error) {
-        message.textContent = `The chart was not updated: ${error instanceof Error ? error.message : String(error)}`;
+        message.textContent = `The chart could not be drawn: ${error instanceof Error ? error.message : String(error)}`;
     }
+};
+
+const update = () => {
+    explainErrors(() => chart?.update(currentOptions()));
 };
 
 dataSelect.addEventListener('change', () => {
@@ -62,7 +66,9 @@ toggle.addEventListener('click', () => {
         chart.destroy();
         chart = undefined;
     } else {
-        chart = createLineChart(container, currentOptions());
+        explainErrors(() => {
+            chart = createLineChart(container, currentOptions());
+        });
     }
     toggle.textContent = chart ? 'Remove chart' : 'Show chart';
 });
