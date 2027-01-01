@@ -1,9 +1,9 @@
-import { LineChart } from '@kurabe-charts/react';
-import { createElement } from 'react';
+import { BarChart, ComboChart, LineChart, Sparkline } from '@kurabe-charts/react';
+import { createElement, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { flushSync } from 'react-dom';
+import type { Scene } from './perf-data.js';
 import { installPerf } from './perf-harness.js';
-import type { LineChartOptions } from '@kurabe-charts/core';
 
 const container = document.querySelector('#chart');
 if (!(container instanceof HTMLDivElement)) throw new Error('#chart was not found');
@@ -11,40 +11,64 @@ if (!(container instanceof HTMLDivElement)) throw new Error('#chart was not foun
 const root = createRoot(container);
 const retained: Root[] = [];
 
-const chartOf = (options: LineChartOptions) =>
-    createElement(LineChart, {
-        series: options.series,
-        valueAxis: options.valueAxis,
-        ...(options.observationInterval && { observationInterval: options.observationInterval }),
-    });
+/** The element that draws the scene. `drawn: false` keeps only what the application has without the library. */
+const elementOf = (scene: Scene, drawn: boolean): ReactElement | null => {
+    if (scene.kind === 'sparklines') {
+        return (
+            <table>
+                <tbody>
+                    {scene.rows.map((row) => (
+                        <tr key={row.name}>
+                            <th>{row.name}</th>
+                            <td>{drawn && <Sparkline {...row} />}</td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        );
+    }
+    if (!drawn) return null;
+    if (scene.kind === 'line') return createElement(LineChart, scene.options);
+    if (scene.kind === 'bar') return createElement(BarChart, scene.options);
+    return createElement(ComboChart, scene.options);
+};
 
-const render = (options: LineChartOptions | null): void => {
+const render = (target: Root, element: ReactElement | null): void => {
     flushSync(() => {
-        root.render(options && chartOf(options));
+        target.render(element);
     });
 };
 
+let shown: Scene | undefined;
+
 installPerf({
-    mount: render,
-    update: render,
-    unmount: () => {
-        render(null);
+    host: (scene) => {
+        shown = scene;
+        render(root, elementOf(scene, false));
     },
-    cycle: async (first, second, mode, nextFrame) => {
+    mount: (scene) => {
+        shown = scene;
+        render(root, elementOf(scene, true));
+    },
+    update: (scene) => {
+        shown = scene;
+        render(root, elementOf(scene, true));
+    },
+    unmount: () => {
+        if (shown) render(root, elementOf(shown, false));
+    },
+    cycle: async (first, second, mode, nextFrame, interact) => {
         // The `retain` and `forget` cycles use a root of their own and never unmount it.
         const leaking = mode !== 'normal';
         const own = leaking ? container.appendChild(document.createElement('div')) : container;
         const cycleRoot = leaking ? createRoot(own) : root;
-        flushSync(() => {
-            cycleRoot.render(chartOf(first));
-        });
+        render(cycleRoot, elementOf(first, true));
         await nextFrame();
-        flushSync(() => {
-            cycleRoot.render(chartOf(second));
-        });
+        interact(own);
+        render(cycleRoot, elementOf(second, true));
         await nextFrame();
         if (mode === 'normal') {
-            render(null);
+            render(root, elementOf(first, false));
             return;
         }
         own.remove();

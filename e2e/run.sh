@@ -2,7 +2,7 @@
 # Runs the browser tests in the pinned Playwright image, on a laptop and in CI alike.
 # Run it through `pnpm e2e`, which builds the playground first. Arguments go to `playwright test`,
 # for example `pnpm e2e --update-snapshots` or `pnpm e2e --project chromium`.
-# `pnpm perf` sets E2E_CONFIG to the performance measurements and PERF_MODE to the length of the run.
+# `pnpm perf` sets E2E_CONFIG to the performance measurements, PERF_MODE to the length of the run, and PERF_ONLY to the charts of `--only`.
 # `pnpm package-check` sets E2E_SITE to the apps that it built from the packed files, and E2E_CONFIG to the tests for them.
 set -eu
 
@@ -71,6 +71,7 @@ docker run --rm --init \
     --env HOME=/tmp \
     ${CI:+--env CI="$CI"} \
     ${PERF_MODE:+--env PERF_MODE="$PERF_MODE"} \
+    ${PERF_ONLY:+--env PERF_ONLY="$PERF_ONLY"} \
     --volume "$work/app:/work:ro" \
     --volume "$site:/work/dist:ro" \
     --volume "$root/e2e/screenshots:/work/screenshots" \

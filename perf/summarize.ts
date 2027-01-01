@@ -17,7 +17,23 @@ export interface TimedSample {
     readonly style?: number;
 }
 
+/** What was drawn, so that a result is read together with the size of its data. */
+export interface Shape {
+    readonly charts: number;
+    readonly series: number;
+    /** Rows of one series. */
+    readonly rows: number;
+    readonly containerWidth: number;
+    /** Width of the first drawing, which is wider than the container when bars or labels need more room. */
+    readonly drawnWidth: number;
+    /** Symbols drawn on the points of lines. */
+    readonly symbols: number;
+}
+
 export interface TimingResult {
+    readonly shape?: Shape;
+    /** Load average of the last minute when the measurement of this result started. */
+    readonly load?: number;
     readonly browser: string;
     readonly variant: 'core' | 'react';
     readonly dataset: string;
@@ -36,7 +52,30 @@ export interface TimingResult {
     readonly presented: Readonly<Record<'first' | 'update' | 'nudge', readonly (number | null)[]>>;
 }
 
+export interface TooltipCondition {
+    /** How many times slower the main thread was made. 1 is the machine as it is. */
+    readonly rate: number;
+    /** The first move over a new drawing, which also finds the places that can be selected. */
+    readonly firstMove: TimedSample;
+    /** The work of the later moves, one per frame. */
+    readonly moves: readonly TimedSample[];
+    /** Milliseconds between the starts of the frames during the moves. */
+    readonly intervals: readonly number[];
+    /** How many different places the tooltip showed. */
+    readonly places: number;
+}
+
+export interface TooltipResult {
+    readonly browser: string;
+    readonly variant: 'core' | 'react';
+    readonly dataset: string;
+    readonly mode: 'quick' | 'full';
+    readonly load?: number;
+    readonly conditions: readonly TooltipCondition[];
+}
+
 export interface MemoryResult {
+    readonly load?: number;
     readonly variant: 'core' | 'react';
     readonly dataset: string;
     readonly cycleMode: 'normal' | 'retain' | 'forget';
@@ -58,6 +97,12 @@ export interface Session {
     readonly environments: Readonly<Record<string, Record<string, unknown>>>;
     readonly timing: readonly TimingResult[];
     readonly memory: readonly MemoryResult[];
+    /** Sessions saved before the tooltip was measured have none. */
+    readonly tooltip?: readonly TooltipResult[];
+    /** The charts that were measured, when not all of them were. */
+    readonly only?: string;
+    /** How long the measurement in the container took, with preparing it. */
+    readonly seconds?: number;
 }
 
 const ms = (value: number): string => (value >= 100 ? value.toFixed(0) : value >= 10 ? value.toFixed(1) : value.toFixed(2));
@@ -92,6 +137,46 @@ export const timingTable = (session: Session): string =>
                 const frame = cell(samples(result).map(({ shown }) => shown));
                 return [[result.browser, result.variant, result.dataset, label, ms(call.median), ms(call.p95), ms(frame.median), ms(frame.p95), String(frame.count)]];
             }),
+        ),
+    );
+
+/** A frame that started more than one and a half frames of 60 Hz after the one before it came late. */
+const LATE_FRAME_MS = 25;
+
+const conditionName = (rate: number): string => (rate === 1 ? 'as it is' : `${String(rate)} times slower main thread`);
+
+export const tooltipTable = (session: Session): string =>
+    table(
+        ['browser', 'chart', 'data', 'condition', 'first move', 'move median', 'move p95', 'interval median', 'interval p95', 'interval max', 'late frames', 'n'],
+        (session.tooltip ?? []).flatMap((result) =>
+            result.conditions.map(({ rate, firstMove, moves, intervals }) => {
+                const work = cell(moves.map(({ shown }) => shown));
+                const between = summarize(intervals);
+                return [
+                    result.browser,
+                    result.variant,
+                    result.dataset,
+                    conditionName(rate),
+                    ms(firstMove.shown),
+                    ms(work.median),
+                    ms(work.p95),
+                    ms(between.median),
+                    ms(between.p95),
+                    ms(between.max),
+                    String(intervals.filter((value) => value > LATE_FRAME_MS).length),
+                    String(between.count),
+                ];
+            }),
+        ),
+    );
+
+export const shapeTable = (session: Session): string =>
+    table(
+        ['browser', 'chart', 'data', 'charts', 'series', 'rows', 'container width', 'drawn width', 'symbols'],
+        session.timing.flatMap(({ browser, variant, dataset, shape }) =>
+            shape
+                ? [[browser, variant, dataset, ...[shape.charts, shape.series, shape.rows, shape.containerWidth, shape.drawnWidth, shape.symbols].map(String)]]
+                : [],
         ),
     );
 
@@ -192,7 +277,7 @@ export const sizeTable = (sizes: Sizes): string =>
                 ];
             }),
             // The packages are the same, so only what each chart adds to an application differs.
-            ...(['bar', 'combo'] as const).flatMap((chart) =>
+            ...(['bar', 'combo', 'sparkline'] as const).flatMap((chart) =>
                 (['core', 'react'] as const).flatMap((name) => {
                     const added = sizes[chart]?.[name];
                     return added ? [[`${name} (${chart} chart)`, '', '', '', '', kib(added.minifiedBytes), kib(added.gzipBytes), kib(added.brotliBytes)]] : [];
@@ -206,51 +291,133 @@ export interface Verdict {
     readonly item: string;
     readonly value: string;
     readonly limit: string;
-    readonly ok: boolean;
+    /** `undefined` when no limit has been agreed on, so that the measured value is only reported. */
+    readonly ok: boolean | undefined;
+}
+
+const NOT_AGREED = 'not agreed';
+
+/** The limit of a dataset, or `undefined` for a dataset that no limit has been agreed on for. See e2e/perf-budget.ts. */
+const limitOf = (limits: Readonly<Record<string, number>>, dataset: string): number | undefined => (Object.hasOwn(limits, dataset) ? limits[dataset] : undefined);
+
+interface Sweep {
+    readonly name: string;
+    readonly dataset: string;
+    readonly conditions: readonly { readonly rate: number; readonly intervals: readonly number[] }[];
 }
 
 /**
+ * The tooltip measurements to judge in Chromium: the ones that the session has, and the ones that it should have, with no
+ * intervals where they are missing. The tooltip belongs to core, so a quick session moves the pointer with core only.
+ */
+const sweeps = (session: Session): Sweep[] => {
+    const name = ({ variant, dataset }: { readonly variant: string; readonly dataset: string }): string => `${variant}, ${dataset}`;
+    const moved = (session.tooltip ?? []).filter(({ browser }) => browser === 'chromium');
+    const due = session.timing.filter(
+        ({ browser, variant, dataset }) =>
+            browser === 'chromium' && (session.mode === 'full' || variant === 'core') && limitOf(budget.tooltipIntervalMs, dataset) !== undefined,
+    );
+    const all = new Map([...moved, ...due].map((result) => [name(result), result.dataset]));
+    return [...all].map(([key, dataset]) => {
+        const conditions = moved.find((result) => name(result) === key)?.conditions ?? [];
+        const slowdown = due.find((result) => name(result) === key)?.slowdown;
+        const rates = new Set([...(slowdown === undefined ? [] : [1, slowdown]), ...conditions.map(({ rate }) => rate)]);
+        return { name: key, dataset, conditions: [...rates].map((rate) => ({ rate, intervals: conditions.find((found) => found.rate === rate)?.intervals ?? [] })) };
+    });
+};
+
+type Series = readonly (readonly [string, (result: TimingResult) => readonly TimedSample[]])[];
+
+/** What the limit on the frame time judges: a processor that has rested, and a slower device. */
+const slowerSeries: Series = [
+    ['first display, processor idle before', (result) => result.firstIdle],
+    ['data update, processor idle before', (result) => result.updateIdle],
+    ['first display, 4 times slower main thread', (result) => result.slow.first],
+    ['data update, 4 times slower main thread', (result) => result.slow.update],
+];
+/** 100,000 points are meant for a PC, so the slower main thread is not judged. */
+const pcSeries: Series = [
+    ['first display', (result) => result.first],
+    ['data update', (result) => result.update],
+    ['first display, processor idle before', (result) => result.firstIdle],
+    ['data update, processor idle before', (result) => result.updateIdle],
+];
+
+/**
  * Judges a session against the agreed limits in e2e/perf-budget.ts. Time is judged in Chromium, with the 95th percentile.
- * A short session has fewer than 20 values per series, so its 95th percentile is the largest value and is stricter.
+ * What has no agreed limit is listed with what was measured, so that a limit can be chosen.
+ * A short session has fewer than 20 values per series of 100,000 points, so its 95th percentile is the largest value and is stricter.
  */
 export const judgeBudget = (session: Session): Verdict[] => {
     const verdicts: Verdict[] = [];
-    const chromium = session.timing.filter(({ browser }) => browser === 'chromium');
-    /** A series that was not measured is `NaN`, and no limit is met by it. */
-    const sizeOf = (samples: readonly TimedSample[]) => (samples.length === 0 ? Number.NaN : summarize(samples.map(({ shown }) => shown)).p95);
-    for (const result of chromium) {
-        const dataset = result.dataset as keyof typeof budget.frameMs;
-        const frame: readonly (readonly [string, readonly TimedSample[]])[] =
-            dataset === 'months1200'
-                ? [['first display, processor idle before', result.firstIdle], ['data update, processor idle before', result.updateIdle], ['first display, 4 times slower main thread', result.slow.first], ['data update, 4 times slower main thread', result.slow.update]]
-                : [['first display', result.first], ['data update', result.update], ['first display, processor idle before', result.firstIdle], ['data update, processor idle before', result.updateIdle]];
-        for (const [label, samples] of frame) {
-            const value = sizeOf(samples);
-            verdicts.push({ item: `${result.variant}, ${result.dataset}: ${label}, frame p95`, value: Number.isNaN(value) ? 'not measured' : `${ms(value)} ms`, limit: `${String(budget.frameMs[dataset])} ms`, ok: value <= budget.frameMs[dataset] });
+    /** A value that was not measured is `NaN`, and no limit is met by it. */
+    const judge = (item: string, value: number, limit: number | undefined): void => {
+        verdicts.push({
+            item,
+            value: Number.isNaN(value) ? 'not measured' : `${ms(value)} ms`,
+            limit: limit === undefined ? NOT_AGREED : `${String(limit)} ms`,
+            ok: limit === undefined ? undefined : value <= limit,
+        });
+    };
+    const p95 = (values: readonly number[]) => (values.length === 0 ? Number.NaN : summarize(values).p95);
+    for (const result of session.timing.filter(({ browser }) => browser === 'chromium')) {
+        const { dataset, variant } = result;
+        for (const [label, samples] of dataset === 'points100k' ? pcSeries : slowerSeries) {
+            judge(`${variant}, ${dataset}: ${label}, frame p95`, p95(samples(result).map(({ shown }) => shown)), limitOf(budget.frameMs, dataset));
         }
         for (const key of ['first', 'update'] as const) {
-            const value = summarize(result.presented[key].map((time) => time ?? UNREPORTED)).p95;
-            verdicts.push({ item: `${result.variant}, ${result.dataset}: ${key === 'first' ? 'draw' : 'update'}, presented p95`, value: `${ms(value)} ms`, limit: `${String(budget.presentedMs[dataset])} ms`, ok: value <= budget.presentedMs[dataset] });
+            const value = p95(result.presented[key].map((time) => time ?? UNREPORTED));
+            judge(`${variant}, ${dataset}: ${key === 'first' ? 'draw' : 'update'}, presented p95`, value, limitOf(budget.presentedMs, dataset));
         }
     }
-    for (const result of session.memory.filter(({ cycleMode }) => cycleMode === 'normal')) {
+    for (const { name, dataset, conditions } of sweeps(session)) {
+        for (const { rate, intervals } of conditions) {
+            judge(`${name}: tooltip, ${conditionName(rate)}, frame interval p95`, p95(intervals), limitOf(budget.tooltipIntervalMs, dataset));
+        }
+    }
+    const heapJudged = (dataset: string): boolean => (budget.heapDatasets as readonly string[]).includes(dataset);
+    const heapLimit = `${kib(budget.heapGrowthBytes)}, no change`;
+    const removed = session.memory.filter(({ cycleMode }) => cycleMode === 'normal');
+    for (const result of removed) {
         const { heapBytesTotal, countsChanged } = result.growth;
+        const agreed = heapJudged(result.dataset);
         verdicts.push({
             item: `${result.variant}, ${result.dataset}: after ${String(result.checkpoints.at(-1)?.cycles)} cycles, heap growth, nodes and listeners`,
             value: `${kib(heapBytesTotal)}${countsChanged ? ', nodes or listeners changed' : ''}`,
-            limit: `${kib(budget.heapGrowthBytes)}, no change`,
-            ok: heapBytesTotal < budget.heapGrowthBytes && !countsChanged,
+            limit: agreed ? heapLimit : NOT_AGREED,
+            // Nodes and listeners that are left behind are a defect, with or without a limit on the heap.
+            ok: countsChanged ? false : agreed ? heapBytesTotal < budget.heapGrowthBytes : undefined,
         });
     }
-    const { core, react, bar, combo } = session.sizes;
-    for (const verdict of judgeSizes({ line: { core: core.added, react: react.added }, ...(bar && { bar }), ...(combo && { combo }) })) {
-        verdicts.push({ item: `${verdict.name}: added to an app, gzip`, value: kib(verdict.gzipBytes), limit: kib(verdict.limitBytes), ok: verdict.ok });
+    // The memory is measured in Chromium only, for every chart and variant whose time is measured there.
+    for (const { browser, variant, dataset } of session.timing) {
+        if (browser !== 'chromium' || !heapJudged(dataset) || removed.some((result) => result.variant === variant && result.dataset === dataset)) continue;
+        verdicts.push({ item: `${variant}, ${dataset}: heap growth, nodes and listeners`, value: 'not measured', limit: heapLimit, ok: false });
+    }
+    const { core, react, bar, combo, sparkline } = session.sizes;
+    const sizes = { line: { core: core.added, react: react.added }, ...(bar && { bar }), ...(combo && { combo }), ...(sparkline && { sparkline }) };
+    for (const verdict of judgeSizes(sizes)) {
+        const { name, gzipBytes, limitBytes, ok } = verdict;
+        verdicts.push({
+            item: `${name}: added to an app, gzip`,
+            value: kib(gzipBytes),
+            limit: limitBytes === undefined ? NOT_AGREED : kib(limitBytes),
+            // A size that was not measured fails also without a limit.
+            ok: limitBytes === undefined && ok ? undefined : ok,
+        });
     }
     return verdicts;
 };
 
+const resultText = (ok: boolean | undefined): string => (ok === undefined ? 'not judged' : ok ? 'ok' : 'OVER');
+
 export const budgetTable = (verdicts: readonly Verdict[]): string =>
-    table(['item', 'measured', 'limit', 'result'], verdicts.map(({ item, value, limit, ok }) => [item, value, limit, ok ? 'ok' : 'OVER']));
+    table(['item', 'measured', 'limit', 'result'], verdicts.map(({ item, value, limit, ok }) => [item, value, limit, resultText(ok)]));
+
+const loadText = (session: Session): string => {
+    const loads = [...session.timing, ...session.memory, ...(session.tooltip ?? [])].flatMap(({ load }) => (load === undefined ? [] : [load]));
+    return loads.length === 0 ? '' : `\n- load average of the last minute at the start of each measurement: ${String(Math.min(...loads))} to ${String(Math.max(...loads))}`;
+};
 
 export const environmentText = (session: Session): string =>
     Object.entries(session.environments)
@@ -259,9 +426,11 @@ export const environmentText = (session: Session): string =>
 
 export const sessionReport = (session: Session): string =>
     [
-        `## Session ${session.id} (${session.mode}, commit ${session.commit}, Node.js ${session.node}, ${session.image})`,
+        `## Session ${session.id} (${session.mode}${session.only ? `, only ${session.only}` : ''}, commit ${session.commit}, Node.js ${session.node}, ${session.image}${session.seconds === undefined ? '' : `, measured in ${String(session.seconds)} s`})`,
         '### Environment',
-        environmentText(session),
+        `${environmentText(session)}${loadText(session)}`,
+        '### What was drawn',
+        shapeTable(session),
         '### Time in milliseconds',
         timingTable(session),
         '### Time until a click was presented, in milliseconds (Chromium)',
@@ -270,6 +439,8 @@ export const sessionReport = (session: Session): string =>
         breakdownTable(session),
         '### Work during a call, by kind, mean in milliseconds (Chromium)',
         profileTable(session),
+        '### Moving the pointer over a chart with a tooltip, in milliseconds',
+        tooltipTable(session),
         '### Memory',
         memoryTable(session),
         '### Size',
@@ -285,40 +456,84 @@ const spread = (values: readonly number[]): string => {
     return mean === 0 ? '0%' : `${((range / mean) * 100).toFixed(0)}%`;
 };
 
+interface Row {
+    readonly cells: readonly string[];
+    readonly medians: readonly number[];
+    readonly p95s: readonly number[];
+}
+
+/** The measurements of one session, under a name that is the same in every session that measured them. */
+const timesOf = (session: Session): Map<string, { readonly cells: readonly string[]; readonly values: readonly number[] }> => {
+    const times = new Map<string, { cells: readonly string[]; values: readonly number[] }>();
+    const add = (cells: readonly string[], values: readonly number[]) => {
+        if (values.length > 0) times.set(cells.join('|'), { cells, values });
+    };
+    for (const result of session.timing) {
+        for (const [label, samples] of operations) {
+            if (!label.startsWith('no-op')) add([result.browser, result.variant, result.dataset, label], samples(result).map(({ shown }) => shown));
+        }
+    }
+    for (const result of session.tooltip ?? []) {
+        for (const { rate, moves, intervals } of result.conditions) {
+            const name = [result.browser, result.variant, result.dataset];
+            add([...name, `tooltip move, ${conditionName(rate)}`], moves.map(({ shown }) => shown));
+            add([...name, `tooltip frame interval, ${conditionName(rate)}`], intervals);
+        }
+    }
+    return times;
+};
+
+const timeRows = (sessions: readonly Session[]): Row[] => {
+    const all = sessions.map(timesOf);
+    const names = new Map(all.flatMap((times) => [...times].map(([name, { cells }]) => [name, cells] as const)));
+    return [...names].flatMap(([name, cells]) => {
+        const matches = all.flatMap((times) => {
+            const found = times.get(name);
+            return found ? [cell(found.values)] : [];
+        });
+        return matches.length < 2
+            ? []
+            : [{ cells: [String(matches.length), ...cells], medians: matches.map(({ median: value }) => value), p95s: matches.map(({ p95 }) => p95) }];
+    });
+};
+
+const memoryRows = (mode: string, sessions: readonly Session[]): string[][] => {
+    const runs = new Map<string, { cells: readonly string[]; growth: MemoryResult['growth'][] }>();
+    for (const { variant, dataset, cycleMode, growth } of sessions.flatMap(({ memory }) => memory)) {
+        const cells = [variant, dataset, cycleMode === 'normal' ? 'no' : cycleMode];
+        const run = runs.get(cells.join('|')) ?? { cells, growth: [] };
+        run.growth.push(growth);
+        runs.set(cells.join('|'), run);
+    }
+    return [...runs.values()]
+        .filter(({ growth }) => growth.length >= 2)
+        .map(({ cells, growth }) => [
+            mode,
+            String(growth.length),
+            ...cells,
+            growth.map(({ heapBytesTotal }) => kib(heapBytesTotal)).join(' / '),
+            growth.some(({ countsChanged }) => countsChanged) ? 'changed' : 'unchanged',
+        ]);
+};
+
 export const variationTable = (sessions: readonly Session[]): string => {
-    const rows: string[][] = [];
+    const times: string[][] = [];
+    const memory: string[][] = [];
     // The 95th percentile of 12 values is the largest of them, and of 40 values it is not, so sessions of different length are not mixed.
     for (const mode of ['quick', 'full'] as const) {
         const same = sessions.filter((session) => session.mode === mode && session.exitCode === 0);
-        const [reference] = same;
-        if (!reference || same.length < 2) continue;
-        for (const base of reference.timing) {
-            const matches = same.flatMap((session) =>
-                session.timing.filter(({ browser, variant, dataset }) => browser === base.browser && variant === base.variant && dataset === base.dataset),
-            );
-            for (const [label, samples] of operations) {
-                if (label.startsWith('no-op') || samples(base).length === 0) continue;
-                const perSession = matches.map((result) => cell(samples(result).map(({ shown }) => shown)));
-                const medians = perSession.map(({ median: value }) => value);
-                const p95s = perSession.map(({ p95 }) => p95);
-                rows.push([
-                    mode,
-                    String(same.length),
-                    base.browser,
-                    base.variant,
-                    base.dataset,
-                    label,
-                    medians.map(ms).join(' / '),
-                    spread(medians),
-                    p95s.map(ms).join(' / '),
-                    spread(p95s),
-                ]);
-            }
+        for (const { cells, medians, p95s } of timeRows(same)) {
+            times.push([mode, ...cells, medians.map(ms).join(' / '), spread(medians), p95s.map(ms).join(' / '), spread(p95s)]);
         }
+        memory.push(...memoryRows(mode, same));
     }
-    return rows.length === 0
-        ? 'Not enough sessions: it needs two successful sessions of the same length (`pnpm perf` or `pnpm perf --full`).'
-        : table(['run', 'sessions', 'browser', 'chart', 'data', 'operation', 'frame median per session', 'spread', 'frame p95 per session', 'spread'], rows);
+    if (times.length === 0) return 'Not enough sessions: it needs two successful sessions of the same length (`pnpm perf` or `pnpm perf --full`).';
+    return [
+        table(['run', 'sessions', 'browser', 'chart', 'data', 'operation', 'frame median per session', 'spread', 'frame p95 per session', 'spread'], times),
+        ...(memory.length === 0
+            ? []
+            : [table(['run', 'sessions', 'chart', 'data', 'kept after removal', 'heap growth per session', 'nodes and listeners'], memory)]),
+    ].join('\n\n');
 };
 
 export const readSessions = (files: readonly string[]): Session[] =>
