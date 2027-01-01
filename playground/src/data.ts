@@ -49,6 +49,33 @@ const breaks: readonly LineSeries[] = [
     { id: 'unchanged', name: 'Unchanged', data: monthly(2025, [300, 310, 305, 320, 335, 330, 345, 350, 360, 355, 370, 380]) },
 ];
 
+/** Ten years of months of one synthetic series, so that the values stand about 2 px apart in a narrow chart. */
+const decade = (base: number, swing: number, phase: number, cuts: { missing?: readonly number[]; absent?: readonly number[] }): LinePoint[] =>
+    monthly(
+        2016,
+        Array.from({ length: 120 }, (_, month) =>
+            cuts.missing?.includes(month) ? null : Math.round(base + month * 1.4 + swing * Math.sin(month / 9 + phase) + 5 * Math.sin(month * 1.7 + phase)),
+        ),
+    ).filter((_, month) => !cuts.absent?.includes(month));
+
+/** One series of ten years. */
+const longPeriod: readonly LineSeries[] = [
+    {
+        id: 'decade',
+        name: 'Ten years',
+        // Every other month of 2019 is missing, as well as October 2020. September 2023 has no row.
+        data: decade(500, 60, 0, { missing: [36, 38, 40, 42, 44, 46, 57], absent: [92] }),
+        breakBefore: [new Date('2018-04-01')],
+    },
+];
+
+/** Three series of the same ten years. The line of the first one is not cut. */
+const longPeriodRegions: readonly LineSeries[] = [
+    { id: 'north', name: 'North', data: decade(640, 35, 2, {}) },
+    { id: 'south', name: 'South', data: decade(500, 50, 0, { missing: [73] }), breakBefore: [new Date('2018-04-01')] },
+    { id: 'east', name: 'East', data: decade(380, 40, 4, { absent: [54] }) },
+];
+
 interface LineDataset {
     readonly chart: 'line';
     readonly unit: string;
@@ -197,7 +224,7 @@ const single: Readonly<Record<SingleKey, SingleDataset>> = {
     },
 };
 
-export type DatasetKey = SingleKey | 'regions' | 'mixed' | 'breaks' | BarKey;
+export type DatasetKey = SingleKey | 'regions' | 'mixed' | 'breaks' | 'decade' | 'decade-regions' | BarKey;
 
 export const datasets = {
     ...Object.fromEntries(
@@ -206,6 +233,8 @@ export const datasets = {
     regions: { chart: 'line' as const, unit: 'million yen', series: regions },
     mixed: { chart: 'line' as const, unit: '%', series: mixed },
     breaks: { chart: 'line' as const, unit: 'million yen', series: breaks },
+    decade: { chart: 'line' as const, unit: 'million yen', observationInterval: 'month', series: longPeriod },
+    'decade-regions': { chart: 'line' as const, unit: 'million yen', observationInterval: 'month', series: longPeriodRegions },
     ...bars,
 } as Readonly<Record<DatasetKey, LineDataset | BarDataset>>;
 

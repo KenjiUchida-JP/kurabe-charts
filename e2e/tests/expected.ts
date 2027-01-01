@@ -77,6 +77,20 @@ export const expectations: Readonly<Record<DataKey, Expectation>> = {
 
 const line = (name: string, observations: readonly Observation[]): ExpectedLine => ({ name, observations, monthly: false });
 
+const decade = (
+    base: number,
+    swing: number,
+    phase: number,
+    { missing = [], absent = [] }: { missing?: readonly number[]; absent?: readonly number[] } = {},
+): Observation[] =>
+    monthly(
+        2016,
+        Array.from({ length: 120 }, (_, month) =>
+            missing.includes(month) ? null : Math.round(base + month * 1.4 + swing * Math.sin(month / 9 + phase) + 5 * Math.sin(month * 1.7 + phase)),
+        ),
+        absent,
+    );
+
 /** The series of the datasets with more than one, by id. */
 export const seriesExpectations: Readonly<Record<SeriesDataKey, { readonly unit: string; readonly lines: Readonly<Record<string, ExpectedLine>> }>> = {
     regions: {
@@ -121,6 +135,25 @@ export const seriesExpectations: Readonly<Record<SeriesDataKey, { readonly unit:
                 breaks: [Date.UTC(2025, 2, 15), Date.UTC(2025, 7, 1), Date.UTC(2025, 8, 1)],
             },
             unchanged: line('Unchanged', monthly(2025, [300, 310, 305, 320, 335, 330, 345, 350, 360, 355, 370, 380])),
+        },
+    },
+    decade: {
+        unit: 'million yen',
+        lines: {
+            decade: {
+                name: 'Ten years',
+                monthly: true,
+                observations: decade(500, 60, 0, { missing: [36, 38, 40, 42, 44, 46, 57], absent: [92] }),
+                breaks: [Date.UTC(2018, 3, 1)],
+            },
+        },
+    },
+    'decade-regions': {
+        unit: 'million yen',
+        lines: {
+            north: { name: 'North', monthly: true, observations: decade(640, 35, 2) },
+            south: { name: 'South', monthly: true, observations: decade(500, 50, 0, { missing: [73] }), breaks: [Date.UTC(2018, 3, 1)] },
+            east: { name: 'East', monthly: true, observations: decade(380, 40, 4, { absent: [54] }) },
         },
     },
 };

@@ -73,6 +73,20 @@ describe('createLineChart', () => {
         expect(turned()).toHaveLength(0);
     });
 
+    it('draws the mark of a narrow cut over the line in the color of the text, until the cut can be seen', () => {
+        const values = Array.from({ length: 120 }, (_, index) => (index === 40 ? null : 500 + index));
+        const chart = createLineChart(container, { ...monthly(values), width: 320 });
+        const mark = container.querySelector('[data-cut-of="sales"]');
+
+        expect(mark?.getAttribute('d')).toMatch(/^M[\d.,]+l4,-12m-0\.5,12l4,-12$/);
+        expect(mark?.getAttribute('stroke')).toBe('currentColor');
+        expect(mark?.hasAttribute('color')).toBe(false);
+        expect(mark?.previousElementSibling?.getAttribute('data-series-id')).toBe('sales');
+
+        chart.update(monthly([100, null, 120, 140]));
+        expect(container.querySelector('[data-cut-of]')).toBeNull();
+    });
+
     it('updates the line and both axes when the data is replaced', () => {
         const chart = createLineChart(container, monthly([100, 120, 140]));
         const before = linePath(container);

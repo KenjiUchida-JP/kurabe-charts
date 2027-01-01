@@ -13,6 +13,8 @@ export interface LineMarks {
     readonly isolated: readonly { readonly x: number; readonly y: number }[];
     /** The other values, each of which gets a mark. Empty unless points are shown and there is room for all of them. */
     readonly points: readonly { readonly x: number; readonly y: number }[];
+    /** Halfway between the values on both sides of the cuts that are too narrow to see. Cuts close together share one. */
+    readonly cutMarks: readonly { readonly x: number; readonly y: number }[];
 }
 
 export type LinePlan = ChartPlan<LineMarks>;
@@ -22,6 +24,11 @@ const LEGEND_TEXT_X = 54;
 const SHORTEST_MONTH = 28 * 24 * 60 * 60 * 1000;
 // 円の印の直径の 2 倍。これより狭いと、印が連なり、間の線と破線の種類を読み取りにくい。
 const MIN_POINT_SPACING = 16;
+// 切れ目の両側の値がこれより近いと印を付ける。この間隔があれば、丸い線端のある実線でも背景が 6 px 見え、
+// 破線のすき間（3 px）と区別できる。孤立した値の記号の脇では、背景が狭くても記号が切れ目の手がかりになる。
+const MIN_UNMARKED_CUT = 8;
+// 前の印がこれより近い切れ目は、その印の 2 本の斜線の間かすぐ横にあるので、印を共有する。
+const CUT_MARK_SPACING = 4;
 
 /** Whether there is room from left to right for a mark on every value. It stops at the first value that has none. */
 const haveRoom = (stretches: readonly (readonly PresentPoint[])[], x: (point: PresentPoint) => number): boolean => {
@@ -35,6 +42,31 @@ const haveRoom = (stretches: readonly (readonly PresentPoint[])[], x: (point: Pr
             return isApart;
         }),
     );
+};
+
+const distance = (a: { x: number; y: number }, b: { x: number; y: number }): number => Math.hypot(a.x - b.x, a.y - b.y);
+
+/** Where to mark the cuts between neighbouring stretches. A cut near the previous mark shares it. */
+const placeCutMarks = (
+    stretches: readonly (readonly PresentPoint[])[],
+    place: (point: PresentPoint) => { x: number; y: number },
+) => {
+    const marks: { x: number; y: number }[] = [];
+    let end: PresentPoint | undefined;
+    for (const stretch of stretches) {
+        const [start] = stretch;
+        if (end && start) {
+            const before = place(end);
+            const after = place(start);
+            if (distance(before, after) < MIN_UNMARKED_CUT) {
+                const mark = { x: (before.x + after.x) / 2, y: (before.y + after.y) / 2 };
+                const previous = marks.at(-1);
+                if (!previous || distance(previous, mark) >= CUT_MARK_SPACING) marks.push(mark);
+            }
+        }
+        end = stretch.at(-1);
+    }
+    return marks;
 };
 
 /** Lowest and highest value to show, widened around a single value so that it does not lie on an edge. */
@@ -176,6 +208,7 @@ export const planLineChart = (
                     .map((stretch) => drawLine(stretch) ?? '')
                     .join(''),
                 isolated: stretches.filter((stretch) => stretch.length === 1).map(([only]) => place(only as PresentPoint)),
+                cutMarks: placeCutMarks(stretches, place),
             };
         },
     });
