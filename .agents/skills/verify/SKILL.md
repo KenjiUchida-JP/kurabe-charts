@@ -32,8 +32,8 @@ pnpm install --frozen-lockfile
 | サーバー側の描画 | `pnpm exec vitest run packages/react/src/charts.server`。DOM のない Node.js の環境で `renderToString` を実行する。ビルド後は、`playground` フォルダで `node --input-type=module -e` から `@kurabe-charts/react` を読み込んでも確かめられる |
 | ブラウザテスト | `pnpm e2e`。Docker が要る。playground をビルドし、版を固定した Playwright のイメージで Chromium、Firefox、WebKit のテストを実行する。対象を絞る場合は `pnpm e2e --project chromium` や `pnpm e2e --grep gaps`。引数がなければ全件を実行する。CI は全件を 3 つに分割して同時に実行する（下の「CI」を参照）。結果は下の「ブラウザテスト」を参照 |
 | 配布物 | `pnpm package-check`。Docker とネットワーク（依存の取得）が要る。2 つのパッケージを一から build して `pnpm pack` し、中身の検査、publint、リポジトリの外のアプリへの導入、型チェック、ビルド、ブラウザでの表示までを行う。詳細は下の「配布物の検証」を参照 |
-| 配布サイズの上限 | `pnpm size`。折れ線だけ、棒だけ、複合グラフを使うアプリに core と react が加える量（gzip）が、`e2e/perf-budget.ts` の上限（25 KiB、25 KiB、30 KiB）を超えるか、測れないと失敗する。上限ちょうどは合格。Docker は要らず、数秒で終わる。CI の `lint-and-test` でも実行する。`packages/*/dist` に書き込むので、ビルド系のコマンドと同時に実行しない |
-| 性能 | `pnpm perf`。Docker が要る。折れ線の初回表示とデータ更新の時間、表示と解除を繰り返したときのメモリ、配布サイズを測って表にする（約 2 分）。`pnpm perf --full` は 3 つのブラウザで試行を増やす詳しい測定（約 12 分）。手順と読み方は下の「性能の測定」を参照 |
+| 配布サイズの上限 | `pnpm size`。折れ線だけ、棒だけ、複合グラフを使うアプリに core と react が加える量（gzip）が、`e2e/perf-budget.ts` の上限（25 KiB、25 KiB、30 KiB）を超えるか、測れないと失敗する。上限ちょうどは合格。上限のないスパークラインは値を表示し、測れないときだけ失敗する。Docker は要らず、数秒で終わる。CI の `lint-and-test` でも実行する。`packages/*/dist` に書き込むので、ビルド系のコマンドと同時に実行しない |
+| 性能 | `pnpm perf`。Docker が要る。グラフの初回表示とデータ更新の時間、ツールチップの操作中のフレーム間隔、表示と解除を繰り返したときのメモリ、配布サイズを測って表にする（約 4 分半。`--only` で種類を絞れる）。`pnpm perf --full` は 3 つのブラウザで試行を増やす詳しい測定（約 43 分）。手順と読み方は下の「性能の測定」を参照 |
 | 依存の脆弱性 | `.harness/scripts/security lock pnpm-lock.yaml` |
 | ブラウザテストのイメージの脆弱性 | 先に `docker pull --platform linux/amd64 "$(cat e2e/PLAYWRIGHT_IMAGE)"` で取得し、Trivy を `PATH` に加えて `node e2e/image-security.ts`。`.harness/scripts/security --all image` の結果を、`e2e/image-exceptions.json`（HIGH の一覧と期限）で判定する。判定の単体テストは `pnpm test` に含まれる。失敗したときの対応は下の「イメージの検査が失敗したとき」 |
 | 秘密情報 | `.harness/scripts/security secrets` |
@@ -118,8 +118,8 @@ pnpm install --frozen-lockfile
 | コマンド | 内容 |
 |---|---|
 | `pnpm perf` | 短い確認。Chromium だけ、約 4 分半。ビルド、配布サイズ、`e2e/` のコンテナでの測定、表の表示までを行う |
-| `pnpm perf --only bar,combo` | 指定した種類だけを測る短い確認。`line`（1 系列の 1,200 か月と 10 万点、5 系列）、`bar`、`combo`、`sparkline` をコンマで区切る。配布サイズは常に全部を測る。1 種類の追加につき約 30 秒で、`line` だけなら約 3 分 |
-| `pnpm perf --full` | 詳しい測定。Chromium、Firefox、WebKit。試行を 3 倍ほどに増やし、React を全部の対象で測り、メモリの試験も 1,000 回まで繰り返す。数十分かかる。合格値を決める根拠や、結果が怪しいときに使う |
+| `pnpm perf --only bar,combo` | 指定した種類だけを測る短い確認。`line`（1 系列の 1,200 か月と 10 万点、5 系列）、`bar`、`combo`、`sparkline` をコンマで区切る。配布サイズは常に全部を測る。`bar` か `combo` だけなら約 1 分、`line` だけなら約 2 分半 |
+| `pnpm perf --full` | 詳しい測定。Chromium、Firefox、WebKit。試行を 3 倍ほどに増やし、React を全部の対象で測り、メモリの試験も 1,000 回まで繰り返す。約 43 分。時間をおいて繰り返すときは、その分の時間を見込む。合格値を決める根拠や、結果が怪しいときに使う |
 | `node perf/summarize.ts [ファイル...]` | 保存済みの結果から表を作り直す。ファイルを省くと `perf/results/` の全部を読む。同じ種類（短い確認か詳しい測定）で、成功した実行が 2 回以上あれば、その種類の「回の間のばらつき」の表（時間、ツールチップ、ヒープの増加）も出す。`--only` で測った実行は、測った対象だけを比べる |
 
 - 結果は `perf/results/<UTC の日時>.json`（Git 管理外）に保存される。生の測定値を含むので、後から別の集計ができる。
