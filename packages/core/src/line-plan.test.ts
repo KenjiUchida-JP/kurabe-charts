@@ -378,3 +378,21 @@ describe('planLineChart', () => {
         expect(planLineChart(options, size, measureText)).toEqual(planLineChart(options, size, measureText));
     });
 });
+
+describe('values that differ only by rounding', () => {
+    it('are shown as one value, with a different label on every grid line', () => {
+        const ticks = labels(planLineChart(monthly([0.3, 0.1 + 0.2, 0.3]), size, measureText).valueTicks);
+
+        expect(new Set(ticks).size).toBe(ticks.length);
+        expect(Math.max(...ticks.map((label) => label.length))).toBeLessThan(8);
+    });
+});
+
+describe('large values with a small difference', () => {
+    it('keeps a difference that the numbers can hold', () => {
+        const plan = planLineChart(monthly([1e15, 1e15 + 50]), { ...size, canWiden: true }, measureText);
+        const [first, second] = vertices(plan.series[0]?.path ?? '');
+
+        expect((first?.y ?? 0) - (second?.y ?? 0)).toBeGreaterThan(100);
+    });
+});

@@ -36,6 +36,8 @@ export interface SeriesPlan {
     readonly label: string;
     /** Start of the title or of the entry in the legend, and the baseline of its text. */
     readonly labelAt: { readonly x: number; readonly y: number };
+    /** In a legend, start of the name after the sample of how the series is drawn. */
+    readonly textX: number;
     readonly hasValue: boolean;
     readonly style: SeriesStyle;
 }
@@ -57,8 +59,6 @@ export interface ChartPlan<Marks> {
     readonly unitY: number;
     /** Whether the names are the entries of a legend. A single series has its name as the title instead. */
     readonly hasLegend: boolean;
-    /** Start of a name in the legend, after the sample of how the series is drawn. */
-    readonly legendTextX: number;
     readonly series: readonly (SeriesPlan & Marks)[];
     /** Text that replaces the plot when there is no value to draw. */
     readonly emptyMessage?: string;
@@ -70,16 +70,27 @@ export interface TimeLabels {
     readonly labels: readonly string[];
 }
 
+/** The value axis of a plot of a certain height. */
+export interface ValueAxisPlan {
+    /** Coordinate of a value. */
+    readonly scale: (value: number) => number;
+    /** The grid lines, with their labels on the left of the plot. A label may be empty. */
+    readonly ticks: readonly AxisTick[];
+    /** Labels on the right of the plot, for a second value axis on the same grid lines. */
+    readonly rightTicks?: readonly AxisTick[];
+}
+
 /** What a kind of chart decides about its plot. */
 export interface PlotRules<Marks> {
     /** The marks and their labels, as they are called in an error message. */
     readonly subject: string;
     /** Start of a name in the legend, after the sample of how the series is drawn. */
-    readonly legendTextX: number;
+    readonly legendTextX: (series: number) => number;
+    /** Says in the legend which value axis each series uses. A legend is then shown also for a single series. */
+    readonly legendSides?: readonly string[];
     /** Whether each series has a value. */
     readonly hasValue: readonly boolean[];
-    /** Lowest and highest value that the value axis must include. */
-    readonly valueExtent: readonly [number, number];
+    readonly planValues: (top: number, bottom: number) => ValueAxisPlan;
     /** Length of the time axis, in the unit of the positions. At length zero, everything is in the middle. */
     readonly timeLength: number;
     /** Lists ways to label the time axis, from the most to the least preferred. */
@@ -97,7 +108,7 @@ const NAME_BASELINE = 16;
 const UNIT_BASELINE = 38;
 const FOOTER_HEIGHT = 28;
 const LABEL_GAP = 8;
-const VALUE_TICK_SPACING = 48;
+export const VALUE_TICK_SPACING = 48;
 // 月次の 2 年分を毎月読める数。これより多いと、軸の下が文字の帯になり、値より目立つ。
 export const MAX_TIME_TICKS = 24;
 const MIN_PLOT_SIZE = 40;
@@ -163,7 +174,8 @@ export const timeScale =
         return left * (1 - share) + right * share;
     };
 
-const planValueAxis = (extent: readonly [number, number], top: number, bottom: number) => {
+/** A value axis that includes the extent, with round values at its ends and grid lines. */
+export const planValueAxis = (extent: readonly [number, number], top: number, bottom: number): ValueAxisPlan => {
     const count = Math.max(2, Math.floor((bottom - top) / VALUE_TICK_SPACING));
     const scale = scaleLinear(extent, [bottom, top]).nice(count);
     const format = scale.tickFormat(count);
@@ -181,7 +193,7 @@ const planAxes = (
     { subject, timeLength, listTimeLabels, minPlotWidth = 0 }: PlotRules<unknown>,
     top: number,
     minWidth: number,
-    planValues: (bottom: number) => ReturnType<typeof planValueAxis>,
+    planValues: (bottom: number) => ValueAxisPlan,
     style: TimeLabelStyle,
     { width: requestedWidth, height, canWiden = false }: ChartSize,
     measureLabel: (text: string) => number,
@@ -190,7 +202,11 @@ const planAxes = (
         const value = planValues(bottom);
         const valueLabelWidth = Math.max(0, ...value.ticks.map(({ label }) => measureLabel(label)));
         const left = Math.max(valueLabelWidth + LABEL_GAP * 2, style.reachLeft(labelWidths[0] ?? 0));
-        const margin = Math.max(LABEL_GAP, style.reachRight(labelWidths.at(-1) ?? 0));
+        const rightLabelWidth = Math.max(0, ...(value.rightTicks ?? []).map(({ label }) => measureLabel(label)));
+        const margin = Math.max(
+            rightLabelWidth > 0 ? rightLabelWidth + LABEL_GAP * 2 : LABEL_GAP,
+            style.reachRight(labelWidths.at(-1) ?? 0),
+        );
         const plotWidth = positions.reduce((needed, position, index) => {
             const previous = positions[index - 1];
             if (previous === undefined) return needed;
@@ -267,17 +283,20 @@ export const planChart = <Marks>(
     styles: StyleAssignment,
     rules: PlotRules<Marks>,
 ): ChartPlan<Marks> => {
-    const { subject, hasValue, legendTextX, planMarks } = rules;
+    const { subject, hasValue, legendTextX, legendSides, planMarks } = rules;
     const measureLabel = remember((text: string) => measureText(text, 'label'));
     const style = timeAxis?.labelOrientation === 'slanted' ? SLANTED_LABELS : HORIZONTAL_LABELS;
     const isEmpty = !hasValue.includes(true);
 
-    const hasLegend = series.length > 1;
+    const hasLegend = series.length > 1 || legendSides !== undefined;
+    const noteOf = (index: number): string => {
+        const notes = [legendSides?.[index], !isEmpty && !hasValue[index] ? 'no data' : undefined].filter(Boolean);
+        return notes.length > 0 ? ` (${notes.join(', ')})` : '';
+    };
     const legendAt = (width: number) =>
         layoutLegend(
-            series.map(({ name }, index) => ({ name, showNoData: !isEmpty && !hasValue[index] })),
+            series.map(({ name }, index) => ({ name, note: noteOf(index), textX: legendTextX(index) })),
             width,
-            legendTextX,
             measureLabel,
         );
 
@@ -298,7 +317,6 @@ export const planChart = <Marks>(
             unitLabel: shorten(`(${valueAxis.unit})`, finalWidth, (text) => measureText(text, 'unit')),
             unitY: UNIT_BASELINE + addedHeight,
             hasLegend,
-            legendTextX,
             series: series.map(({ id, name, color }, index) => {
                 const item = legend?.items[index];
                 const defaults = SERIES_STYLES[styles.get(id) ?? index] as SeriesStyle;
@@ -307,6 +325,7 @@ export const planChart = <Marks>(
                     name,
                     label: item?.label ?? shorten(name, finalWidth, (text) => measureText(text, 'title')),
                     labelAt: { x: item?.x ?? 0, y: NAME_BASELINE + (item?.row ?? 0) * LEGEND_ROW_HEIGHT },
+                    textX: legendTextX(index),
                     hasValue: hasValue[index] === true,
                     style: { ...defaults, color: color ?? defaults.color },
                     ...planMarks(index, x, y),
@@ -330,7 +349,7 @@ export const planChart = <Marks>(
             rules,
             top,
             legend?.minWidth ?? 0,
-            remember((bottom: number) => planValueAxis(rules.valueExtent, top, bottom)),
+            remember((bottom: number) => rules.planValues(top, bottom)),
             style,
             { ...size, width },
             measureLabel,

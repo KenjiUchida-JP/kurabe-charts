@@ -12,7 +12,7 @@ const LEGEND_LINE_LENGTH = 34;
 const LEGEND_SYMBOL_X = 44;
 
 // 色を `color` で渡すと、`url()` のような色以外の値は使われず、解決できない色は文字の色になって線が消えない。
-const drawPath = (draw: Draw, { color, dashes }: SeriesStyle, d: string, attributes: Attributes = {}) =>
+export const drawPath = (draw: Draw, { color, dashes }: SeriesStyle, d: string, attributes: Attributes = {}) =>
     draw('path', {
         ...attributes,
         d,
@@ -24,7 +24,7 @@ const drawPath = (draw: Draw, { color, dashes }: SeriesStyle, d: string, attribu
         ...(dashes === undefined ? { 'stroke-linecap': 'round' } : { 'stroke-dasharray': dashes }),
     });
 
-const drawSymbol = (draw: Draw, { color, symbol }: SeriesStyle, x: number, y: number, attributes: Attributes = {}) => {
+export const drawSymbol = (draw: Draw, { color, symbol }: SeriesStyle, x: number, y: number, attributes: Attributes = {}) => {
     const paint = { ...attributes, color, fill: 'currentColor' };
     return symbol === undefined
         ? draw('circle', { ...paint, cx: x, cy: y, r: POINT_RADIUS })
@@ -32,7 +32,7 @@ const drawSymbol = (draw: Draw, { color, symbol }: SeriesStyle, x: number, y: nu
 };
 
 /** Draws two short slanted strokes across the line at each place. */
-const drawCutMarks = (draw: Draw, marks: LinePlan['series'][number]['cutMarks'], attributes: Attributes) =>
+export const drawCutMarks = (draw: Draw, marks: LinePlan['series'][number]['cutMarks'], attributes: Attributes) =>
     draw('path', {
         ...attributes,
         d: marks.map(({ x, y }) => `M${String(x - 3.75)},${String(y + 6)}l4,-12m-0.5,12l4,-12`).join(''),
@@ -41,6 +41,13 @@ const drawCutMarks = (draw: Draw, marks: LinePlan['series'][number]['cutMarks'],
         stroke: 'currentColor',
         'stroke-width': 1,
     });
+
+/** The piece of line and the symbol that stand for a series in the legend. */
+export const drawLineSample = (draw: Draw, style: SeriesStyle, x: number, middle: number): SVGElement[] => [
+    // 丸い線端が左端で切れないように、1 px 内側から描く。
+    drawPath(draw, style, `M${String(x + 1)},${String(middle)}h${String(LEGEND_LINE_LENGTH)}`),
+    drawSymbol(draw, style, x + LEGEND_SYMBOL_X, middle),
+];
 
 const LINE_CHART: ChartKind<LineChartOptions, LinePlan> = {
     assertOptions: assertLineChartOptions,
@@ -58,11 +65,7 @@ const LINE_CHART: ChartKind<LineChartOptions, LinePlan> = {
             isolated.map(({ x, y }) => drawSymbol(draw, style, x, y, { 'data-isolated-of': id })),
         ),
     ],
-    drawSample: (draw, style, x, middle) => [
-        // 丸い線端が左端で切れないように、1 px 内側から描く。
-        drawPath(draw, style, `M${String(x + 1)},${String(middle)}h${String(LEGEND_LINE_LENGTH)}`),
-        drawSymbol(draw, style, x + LEGEND_SYMBOL_X, middle),
-    ],
+    drawSample: drawLineSample,
 };
 
 /**

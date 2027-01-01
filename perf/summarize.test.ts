@@ -115,7 +115,15 @@ describe('judgeBudget', () => {
     it('fails a size over the limit', () => {
         const small = session('a', 1);
         const added = { minifiedBytes: 1, gzipBytes: budget.sizeGzipBytes + 1, brotliBytes: 1 };
-        expect(over({ ...small, sizes: { ...small.sizes, react: { ...small.sizes.react, added } } })).toEqual(['react: added to an app, gzip']);
+        expect(over({ ...small, sizes: { ...small.sizes, react: { ...small.sizes.react, added } } })).toEqual(['react (line): added to an app, gzip']);
+        const within = { minifiedBytes: 1, gzipBytes: budget.comboSizeGzipBytes, brotliBytes: 1 };
+        const over30 = { ...within, gzipBytes: budget.comboSizeGzipBytes + 1 };
+        const charts = { bar: { core: added, react: within }, combo: { core: within, react: over30 } };
+        expect(over({ ...small, sizes: { ...small.sizes, ...charts } })).toEqual([
+            'core (bar): added to an app, gzip',
+            'react (bar): added to an app, gzip',
+            'react (combo): added to an app, gzip',
+        ]);
     });
 
     it('fails memory that grew, and does not judge the run that keeps the chart on purpose', () => {

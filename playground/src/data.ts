@@ -1,4 +1,14 @@
-import type { BarChartOptions, BarSeries, LineChartOptions, LinePoint, LineSeries, ObservationInterval, TimeAxisOptions } from '@kurabe-charts/core';
+import type {
+    BarChartOptions,
+    BarSeries,
+    ComboChartOptions,
+    ComboSeries,
+    LineChartOptions,
+    LinePoint,
+    LineSeries,
+    ObservationInterval,
+    TimeAxisOptions,
+} from '@kurabe-charts/core';
 
 const monthly = (startYear: number, values: readonly (number | null)[]): LinePoint[] =>
     values.map((value, month) => ({ time: new Date(Date.UTC(startYear, month, 1)), value }));
@@ -166,6 +176,143 @@ const bars: Readonly<Record<BarKey, BarDataset>> = {
     },
 };
 
+interface ComboDataset {
+    readonly chart: 'combo';
+    /** Name of the dataset in the list. */
+    readonly title: string;
+    readonly unit: string;
+    readonly rightUnit: string;
+    readonly series: readonly ComboSeries[];
+    readonly observationInterval?: ComboChartOptions['observationInterval'];
+}
+
+const monthEnds = (values: readonly (number | null)[]): LinePoint[] =>
+    values.map((value, month) => ({ time: new Date(Date.UTC(2025, month + 1, 0)), value }));
+
+type ComboKey = 'combo-margin' | 'combo-profit' | 'combo-segments' | 'combo-dense' | 'combo-units' | 'combo-planned';
+
+const combos: Readonly<Record<ComboKey, ComboDataset>> = {
+    'combo-margin': {
+        chart: 'combo',
+        title: 'Combined: revenue and margin, monthly',
+        unit: 'million yen',
+        rightUnit: '%',
+        observationInterval: 'month',
+        // The amounts are dated at the start of each month and the ratios at its end. June has no ratio.
+        series: [
+            {
+                type: 'bar',
+                axis: 'left',
+                id: 'revenue',
+                name: 'Revenue',
+                data: monthly(2025, [1200, 1260, 1180, 1340, 1290, 1420, 1380, 1460, 1510, 1470, 1580, 1660]),
+            },
+            {
+                type: 'line',
+                axis: 'right',
+                id: 'margin',
+                name: 'Margin',
+                data: monthEnds([4.2, 3.1, 1.4, -0.8, -2.5, null, 0.6, 2.9, 4.8, 5.3, 6.1, 5.7]),
+            },
+        ],
+    },
+    'combo-profit': {
+        chart: 'combo',
+        title: 'Combined: profit and equity ratio',
+        unit: 'million yen',
+        rightUnit: '%',
+        observationInterval: 'month',
+        // March has no profit, April is zero, July is too small for the scale, and September has no row. The ratios stay far from zero.
+        series: [
+            {
+                type: 'bar',
+                axis: 'left',
+                id: 'profit',
+                name: 'Profit',
+                data: monthly(2025, [420, 310, null, 0, -250, -120, 1, 290, 0, 530, 610, 570]).filter(({ time }) => time.getUTCMonth() !== 8),
+            },
+            {
+                type: 'line',
+                axis: 'right',
+                id: 'equity',
+                name: 'Equity ratio',
+                data: monthly(2025, [41.2, 41.8, 42.5, 42.1, 40.3, 40.8, 41, 42.2, 43.1, 43.8, 44.6, 45]),
+            },
+        ],
+    },
+    'combo-segments': {
+        chart: 'combo',
+        title: 'Combined: two segments and two ratios, 10 years',
+        unit: 'million yen',
+        rightUnit: '%',
+        observationInterval: 'year',
+        series: [
+            { type: 'bar', axis: 'left', id: 'retail', name: 'Retail', data: fiscalYears([520, 560, 540, 610, 480, 430, 590, 650, 700, 730]) },
+            { type: 'bar', axis: 'left', id: 'foods', name: 'Foods', data: fiscalYears([310, 330, 360, null, 340, 380, 400, 420, 410, 450]) },
+            {
+                type: 'line',
+                axis: 'right',
+                id: 'operating',
+                name: 'Operating margin',
+                // The definition changed with the fiscal year that ends in 2021.
+                data: fiscalYears([6.1, 6.4, 5.8, 6.9, 3.2, -1.4, 4.1, 5.5, 6, 6.6]),
+                breakBefore: [new Date('2021-01-01')],
+            },
+            { type: 'line', axis: 'right', id: 'equity', name: 'Equity ratio', data: fiscalYears([38, 40, 41, null, 39, null, 42, 44, 45, 47]) },
+        ],
+    },
+    'combo-dense': {
+        chart: 'combo',
+        title: 'Combined: ten years of months with cuts',
+        unit: 'million yen',
+        rightUnit: 'points',
+        observationInterval: 'month',
+        series: [
+            { type: 'bar', axis: 'left', id: 'sales', name: 'Sales', data: decade(640, 35, 2, {}) },
+            {
+                type: 'line',
+                axis: 'right',
+                id: 'index',
+                name: 'Index',
+                data: decade(500, 60, 0, { missing: [36, 38, 40, 42, 44, 46, 57], absent: [92] }),
+                breakBefore: [new Date('2018-04-01')],
+            },
+        ],
+    },
+    'combo-units': {
+        chart: 'combo',
+        title: 'Combined: two lines of different units',
+        unit: 'yen',
+        rightUnit: 'times',
+        series: [
+            {
+                type: 'line',
+                axis: 'left',
+                id: 'price',
+                name: 'Share price',
+                data: monthly(2025, [3120, 3240, 3180, 3350, 3410, 3290, 3380, 3520, 3610, 3480, 3700, 3820]),
+            },
+            {
+                type: 'line',
+                axis: 'right',
+                id: 'multiple',
+                name: 'Price to earnings',
+                data: monthly(2025, [14.2, 14.8, 14.1, 15.6, 16.2, null, 15.1, 15.9, 16.4, 15.2, 16.8, 17.3]),
+            },
+        ],
+    },
+    'combo-planned': {
+        chart: 'combo',
+        title: 'Combined: amounts that are all missing',
+        unit: 'million yen',
+        rightUnit: '%',
+        series: [
+            { type: 'bar', axis: 'left', id: 'plan', name: 'Plan', data: monthly(2025, [null, null, null, null]) },
+            { type: 'line', axis: 'right', id: 'rate', name: 'Rate', data: monthly(2025, [2.4, 3.1, 2.8, 3.6]) },
+        ],
+    },
+};
+
 type SingleKey = 'revenue' | 'margin' | 'gaps' | 'irregular' | 'large' | 'empty';
 
 interface SingleDataset {
@@ -224,7 +371,7 @@ const single: Readonly<Record<SingleKey, SingleDataset>> = {
     },
 };
 
-export type DatasetKey = SingleKey | 'regions' | 'mixed' | 'breaks' | 'decade' | 'decade-regions' | BarKey;
+export type DatasetKey = SingleKey | 'regions' | 'mixed' | 'breaks' | 'decade' | 'decade-regions' | BarKey | ComboKey;
 
 export const datasets = {
     ...Object.fromEntries(
@@ -236,12 +383,13 @@ export const datasets = {
     decade: { chart: 'line' as const, unit: 'million yen', observationInterval: 'month', series: longPeriod },
     'decade-regions': { chart: 'line' as const, unit: 'million yen', observationInterval: 'month', series: longPeriodRegions },
     ...bars,
-} as Readonly<Record<DatasetKey, LineDataset | BarDataset>>;
+    ...combos,
+} as Readonly<Record<DatasetKey, LineDataset | BarDataset | ComboDataset>>;
 
 /** Name of a dataset in the list of the React page. */
 export const titleOf = (key: DatasetKey): string => {
     const dataset = datasets[key];
-    return dataset.chart === 'bar' ? dataset.title : dataset.series.map(({ name }) => name).join(', ');
+    return dataset.chart === 'line' ? dataset.series.map(({ name }) => name).join(', ') : dataset.title;
 };
 
 /** Name and color of the first series of a dataset, which the page lets readers change. */
@@ -263,34 +411,56 @@ export interface Settings {
     readonly color: string;
     readonly arrangement: Arrangement;
     readonly labelOrientation: LabelOrientation;
-    /** Whether a line chart marks every value. */
+    /** Whether a chart with lines marks every value of them. */
     readonly showPoints: boolean;
 }
 
 /** The options of the chart to draw, with its kind. */
 export type ChartChoice =
     | { readonly chart: 'line'; readonly options: LineChartOptions }
-    | { readonly chart: 'bar'; readonly options: BarChartOptions };
+    | { readonly chart: 'bar'; readonly options: BarChartOptions }
+    | { readonly chart: 'combo'; readonly options: ComboChartOptions };
 
 export const chooseChart = ({ key, name, color, arrangement, labelOrientation, showPoints }: Settings): ChartChoice => {
     const dataset = datasets[key];
-    const all = dataset.series.map((item, index) =>
-        index === 0 ? { ...item, name: name || item.name, ...(color && { color }) } : item,
-    );
-    const arranged = { all, reversed: [...all].reverse(), 'without-first': all.length > 1 ? all.slice(1) : all };
     const shared = {
-        series: arranged[arrangement],
         valueAxis: { unit: dataset.unit },
         ...(labelOrientation === 'slanted' && { timeAxis: { labelOrientation } }),
     };
+    /** Applies the name, the color and the arrangement that were chosen to the series of any kind of chart. */
+    const arrange = <Series extends { readonly name: string }>(series: readonly Series[]): readonly Series[] => {
+        const all = series.map((item, index) => (index === 0 ? { ...item, name: name || item.name, ...(color && { color }) } : item));
+        return { all, reversed: [...all].reverse(), 'without-first': all.length > 1 ? all.slice(1) : all }[arrangement];
+    };
+    if (dataset.chart === 'combo') {
+        const { rightUnit, observationInterval } = dataset;
+        return {
+            chart: 'combo',
+            options: {
+                ...shared,
+                series: arrange(dataset.series),
+                rightValueAxis: { unit: rightUnit },
+                ...(showPoints && { showPoints }),
+                ...(observationInterval && { observationInterval }),
+            },
+        };
+    }
     return dataset.chart === 'line'
         ? {
               chart: 'line',
               options: {
                   ...shared,
+                  series: arrange(dataset.series),
                   ...(showPoints && { showPoints }),
                   ...(dataset.observationInterval && { observationInterval: dataset.observationInterval }),
               },
           }
-        : { chart: 'bar', options: { ...shared, ...(dataset.observationInterval && { observationInterval: dataset.observationInterval }) } };
+        : {
+              chart: 'bar',
+              options: {
+                  ...shared,
+                  series: arrange(dataset.series),
+                  ...(dataset.observationInterval && { observationInterval: dataset.observationInterval }),
+              },
+          };
 };

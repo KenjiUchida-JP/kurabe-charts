@@ -23,6 +23,8 @@ export { expect };
 export type DataKey = 'revenue' | 'margin' | 'gaps' | 'irregular' | 'large' | 'empty';
 /** Datasets with several series. */
 export type SeriesDataKey = 'regions' | 'mixed' | 'breaks' | 'decade' | 'decade-regions';
+/** Datasets drawn as bars and lines with two value axes. */
+export type ComboDataKey = 'combo-margin' | 'combo-profit' | 'combo-segments' | 'combo-dense' | 'combo-units' | 'combo-planned';
 /** Datasets drawn as bars. */
 export type BarDataKey = 'bar-profit' | 'bar-orders' | 'bar-plan' | 'bar-segments' | 'bar-changed' | 'bar-empty';
 export type Arrangement = 'all' | 'reversed' | 'without-first';
@@ -33,8 +35,11 @@ export type LabelOrientation = (typeof labelOrientations)[number];
 
 interface TextBox {
     readonly text: string;
-    /** `heading` is the name of a series and the unit, `value` and `time` are tick labels, and `message` is the empty state. */
-    readonly kind: 'heading' | 'value' | 'time' | 'message';
+    /**
+     * `heading` is the name of a series and a unit, `value` and `time` are tick labels, and `message` is the empty state.
+     * `right-value` is a label of the value axis on the right.
+     */
+    readonly kind: 'heading' | 'value' | 'right-value' | 'time' | 'message';
     /** Position of the text in the coordinates of the drawing. */
     readonly x: number;
     readonly y: number;
@@ -113,7 +118,7 @@ export class ChartPage {
         await this.settle();
     }
 
-    async chooseData(key: DataKey | SeriesDataKey | BarDataKey): Promise<void> {
+    async chooseData(key: DataKey | SeriesDataKey | BarDataKey | ComboDataKey): Promise<void> {
         await this.page.locator('select[name="data"]').selectOption(key);
         await this.settle();
     }
@@ -197,6 +202,8 @@ export class ChartPage {
             const number = (element: Element, name: string) => Number(element.getAttribute(name));
             const kindOf = (text: Element): TextBox['kind'] => {
                 if (text.hasAttribute('transform')) return 'time';
+                if (text.getAttribute('data-unit') === 'right') return 'heading';
+                if (text.getAttribute('data-axis') === 'right') return 'right-value';
                 const anchor = text.getAttribute('text-anchor');
                 if (anchor === 'end') return 'value';
                 if (anchor === 'middle') return text.hasAttribute('dominant-baseline') ? 'message' : 'time';

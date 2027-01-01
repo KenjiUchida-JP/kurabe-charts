@@ -24,14 +24,14 @@ const overlapDepth = (first: Box, second: Box): number => {
 
 const isUpright = ({ corners: [a, b] }: Box): boolean => a?.y === b?.y;
 
-/** Nothing is cut off at an edge or shortened, and no two texts overlap. */
-export const expectTextsApart = ({ drawing, texts }: Inspection): void => {
+/** Nothing is cut off at an edge or shortened, and no two texts overlap. Legend entries may be shortened when asked. */
+export const expectTextsApart = ({ drawing, texts }: Inspection, { allowShortened = false } = {}): void => {
     for (const text of texts) {
         expect(text.left, `left edge of "${text.text}"`).toBeGreaterThanOrEqual(-EDGE_ROUNDING);
         expect(text.right, `right edge of "${text.text}"`).toBeLessThanOrEqual(drawing.width + EDGE_ROUNDING);
         expect(text.top, `top edge of "${text.text}"`).toBeGreaterThanOrEqual(-EDGE_ROUNDING);
         expect(text.bottom, `bottom edge of "${text.text}"`).toBeLessThanOrEqual(drawing.height + EDGE_ROUNDING);
-        expect(text.text, 'a text must not be shortened').not.toContain('…');
+        if (!allowShortened) expect(text.text, 'a text must not be shortened').not.toContain('…');
     }
     texts.forEach((first, index) => {
         for (const second of texts.slice(index + 1)) {

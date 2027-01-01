@@ -1,8 +1,9 @@
-import type { BarChartOptions, BarSeries } from './bar-options.js';
+import type { BarChartOptions, BarPoint, BarSeries } from './bar-options.js';
 import {
     formatTimes,
     MAX_TIME_TICKS,
     planChart,
+    planValueAxis,
     timeScale,
     type ChartPlan,
     type ChartSize,
@@ -49,7 +50,7 @@ const ZERO_HEIGHT = 3;
 const MAX_PERIODS = 5000;
 
 /** The places along the time axis, from left to right. Each holds the bars of one period and has the same width. */
-interface Periods {
+export interface Periods {
     readonly indexOf: (time: Date) => number;
     /** Ways to write the periods, from the most to the least preferred. */
     readonly forms: readonly (readonly string[])[];
@@ -77,7 +78,7 @@ const areOnOneDay = (times: readonly Date[]): boolean =>
 
 const toMonthLabel = (time: Date): string => time.toISOString().slice(0, -17);
 
-const periodsOf = (series: readonly BarSeries[], interval: BarChartOptions['observationInterval']): Periods => {
+export const periodsOf = (series: readonly Pick<BarSeries, 'data'>[], interval: BarChartOptions['observationInterval']): Periods => {
     const times = series.flatMap(({ data }) => data.map(({ time }) => time));
     if (interval) {
         const numbers = times.map((time) => periodNumber(time, interval));
@@ -125,7 +126,7 @@ const periodsOf = (series: readonly BarSeries[], interval: BarChartOptions['obse
 };
 
 /** Lists ways to label the periods, from every period to fewer of them. */
-function* listPeriodLabels({ forms, isEven, perYear }: Periods): Generator<TimeLabels> {
+export function* listPeriodLabels({ forms, isEven, perYear }: Periods): Generator<TimeLabels> {
     const all = forms[0] ?? [];
     const count = all.length;
     const label = (indexes: readonly number[], texts: readonly string[]): TimeLabels => ({
@@ -155,6 +156,30 @@ const planBar = (value: number, x: number, width: number, zeroY: number, y: numb
     return { x, y: value > 0 ? zeroY - height : zeroY, width, height };
 };
 
+/** Width that the bars of all periods need, when each period holds one bar of each series. */
+export const minBarPlotWidth = (periodCount: number, seriesCount: number): number =>
+    periodCount * (seriesCount * MIN_BAR_WIDTH + (seriesCount > 1 ? MIN_GAP.groups : MIN_GAP.bars));
+
+/** Places the bars of the series that stands at `order` among `seriesCount` series of bars. */
+export const placeBars = (
+    data: readonly BarPoint[],
+    order: number,
+    seriesCount: number,
+    indexOf: (time: Date) => number,
+    x: (position: number) => number,
+    y: (value: number) => number,
+): Bar[] => {
+    const room = Math.floor(((x(1) - x(0)) * GROUP_SHARE) / seriesCount);
+    const pitch = Math.min(Math.max(room, MIN_BAR_WIDTH), MAX_BAR_WIDTH);
+    const width = seriesCount > 1 && pitch >= SEPARATED_BAR_WIDTH ? pitch - 1 : pitch;
+    return data.flatMap(({ time, value }) => {
+        if (value === null) return [];
+        // 左端を整数にそろえ、どの棒も同じ太さと濃さで描かれるようにする。
+        const groupLeft = Math.round(x(indexOf(time) + 0.5) - (pitch * seriesCount) / 2);
+        return [planBar(value, groupLeft + order * pitch, width, y(0), y(value))];
+    });
+};
+
 /** Decides every position and label of the chart. It does not touch the DOM. */
 export const planBarChart = (
     options: BarChartOptions,
@@ -170,26 +195,17 @@ export const planBarChart = (
     const lowest = values.reduce((minimum, value) => Math.min(minimum, value), 0);
     const highest = values.reduce((maximum, value) => Math.max(maximum, value), 0);
 
+    const extent = [lowest, highest === lowest ? 1 : highest] as const;
+
     const plan = planChart<BarMarks>(options, size, measureText, styles, {
         subject: 'the bars next to their labels',
-        legendTextX: LEGEND_TEXT_X,
+        legendTextX: () => LEGEND_TEXT_X,
         hasValue: series.map(({ data }) => data.some(({ value }) => value !== null)),
-        valueExtent: [lowest, highest === lowest ? 1 : highest],
+        planValues: (top, bottom) => planValueAxis(extent, top, bottom),
         timeLength: count,
         listTimeLabels: () => listPeriodLabels(periods),
-        minPlotWidth: count * (series.length * MIN_BAR_WIDTH + (series.length > 1 ? MIN_GAP.groups : MIN_GAP.bars)),
-        planMarks: (index, x, y) => {
-            const room = Math.floor(((x(1) - x(0)) * GROUP_SHARE) / series.length);
-            const pitch = Math.min(Math.max(room, MIN_BAR_WIDTH), MAX_BAR_WIDTH);
-            const width = series.length > 1 && pitch >= SEPARATED_BAR_WIDTH ? pitch - 1 : pitch;
-            const bars = (series[index]?.data ?? []).flatMap(({ time, value }) => {
-                if (value === null) return [];
-                // 左端を整数にそろえ、どの棒も同じ太さと濃さで描かれるようにする。
-                const groupLeft = Math.round(x(periods.indexOf(time) + 0.5) - (pitch * series.length) / 2);
-                return [planBar(value, groupLeft + index * pitch, width, y(0), y(value))];
-            });
-            return { bars };
-        },
+        minPlotWidth: minBarPlotWidth(count, series.length),
+        planMarks: (index, x, y) => ({ bars: placeBars(series[index]?.data ?? [], index, series.length, periods.indexOf, x, y) }),
     });
     const center = timeScale(plan.plot, count);
     return {

@@ -110,7 +110,7 @@ for (const variant of variants) {
 
         const count = (chart: ChartPage) => chart.page.evaluate(() => window.__probe.count());
 
-        for (const data of ['gaps', 'bar-segments'] as const) test(`removing and showing the chart again leaves nothing behind (${data})`, async ({ page }) => {
+        for (const data of ['gaps', 'bar-segments', 'combo-profit'] as const) test(`removing and showing the chart again leaves nothing behind (${data})`, async ({ page }) => {
             const chart = new ChartPage(page);
             await chart.open(variant);
             await chart.chooseData(data);

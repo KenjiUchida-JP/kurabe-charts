@@ -30,9 +30,9 @@ pnpm install --frozen-lockfile
 | ビルド | `pnpm build`。react は、`dist/index.js` が `'use client'` で始まることも確かめ、なければ失敗する（`packages/react/scripts/check-dist.ts`）。playground は core と react のビルド結果を参照するため、公開する入口の誤りも見つかる |
 | 依存の向き | `pnpm lint`。`packages/core/src` と `packages/react/src` から許可していないものを参照すると失敗する。規則自体は各パッケージの `boundaries.test.ts` で確かめる |
 | サーバー側の描画 | `pnpm exec vitest run packages/react/src/charts.server`。DOM のない Node.js の環境で `renderToString` を実行する。ビルド後は、`playground` フォルダで `node --input-type=module -e` から `@kurabe-charts/react` を読み込んでも確かめられる |
-| ブラウザテスト | `pnpm e2e`。Docker が要る。playground をビルドし、版を固定した Playwright のイメージで Chromium、Firefox、WebKit のテストを実行する。対象を絞る場合は `pnpm e2e --project chromium` や `pnpm e2e --grep gaps`。結果は下の「ブラウザテスト」を参照 |
+| ブラウザテスト | `pnpm e2e`。Docker が要る。playground をビルドし、版を固定した Playwright のイメージで Chromium、Firefox、WebKit のテストを実行する。対象を絞る場合は `pnpm e2e --project chromium` や `pnpm e2e --grep gaps`。引数がなければ全件を実行する。CI は全件を 3 つに分割して同時に実行する（下の「CI」を参照）。結果は下の「ブラウザテスト」を参照 |
 | 配布物 | `pnpm package-check`。Docker とネットワーク（依存の取得）が要る。2 つのパッケージを一から build して `pnpm pack` し、中身の検査、publint、リポジトリの外のアプリへの導入、型チェック、ビルド、ブラウザでの表示までを行う。詳細は下の「配布物の検証」を参照 |
-| 配布サイズの上限 | `pnpm size`。core と react がアプリに加える量（gzip）が `e2e/perf-budget.ts` の上限（25 KiB）を超えるか、測れないと失敗する。上限ちょうどは合格。Docker は要らず、数秒で終わる。CI の `lint-and-test` でも実行する。`packages/*/dist` に書き込むので、ビルド系のコマンドと同時に実行しない |
+| 配布サイズの上限 | `pnpm size`。折れ線だけ、棒だけ、複合グラフを使うアプリに core と react が加える量（gzip）が、`e2e/perf-budget.ts` の上限（25 KiB、25 KiB、30 KiB）を超えるか、測れないと失敗する。上限ちょうどは合格。Docker は要らず、数秒で終わる。CI の `lint-and-test` でも実行する。`packages/*/dist` に書き込むので、ビルド系のコマンドと同時に実行しない |
 | 性能 | `pnpm perf`。Docker が要る。折れ線の初回表示とデータ更新の時間、表示と解除を繰り返したときのメモリ、配布サイズを測って表にする（約 2 分）。`pnpm perf --full` は 3 つのブラウザで試行を増やす詳しい測定（約 12 分）。手順と読み方は下の「性能の測定」を参照 |
 | 依存の脆弱性 | `.harness/scripts/security lock pnpm-lock.yaml` |
 | ブラウザテストのイメージの脆弱性 | 先に `docker pull --platform linux/amd64 "$(cat e2e/PLAYWRIGHT_IMAGE)"` で取得し、Trivy を `PATH` に加えて `node e2e/image-security.ts`。`.harness/scripts/security --all image` の結果を、`e2e/image-exceptions.json`（HIGH の一覧と期限）で判定する。判定の単体テストは `pnpm test` に含まれる。失敗したときの対応は下の「イメージの検査が失敗したとき」 |
@@ -56,6 +56,8 @@ pnpm install --frozen-lockfile
 | `line-screenshots.spec.ts` | 15 の場面の画像（うち 2 つは斜めの文字、6 つは複数系列で、白黒と暗い背景、指定した位置で切れる線、狭い切れ目の印を含む）。core と React は同じ画像と比べる。幅を変えた後、別の幅を経由した後、解除して再表示した後のどれも同じ画像になること。意図的に崩した描画を画像の比較が検出すること |
 | `bar-geometry.spec.ts` | 棒の 5 つのデータ（月次、四半期、10 年 × 7 系列、決算期の変更）× 4 つの幅 × x 軸の文字の向き × core と React で、棒が期間の場所にあること、0 から値までの長さと向きが目盛りと一致すること、0 と欠損の描き分け、両端の棒が切れないこと、凡例と棒の色、空の状態を確かめる |
 | `bar-screenshots.spec.ts` | 棒の 7 つの場面の画像（白黒と暗い背景を含む）。core と React は同じ画像と比べる。別の幅を経由した後と、解除して再表示した後も同じ画像になること |
+| `combo-geometry.spec.ts` | 複合グラフの 4 つのデータ（月末の比率と月初の金額、負と 0 と欠損の金額と 0 から離れた比率、棒と線が 2 系列ずつの 10 年、単位の違う折れ線だけ）× 4 つの幅 × x 軸の文字の向き × core と React で、線の点が棒の期間の中央にあること、値が割り当てた側の軸の目盛りどおりであること、左右の目盛りと 0 の高さがそろうこと、単位が数値より小さいこと、凡例が軸を示すこと、両側の文字がプロットの外にあることを確かめる。片側がすべて欠損のデータ、狭い切れ目の印と各点の印、グラフの種類の切り替えも含む |
+| `combo-screenshots.spec.ts` | 複合グラフの 7 つの場面の画像（白黒、暗い背景、狭い幅を含む）。core と React は同じ画像と比べる |
 | `chart-lifecycle.spec.ts` | 解除と再表示を 20 回繰り返しても、要素、イベント、サイズの監視、予約した描画が増えないこと |
 
 - 画像は `e2e/screenshots/<名前>-<ブラウザ>.png` にある。許容差は 0 で、1 ピクセルでも違えば失敗する。不安定さを許容差で隠さない。同じ条件で繰り返して安定していることを確かめる。
@@ -108,7 +110,7 @@ pnpm install --frozen-lockfile
 
 ## 性能の測定
 
-`pnpm perf` が、`docs/ARCHITECTURE.md` の「性能の扱い」で決めた項目のうち、折れ線で測れるもの（初回表示、データ更新、解除後のメモリ、配布サイズ）を測り、合意した合格値で判定する。操作中のフレーム間隔、複数系列、小型グラフの一覧は、その機能ができてから測り、合格値を決める。合格値は `e2e/perf-budget.ts` にあり、配布サイズの検査（`pnpm size`）、メモリのテスト、`pnpm perf` の判定が同じ値を読む。値を変えるときは `docs/ARCHITECTURE.md` と同じ変更で直す。
+`pnpm perf` が、`docs/ARCHITECTURE.md` の「性能の扱い」で決めた項目のうち、折れ線で測れるもの（初回表示、データ更新、解除後のメモリ）と配布サイズ（3 種類のグラフ）を測り、合意した合格値で判定する。操作中のフレーム間隔、複数系列、小型グラフの一覧は、その機能ができてから測り、合格値を決める。合格値は `e2e/perf-budget.ts` にあり、配布サイズの検査（`pnpm size`）、メモリのテスト、`pnpm perf` の判定が同じ値を読む。値を変えるときは `docs/ARCHITECTURE.md` と同じ変更で直す。
 
 ### 実行とやり直し
 
@@ -170,7 +172,7 @@ Chromium だけで測る。Firefox と WebKit には、ヒープを読み、回�
 `perf/size.ts` が測る。配布物と、利用者のアプリに加わる量を分ける。
 
 - **配布物**　`dist` の `.js` と `.d.ts` の合計と、`pnpm pack` が作るファイル（tarball）の大きさ。
-- **アプリに加わる量**　Vite（このリポジトリの版）で、`createLineChart`（core）や `LineChart`（React）を使うアプリをまとめ、圧縮して縮めた後の大きさと、gzip（レベル 9）、brotli（品質 11）の大きさ。D3 と、その依存を含む。React 本体は含めない。アプリが持っているからである。D3 の関数（`scaleLinear`、`scaleUtc`、`line`）だけの大きさも、比べるために出す。利用者の bundler や設定で値は変わる。
+- **アプリに加わる量**　Vite（このリポジトリの版）で、1 種類のグラフだけを使うアプリ（`perf/entries/`。`createLineChart`、`createBarChart`、`createComboChart` と、React の `LineChart`、`BarChart`、`ComboChart`）をまとめ、圧縮して縮めた後の大きさと、gzip（レベル 9）、brotli（品質 11）の大きさ。D3 と、その依存を含む。React 本体は含めない。アプリが持っているからである。D3 の関数（`scaleLinear`、`scaleUtc`、`line`）だけの大きさも、比べるために出す。利用者の bundler や設定で値は変わる。
 
 ### 環境の記録
 
@@ -184,7 +186,7 @@ Chromium だけで測る。Firefox と WebKit には、ヒープを読み、回�
 |---|---|
 | 時間 | Chromium の 95 パーセンタイル。1,200 か月のフレームは、CPU が休んでいた後と、メインスレッドを 4 倍遅くした条件で 16.7 ms 以下。10 万点のフレームは、通常と、CPU が休んでいた後で 100 ms 以下。提示は 1,200 か月が 100 ms 以下、10 万点が 200 ms 以下。上限ちょうどは合格。測れていない系列は不合格 |
 | メモリ | 詳しい測定の 1,000 回（10 万点は 80 回）の後で、ノード数とリスナー数が変わらず、ヒープの増加が 256 KiB 未満。短い確認では回数が少ない（180 回と 18 回）。どちらも、解除後に何も残さないことの確認であり、合格値の判定には詳しい測定を使う |
-| 配布サイズ | `pnpm size` と同じ。core と react のどちらも、アプリに加わる量が gzip 25 KiB 以下 |
+| 配布サイズ | `pnpm size` と同じ。core と react のどちらも、アプリに加わる量が gzip で、折れ線と棒は 25 KiB 以下、複合グラフは 30 KiB 以下 |
 
 - 短い確認の 10 万点は試行が 12 回で、95 パーセンタイルが最大値と同じになり、判定が厳しくなる。超えたときは、詳しい測定で確かめてから判断する。
 - **超えたとき**
@@ -221,6 +223,7 @@ playground で、次の操作の結果をブラウザで確かめる。単体テ
 - 「Data」で「Seven regions」を選び、「Series」で並べ替えや 1 系列目の削除をしても、残った線の色と線種が変わらない。「Show in grayscale」でも線と孤立した値を凡例と対応づけられる。
 - 「Color of the first series」に色を入力すると線と凡例の色が変わる。core 版では、色でない文字の間は前の描画が残り、理由が表示される。
 - 「Data」で「Bars」から始まるデータを選ぶと、棒グラフになる。0 の期間には薄い印があり、欠損の期間は空く。負の棒は 0 から下に伸びる。「Seven segments」は「Show in grayscale」でも模様と並び順で凡例と対応づけられる。
+- 「Data」で「Combined」から始まるデータを選ぶと、複合グラフになる。左右に単位が出て、凡例の系列名の後に「(left)」「(right)」が付く。両側に 0 があるときは同じ高さになる。「Show in grayscale」でも、棒に重なる線と記号を読める。
 - 「Data」で「Two series, one with breaks」を選ぶと、1 系列目の線だけが 3 か所と欠損した 11 月で切れ、8 月と 12 月の値は点になる。
 - 「Remove chart」を押すと、`#chart` の中が空になる。「Show chart」で再び表示される。
 - 幅 375 px 程度で表示しても、ラベルが重ならず、端で切れない。
@@ -232,10 +235,11 @@ playground で、次の操作の結果をブラウザで確かめる。単体テ
 
 | ワークフロー | 必須チェック | 起動する条件 | 内容 |
 |---|---|---|---|
-| `ci.yml` | `check` | `develop` と `main` 宛ての PR | ジョブ `lint-and-test`（lint、型チェック、テスト、ビルド、配布サイズ `pnpm size`）、`browser`（`pnpm e2e`）、`package`（`pnpm package-check`）を並行して実行する。`check` は 3 つの結果を集め、どれかが成功でなければ失敗する |
+| `ci.yml` | `check` | `develop` と `main` 宛ての PR | ジョブ `lint-and-test`（lint、型チェック、テスト、ビルド、配布サイズ `pnpm size`）、`browser`（`pnpm e2e` を 3 分割）、`package`（`pnpm package-check`）を並行して実行する。`check` は 3 種類のジョブの結果を集め、どれかが成功でなければ失敗する |
 | `security.yml` | `inspect` | `develop` と `main` 宛ての PR、毎週月曜 12:17（日本時間）、手動 | 秘密情報、依存の脆弱性、ブラウザテスト用のイメージの脆弱性（`e2e/image-security.ts`）。イメージは、PR ではイメージの指定、一覧、判定スクリプト、`security` スクリプト、このワークフローを変更した場合に検査し、定期と手動では常に検査する。省いたときはログに書く。定期と手動では Node.js のサポート期限と更新も調べる |
 
 - 下書きの PR でも動く。push だけでは動かない。
+- `browser` は matrix で 3 つに分け、`pnpm e2e --shard=<番号>/<分割の数>` を同時に実行する。分割の数は matrix の要素の数（`strategy.job-total`）なので、要素を増減するだけで、どのテストもいずれか 1 つの分割で動く。`needs.browser.result` は、すべての分割が成功したときだけ `success` になる。ジョブが 10 分の制限に近づいたら、要素を増やす。手元で 1 つの分割を再現するには `pnpm e2e --shard=2/3` のように実行し、内訳は `--list` を付けて確かめる。
 - 必須の `check` は、集約するだけのジョブである。`lint-and-test`、`browser`、`package` のどれかが失敗、取り消し、省略のいずれでも、`check` は省略されずに失敗する。ジョブ名 `check` と `inspect` は、ブランチ保護の必須チェックの名前なので変えない。
 - 配布サイズの検査（`pnpm size`）は `lint-and-test` の中にあり、省かれるのは文書だけの変更の PR だけである。依存だけを変える PR（`package.json` や `pnpm-lock.yaml` だけの変更）は文書ではないので、検査が動く。D3 の版が上がって大きくなる変更も、ここで止まる。上限の確認は、ビルドの後に `pnpm size` を実行し、`packages/core/src` に大きな定数を足して再び実行すると、失敗することで確かめられる（確かめたら戻す）。
 - `docs/` とルートの Markdown だけを変えた PR では、`lint-and-test`、`browser`、`package` は検証を省いて成功し、`check` も成功する。ただし `package` は、`README.md` か `README.ja.md` を変える PR では省かない（README の例をそのまま実行して確かめるため）。`inspect` は省かない。

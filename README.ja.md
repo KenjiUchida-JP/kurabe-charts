@@ -4,7 +4,7 @@
 
 値を読み違えずに比べるための、TypeScript 製チャートライブラリです。汎用のライブラリを目標とし、財務や時系列の比較に使うグラフから作ります。
 
-> **現在の状況:** 開発の初期段階です。core パッケージと React パッケージで、7 系列までの折れ線と棒グラフを表示できます。npm パッケージはまだありません。
+> **現在の状況:** 開発の初期段階です。core パッケージと React パッケージで、7 系列までの折れ線、棒グラフ、棒と折れ線の複合グラフを表示できます。npm パッケージはまだありません。
 
 ## 対応予定の範囲
 
@@ -182,9 +182,60 @@ createBarChart(document.querySelector('#chart')!, {
 - `id`、`name`、`color`、凡例、7 系列の上限、`width`、`height`、空の状態の扱いは、折れ線と同じです。模様は指定できません。棒の幅は 2 px 以上なので、棒が多いグラフは狭いコンテナより広くなります。`width` を固定したグラフは、何ピクセル増やせばよいかを示すエラーになります。
 - 積み上げ棒グラフには対応していません。
 
+## 複合グラフを表示する
+
+金額を棒、比率を折れ線にするなど、単位の違う値を同じ期間で比べるときは、複合グラフを使います。左右に値の軸があります。凡例には「Revenue (left)」「Margin (right)」のように、各系列がどちらの軸を使うかが表示されるので、白黒でも分かります。
+
+<!-- example: combo -->
+
+```ts
+import { createComboChart } from '@kurabe-charts/core';
+
+createComboChart(document.querySelector('#chart')!, {
+    series: [
+        {
+            type: 'bar',
+            axis: 'left',
+            id: 'revenue',
+            name: 'Revenue',
+            data: [
+                { time: new Date('2025-01-01'), value: 1200 },
+                { time: new Date('2025-02-01'), value: 1260 },
+                { time: new Date('2025-03-01'), value: 1230 },
+            ],
+        },
+        {
+            type: 'line',
+            axis: 'right',
+            id: 'margin',
+            name: 'Margin',
+            data: [
+                { time: new Date('2025-01-31'), value: 4.2 },
+                { time: new Date('2025-02-28'), value: -0.8 },
+                { time: new Date('2025-03-31'), value: 2.9 },
+            ],
+        },
+    ],
+    valueAxis: { unit: 'million yen' },
+    rightValueAxis: { unit: '%' },
+    observationInterval: 'month',
+});
+```
+
+- 系列ごとに `type`（`'bar'` または `'line'`）と `axis`（`'left'` または `'right'`）を指定します。どちらも必須です。`valueAxis` が左の軸、`rightValueAxis` が右の軸で、右の軸を使う系列があるときは `rightValueAxis` が必須です。どちらの種類もどちらの軸にも割り当てられ、棒を使わずに単位の違う折れ線だけを描くこともできます。系列が 1 本でも凡例を表示します。
+- 左右の軸は同じ補助線を使うので、どの補助線でも両側の値を読めます。**両方の軸が 0 を含むときは、0 を同じ高さにそろえます。** 棒のある軸は必ず 0 を含みます。折れ線だけの軸は、折れ線グラフと同じく値の範囲を表示するので、0 を含まないことがあります。その場合の範囲は目盛りの数値で分かります。0 をそろえる都合で、負の値がない軸にも負の目盛りが付くことがあります。
+- 棒があるときは、期間ごとに同じ幅の場所を割り当て、折れ線の点はその期間の場所の中央に置きます。時刻に比例した位置には置きません。
+- `observationInterval`（`'month'` または `'year'`、UTC で判定）を指定すると、行のない期間で線が切れ、1 つの系列が 1 つの期間に置ける行は 1 行までになります。棒があるときは、例のように日付が違っていても、同じ月や年の行が同じ場所に並びます。
+- `observationInterval` を指定しない場合は、棒の異なる時刻ごとに場所を割り当てます。折れ線の値は、そのいずれかの時刻になければなりません。ほかの時刻の値は棒の隣に置かれ、別の期間の値に見えるため、エラーになります。
+- 日付はすべて同じ方法で作ってください。期間は UTC で判定するので、UTC より東の地域の現地 0 時で作った日付は、前の日になります。
+- 棒がない場合は、折れ線グラフと同じく、時刻に比例した位置に置きます。
+- 欠損した値、`breakBefore`、`showPoints`、孤立した値の記号、狭い切れ目の斜線は折れ線グラフと同じで、欠損と 0 の棒の描き方は棒グラフと同じです。棒に重なる折れ線には、背景色の細い縁が付き、0 の棒の印は線の上に描きます。縁の色は `Canvas`（ページの [`color-scheme`](https://developer.mozilla.org/ja/docs/Web/CSS/color-scheme) に応じたブラウザの背景色）です。別の背景色の上にグラフを置く場合は、コンテナかその上位の要素で、CSS のカスタムプロパティ `--kurabe-chart-background` にその色を指定してください。
+- 片方の軸の系列がすべて欠損の場合、その軸は単位だけを表示して数値を出さず、もう片方の軸は通常どおり読めます。
+- `id`、`name`、`color`、7 系列の上限、`timeAxis`、`width`、`height`、空の状態の扱いは、折れ線や棒グラフと同じです。積み上げ棒には対応していません。
+
 ## React でグラフを表示する
 
-`@kurabe-charts/react` には、利用アプリ側の React 19 が必要です。`LineChart` には `createLineChart` と、`BarChart` には `createBarChart` と同じ設定を渡します。props を変えるとグラフを描き直し、部品を取り除くとグラフも取り除かれます。サーバーでは空の `div` だけを出力し、ブラウザが最初の描画の後にグラフを描きます。こちらも npm では未公開です。
+`@kurabe-charts/react` には、利用アプリ側の React 19 が必要です。`LineChart` には `createLineChart` と、`BarChart` には `createBarChart` と、`ComboChart` には `createComboChart` と同じ設定を渡します。props を変えるとグラフを描き直し、部品を取り除くとグラフも取り除かれます。サーバーでは空の `div` だけを出力し、ブラウザが最初の描画の後にグラフを描きます。こちらも npm では未公開です。
 
 <!-- example: react -->
 
@@ -206,8 +257,8 @@ const series = [
 export const Revenue = () => <LineChart series={series} valueAxis={{ unit: 'million yen' }} />;
 ```
 
-- パッケージの入口は `'use client'` で始まるので、React Server Components に対応したフレームワークなどのサーバーコンポーネントから、`LineChart` と `BarChart` を直接 import できます。サーバーコンポーネントが渡す props は、React がブラウザへ送れる値に限ります。プレーンなオブジェクト、配列、文字列、数値、`null`、`Date` は渡せるので、`series`、`valueAxis`、`timeAxis` を渡せます。データベースのライブラリが返す行のようなクラスのインスタンスや、関数は渡せません。先にプレーンなオブジェクトへ変換してください。
-- `series`、`valueAxis`、`timeAxis` は、部品の外で定義するか `useMemo` で保持します。props のどれかが新しいオブジェクトになるたびに、グラフを描き直します。
+- パッケージの入口は `'use client'` で始まるので、React Server Components に対応したフレームワークなどのサーバーコンポーネントから、`LineChart`、`BarChart`、`ComboChart` を直接 import できます。サーバーコンポーネントが渡す props は、React がブラウザへ送れる値に限ります。プレーンなオブジェクト、配列、文字列、数値、`null`、`Date` は渡せるので、`series`、`valueAxis`、`rightValueAxis`、`timeAxis` を渡せます。データベースのライブラリが返す行のようなクラスのインスタンスや、関数は渡せません。先にプレーンなオブジェクトへ変換してください。
+- `series`、`valueAxis`、`rightValueAxis`、`timeAxis` は、部品の外で定義するか `useMemo` で保持します。props のどれかが新しいオブジェクトになるたびに、グラフを描き直します。
 - `NaN` の値などの不正な props を渡すと、React が描画を確定するときにエラーになります。メッセージを表示するには、グラフの上位にエラー境界を置きます。エラー境界は、リセットするまでメッセージを表示し続けるので、props が変わったときに（たとえば `key` を変えて）リセットしてください。すでに描いたグラフも、エラーとともに取り除かれます。
 
 ## 開発
