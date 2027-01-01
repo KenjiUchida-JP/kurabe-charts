@@ -150,7 +150,7 @@ export const planLineChart = (
     styles: StyleAssignment = assignStyles(options.series, new Map()),
 ): LinePlan => {
     const { series, observationInterval, showPoints = false } = options;
-    const stretchesOf = series.map(({ data }) => splitIntoStretches(data, observationInterval));
+    const stretchesOf = series.map(({ data, breakBefore }) => splitIntoStretches(data, observationInterval, breakBefore));
     const period = periodOf(series);
     const start = period.start.getTime();
 

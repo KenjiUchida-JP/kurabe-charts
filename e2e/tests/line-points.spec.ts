@@ -67,6 +67,18 @@ for (const variant of variants) {
             expect(isolatedOf(inspection)).toEqual([1, 1, 1, 1, 1, 1, 1]);
         });
 
+        test('are drawn on both sides of a break, and once on a value that a break leaves alone', async ({ page }) => {
+            const chart = new ChartPage(page);
+            await chart.open(variant);
+            await chart.chooseData('breaks');
+            await chart.setShowPoints(true);
+            const inspection = await chart.inspect();
+
+            expectMarksOnValues(inspection, Object.values(seriesExpectations.breaks.lines));
+            // August, between two breaks, and December, after a missing value.
+            expect(isolatedOf(inspection)).toEqual([2, 0]);
+        });
+
         test('have the symbol of their series, as the legend shows it', async ({ page }) => {
             const chart = new ChartPage(page);
             await chart.open(variant);

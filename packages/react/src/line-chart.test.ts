@@ -132,6 +132,10 @@ describe('LineChart', () => {
         ['marks on every point', props([1, 2, null, 4], { showPoints: true })],
         ['only missing values', props([null, null])],
         [
+            'a break in one of two series',
+            props([], { series: [{ ...seriesOf('sales', [1, 2, 3, 4]), breakBefore: [new Date(Date.UTC(2024, 2, 1))] }, seriesOf('costs', [4, 3, 2, 1])] }),
+        ],
+        [
             'several series, one with a color and one without a value',
             props([], {
                 series: [
@@ -169,6 +173,16 @@ describe('LineChart', () => {
         expect(svgs()).toHaveLength(0);
         show([c, b]);
         expect(colorsOf('bc')).toEqual([colorB, colorC]);
+    });
+
+    it('redraws when only the breaks change', () => {
+        const withBreaks = (breakBefore: readonly Date[]) => props([], { series: [{ ...seriesOf('sales', [1, 2, 3, 4]), breakBefore }] });
+        const strokes = () => path()?.split('M').length;
+        render(createElement(LineChart, withBreaks([])));
+        expect(strokes()).toBe(2);
+
+        render(createElement(LineChart, withBreaks([new Date(Date.UTC(2024, 2, 1))])));
+        expect(strokes()).toBe(3);
     });
 
     it('passes the interval, width and height to core', () => {
