@@ -8,6 +8,12 @@ export interface LineChartProps {
     readonly valueAxis: LineChartOptions['valueAxis'];
     readonly timeAxis?: LineChartOptions['timeAxis'] | undefined;
     readonly observationInterval?: ObservationInterval | undefined;
+    /**
+     * Marks every value with the symbol of its series. Defaults to `false`, which marks only the values that stand alone.
+     * While any two neighbouring values of a series are closer than 16 CSS pixels from left to right,
+     * that series gets marks only on the values that stand alone.
+     */
+    readonly showPoints?: boolean | undefined;
     /** Omit it to follow the width of the parent element. */
     readonly width?: number | undefined;
     readonly height?: number | undefined;

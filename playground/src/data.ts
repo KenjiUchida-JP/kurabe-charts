@@ -221,6 +221,8 @@ export interface Settings {
     readonly color: string;
     readonly arrangement: Arrangement;
     readonly labelOrientation: LabelOrientation;
+    /** Whether a line chart marks every value. */
+    readonly showPoints: boolean;
 }
 
 /** The options of the chart to draw, with its kind. */
@@ -228,7 +230,7 @@ export type ChartChoice =
     | { readonly chart: 'line'; readonly options: LineChartOptions }
     | { readonly chart: 'bar'; readonly options: BarChartOptions };
 
-export const chooseChart = ({ key, name, color, arrangement, labelOrientation }: Settings): ChartChoice => {
+export const chooseChart = ({ key, name, color, arrangement, labelOrientation, showPoints }: Settings): ChartChoice => {
     const dataset = datasets[key];
     const all = dataset.series.map((item, index) =>
         index === 0 ? { ...item, name: name || item.name, ...(color && { color }) } : item,
@@ -240,6 +242,13 @@ export const chooseChart = ({ key, name, color, arrangement, labelOrientation }:
         ...(labelOrientation === 'slanted' && { timeAxis: { labelOrientation } }),
     };
     return dataset.chart === 'line'
-        ? { chart: 'line', options: { ...shared, ...(dataset.observationInterval && { observationInterval: dataset.observationInterval }) } }
+        ? {
+              chart: 'line',
+              options: {
+                  ...shared,
+                  ...(showPoints && { showPoints }),
+                  ...(dataset.observationInterval && { observationInterval: dataset.observationInterval }),
+              },
+          }
         : { chart: 'bar', options: { ...shared, ...(dataset.observationInterval && { observationInterval: dataset.observationInterval }) } };
 };

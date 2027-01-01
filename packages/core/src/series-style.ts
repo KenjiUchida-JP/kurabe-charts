@@ -6,7 +6,7 @@ export interface SeriesStyle {
     readonly color: string;
     /** Value of `stroke-dasharray`, or `undefined` for a solid line. */
     readonly dashes: string | undefined;
-    /** Path of the symbol, relative to its center, or `undefined` for a circle. It marks the values that stand alone. */
+    /** Path of the symbol, relative to its center, or `undefined` for a circle. It marks the values that stand alone, and every value when points are shown. */
     readonly symbol: string | undefined;
     /**
      * Directions of the strokes that fill the bars of the series, each as the character that looks like it.

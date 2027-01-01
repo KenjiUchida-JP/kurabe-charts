@@ -1,4 +1,4 @@
-import { assertChartOptions, type TimeAxisOptions, type ValueAxisOptions } from './chart-options.js';
+import { assertChartOptions, invalidSetting, type TimeAxisOptions, type ValueAxisOptions } from './chart-options.js';
 
 /** One observation on a line. */
 export interface LinePoint {
@@ -46,6 +46,12 @@ export interface LineChartOptions {
      */
     readonly observationInterval?: ObservationInterval;
     /**
+     * Marks every value with the symbol of its series. Defaults to `false`, which marks only the values that stand alone.
+     * While any two neighbouring values of a series are closer than 16 CSS pixels from left to right,
+     * that series gets marks only on the values that stand alone.
+     */
+    readonly showPoints?: boolean;
+    /**
      * Width in CSS pixels. It throws when the line and its axis labels do not fit.
      * Without it, the chart takes the width of the container and follows it until the chart is destroyed.
      * It becomes wider than the container if the axis labels or the legend need more room.
@@ -62,4 +68,8 @@ export function assertLineChartOptions(options: unknown): asserts options is Lin
         intervals: ['month'],
         intervalFix: 'Pass "month", or omit it to connect rows at any spacing.',
     });
+    const { showPoints } = options as Readonly<Record<string, unknown>>;
+    if (showPoints !== undefined && typeof showPoints !== 'boolean') {
+        throw invalidSetting('showPoints', 'a boolean', showPoints, 'Pass true to mark every point, or omit it.');
+    }
 }

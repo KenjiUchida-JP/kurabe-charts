@@ -33,12 +33,13 @@ function App() {
     const [color, setColor] = useState('');
     const [arrangement, setArrangement] = useState<Arrangement>('all');
     const [grayscale, setGrayscale] = useState(false);
+    const [showPoints, setShowPoints] = useState(false);
     const [width, setWidth] = useState('');
     const [labels, setLabels] = useState<LabelOrientation>('horizontal');
     const [shown, setShown] = useState(true);
     const [broken, setBroken] = useState(false);
 
-    const choice = chooseChart({ key, name, color, arrangement, labelOrientation: labels });
+    const choice = chooseChart({ key, name, color, arrangement, labelOrientation: labels, showPoints });
     const chart =
         choice.chart === 'line' ? (
             <LineChart {...choice.options} series={broken ? breakValue(choice.options.series) : choice.options.series} />
@@ -139,6 +140,19 @@ function App() {
                     <span>
                         <input
                             type="checkbox"
+                            name="points"
+                            checked={showPoints}
+                            onChange={(event) => {
+                                setShowPoints(event.target.checked);
+                            }}
+                        />{' '}
+                        Mark every point of the lines
+                    </span>
+                </label>
+                <label>
+                    <span>
+                        <input
+                            type="checkbox"
                             name="grayscale"
                             checked={grayscale}
                             onChange={(event) => {
@@ -173,7 +187,7 @@ function App() {
             </form>
             <div id="chart" className={grayscale ? 'grayscale' : undefined} style={width ? { width: `${width}px` } : undefined}>
                 {shown && (
-                    <ErrorBoundary resetKey={`${key}|${name}|${color}|${arrangement}|${labels}|${String(broken)}`}>
+                    <ErrorBoundary resetKey={`${key}|${name}|${color}|${arrangement}|${labels}|${String(showPoints)}|${String(broken)}`}>
                         {chart}
                     </ErrorBoundary>
                 )}

@@ -36,7 +36,10 @@ const LINE_CHART: ChartKind<LineChartOptions, LinePlan> = {
     plan: planLineChart,
     drawMarks: (draw, { series }) => [
         ...series.map(({ id, path, style }) => drawPath(draw, style, path, { 'data-series-id': id })),
-        // 孤立した値は、ほかの系列の線に隠れないように、すべての線の上に描く。
+        ...series.flatMap(({ id, points, style }) =>
+            points.map(({ x, y }) => drawSymbol(draw, style, x, y, { 'data-point-of': id })),
+        ),
+        // 孤立した値は線で位置を読み取れないので、ほかの系列の線や印に隠れないように、最後に描く。
         ...series.flatMap(({ id, isolated, style }) =>
             isolated.map(({ x, y }) => drawSymbol(draw, style, x, y, { 'data-isolated-of': id })),
         ),
