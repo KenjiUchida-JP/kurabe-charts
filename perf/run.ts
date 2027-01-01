@@ -3,14 +3,23 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { measureSizes } from './size.ts';
-import { judgeBudget, resultsFolder, sessionReport, type MemoryResult, type Session, type TimingResult } from './summarize.ts';
+import { judgeBudget, resultsFolder, sessionReport, type MemoryResult, type Session, type TimingResult, type TooltipResult } from './summarize.ts';
 
-// Measures how fast the line chart is drawn and updated, whether memory keeps growing, and how large the packages are.
+// Measures how fast the charts are drawn and updated, whether memory keeps growing, and how large the packages are.
 // Run it through `pnpm perf`, which builds first. `pnpm perf --full` is the longer measurement. See the `verify` skill for how to read it.
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const full = process.argv.includes('--full');
 const mode = full ? 'full' : 'quick';
+
+/** `--only bar,combo` measures these charts only, in the browser. The sizes are always measured for all of them. */
+const CHARTS = ['line', 'bar', 'combo', 'sparkline'];
+const onlyAt = process.argv.indexOf('--only');
+const only = onlyAt === -1 ? undefined : (process.argv[onlyAt + 1] ?? '');
+if (only !== undefined && !only.split(',').every((chart) => CHARTS.includes(chart))) {
+    console.error(`--only takes a list of ${CHARTS.join(', ')}, separated by commas.`);
+    process.exit(2);
+}
 
 const output = (command: string, args: readonly string[]): string => {
     const result = spawnSync(command, args, { cwd: root, encoding: 'utf8' });
@@ -26,8 +35,9 @@ const playwrightArguments = full ? [] : ['--project', 'chromium'];
 const run = spawnSync('sh', ['e2e/run.sh', ...playwrightArguments], {
     cwd: root,
     stdio: 'inherit',
-    env: { ...process.env, E2E_CONFIG: 'playwright.perf.config.ts', PERF_MODE: mode },
+    env: { ...process.env, E2E_CONFIG: 'playwright.perf.config.ts', PERF_MODE: mode, PERF_ONLY: only ?? '' },
 });
+const seconds = Math.round((Date.now() - started.getTime()) / 1000);
 
 const resultFolder = join(root, 'e2e/test-results/perf');
 const read = (name: string): unknown => JSON.parse(readFileSync(join(resultFolder, name), 'utf8'));
@@ -48,10 +58,15 @@ const session: Session = {
     node: process.versions.node,
     image: (readFileSync(join(root, 'e2e/PLAYWRIGHT_IMAGE'), 'utf8').match(/:(v[^@\s]+)/)?.[1] ?? 'unknown'),
     sizes,
+    ...(only !== undefined && { only }),
+    seconds,
     environments: Object.fromEntries(
         names.filter((name) => name.startsWith('environment-')).map((name) => [name.slice('environment-'.length, -'.json'.length), read(name) as Record<string, unknown>]),
     ),
-    timing: names.filter((name) => !name.startsWith('environment-') && !name.includes('-memory-')).map((name) => read(name) as TimingResult),
+    timing: names
+        .filter((name) => !name.startsWith('environment-') && !name.includes('-memory-') && !name.endsWith('-tooltip.json'))
+        .map((name) => read(name) as TimingResult),
+    tooltip: names.filter((name) => name.endsWith('-tooltip.json')).map((name) => read(name) as TooltipResult),
     memory: names.filter((name) => name.includes('-memory-')).map((name) => read(name) as MemoryResult),
 };
 
@@ -59,6 +74,6 @@ mkdirSync(resultsFolder, { recursive: true });
 const file = join(resultsFolder, `${id}.json`);
 writeFileSync(file, `${JSON.stringify(session)}\n`);
 console.log(`\n${sessionReport(session)}\n\nSaved to perf/results/${id}.json (not committed). Run the measurement again after some time, then \`node perf/summarize.ts\` shows the variation.`);
-const over = judgeBudget(session).filter(({ ok }) => !ok);
+const over = judgeBudget(session).filter(({ ok }) => ok === false);
 if (over.length > 0) console.log(`\n${String(over.length)} item(s) are over the agreed limits. See "Agreed limits" above and the verify skill.`);
 process.exitCode = (run.status ?? 1) || (over.length > 0 ? 1 : 0);

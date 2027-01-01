@@ -9,6 +9,7 @@ const all = (overrides: Partial<Record<ChartName, ReturnType<typeof pair>>> = {}
     line: pair(1, 1),
     bar: pair(1, 1),
     combo: pair(1, 1),
+    sparkline: pair(1, 1),
     ...overrides,
 });
 const failed = (sizes: Parameters<typeof judgeSizes>[0]) => judgeSizes(sizes).filter(({ ok }) => !ok).map(({ name }) => name);
@@ -38,6 +39,19 @@ describe('judgeSizes', () => {
         expect(judgeSizes({ line: pair(100, 101) }, { line: 100, bar: 100, combo: 100 }).map(({ ok }) => ok)).toEqual([true, false]);
     });
 
+    it('reports the sparkline, which has no agreed limit yet, without judging its size', () => {
+        const verdicts = judgeSizes(all({ sparkline: pair(comboLimit * 10, 4096) })).filter(({ name }) => name.includes('sparkline'));
+        expect(verdicts.map(({ ok, limitBytes }) => [ok, limitBytes])).toEqual([
+            [true, undefined],
+            [true, undefined],
+        ]);
+        expect(verdicts[1]?.message).toBe('react (sparkline): 4.00 KiB gzipped, no limit agreed');
+    });
+
+    it('fails a sparkline that was not measured, even without a limit', () => {
+        expect(failed(all({ sparkline: pair(0, 1) }))).toEqual(['core (sparkline)']);
+    });
+
     it('limits what a package adds to the sizes that the maintainer agreed on', () => {
         expect(limit).toBe(25 * 1024);
         expect(comboLimit).toBe(30 * 1024);
@@ -56,9 +70,11 @@ describe('checkSizes', () => {
     });
 
     it('exits with 1 when a chart was not measured at all', async () => {
-        const result = await checkSizes(() => Promise.resolve({ line: pair(1, 1), bar: pair(1, 1) }));
+        const result = await checkSizes(() => Promise.resolve({ line: pair(1, 1), bar: pair(1, 1), sparkline: pair(1, 1) }));
         expect(result.exitCode).toBe(1);
         expect(result.lines.join('\n')).toContain('could not be measured');
+        const without = await checkSizes(() => Promise.resolve({ line: pair(1, 1), bar: pair(1, 1), combo: pair(1, 1) }));
+        expect(without.lines.join('\n')).toContain('NG: core (sparkline): the size could not be measured');
     });
 
     it('exits with 1 when the measurement throws', async () => {

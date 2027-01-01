@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { budget } from '../e2e/perf-budget.ts';
-import { judgeBudget, memoryTable, sessionReport, timingTable, variationTable, type Session, type TimedSample, type TimingResult } from './summarize.ts';
+import {
+    budgetTable,
+    judgeBudget,
+    memoryTable,
+    sessionReport,
+    timingTable,
+    tooltipTable,
+    variationTable,
+    type Session,
+    type TimedSample,
+    type TimingResult,
+    type TooltipResult,
+} from './summarize.ts';
 
 const samples = (values: readonly number[]): TimedSample[] => values.map((value) => ({ call: value / 2, shown: value }));
 
@@ -19,6 +31,22 @@ const timing = (scale: number): TimingResult => ({
     cold: samples([10, 11, 12]),
     reference: samples([0.1, 0.1, 0.1]),
     presented: { first: [16, null, 24], update: [16, 16, 24], nudge: [null, null, 16] },
+});
+
+const tooltip = (work: number): TooltipResult => ({
+    browser: 'chromium',
+    variant: 'core',
+    dataset: 'bars7x10',
+    mode: 'quick',
+    conditions: [
+        {
+            rate: 1,
+            firstMove: { call: 1, shown: 4 },
+            moves: samples([work, work, work, work, work]),
+            intervals: [16.7, 16.6, 16.7, 33.4, 16.7],
+            places: 5,
+        },
+    ],
 });
 
 const session = (id: string, scale: number): Session => ({
@@ -132,5 +160,52 @@ describe('judgeBudget', () => {
         expect(judgeBudget(session('a', 1)).some(({ item }) => item.includes('heap growth'))).toBe(false);
         const grown = { ...kept, cycleMode: 'normal' as const, growth: { ...kept.growth, heapBytesTotal: budget.heapGrowthBytes, countsChanged: false } };
         expect(over({ ...session('a', 1), memory: [grown] }).join('\n')).toContain('heap growth');
+    });
+});
+
+describe('tooltipTable', () => {
+    it('shows the intervals between frames, the late frames and the work of a move', () => {
+        const table = tooltipTable({ ...session('a', 1), tooltip: [tooltip(3)] });
+        expect(table).toContain('| chromium | core | bars7x10 | as it is | 4.00 | 3.00 | 3.00 | 16.7 | 33.4 | 33.4 | 1 | 5 |');
+    });
+});
+
+describe('a chart without an agreed limit', () => {
+    const slow = (): Session => {
+        const base = session('a', 1);
+        const result = { ...timing(1000), dataset: 'bars7x10' };
+        const [kept] = base.memory;
+        if (!kept) throw new Error('the fixture has a memory result');
+        const memory = { ...kept, dataset: 'bars7x10', cycleMode: 'normal' as const, growth: { ...kept.growth, heapBytesTotal: 10 * budget.heapGrowthBytes } };
+        return { ...base, timing: [result], memory: [memory], tooltip: [tooltip(500)] };
+    };
+
+    it('is listed with what was measured, and is not judged', () => {
+        const verdicts = judgeBudget(slow());
+        const own = verdicts.filter(({ item }) => item.includes('bars7x10'));
+        expect(own.length).toBeGreaterThan(0);
+        expect(own.map(({ ok }) => ok)).toEqual(own.map(() => undefined));
+        expect(own.map(({ limit }) => limit)).toEqual(own.map(() => 'not agreed'));
+        expect(own.map(({ item }) => item).join('\n')).toContain('tooltip');
+        expect(budgetTable(own)).toContain('| not judged |');
+        expect(budgetTable(own)).not.toContain('OVER');
+    });
+});
+
+describe('sessions of some charts only', () => {
+    it('compares each chart between the sessions that measured it', () => {
+        const both = (id: string): Session => {
+            const base = session(id, 1);
+            return { ...base, timing: [...base.timing, { ...timing(1), dataset: 'bars7x10' }], tooltip: [tooltip(3)] };
+        };
+        const table = variationTable([both('a'), both('b'), session('c', 1)]);
+        expect(table).toMatch(/\| quick \| 3 \| chromium \| core \| months1200 \| first display \|/);
+        expect(table).toMatch(/\| quick \| 2 \| chromium \| core \| bars7x10 \| first display \|/);
+        expect(table).toMatch(/\| quick \| 2 \| chromium \| core \| bars7x10 \| tooltip move, as it is \|/);
+    });
+
+    it('shows how much the growth of the heap differs between sessions', () => {
+        const table = variationTable([session('a', 1), session('b', 1)]);
+        expect(table).toContain('| 2.0 KiB / 2.0 KiB |');
     });
 });
