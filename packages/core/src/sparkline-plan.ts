@@ -7,19 +7,19 @@ import type { SparklineOptions } from './sparkline-options.js';
 const INSET = 3;
 
 /**
- * Places the line in a drawing of this size. It does not touch the DOM.
+ * Reads the rows once, and returns what places the line in a drawing of a size. Neither touches the DOM.
+ * A later change of the arrays or the rows does not change the line.
  * The values fill the height from the lowest to the highest one, without zero, as in a line chart.
  */
-export const planSparkline = (
-    { data, observationInterval, breakBefore }: SparklineOptions,
-    width: number,
-    height: number,
-): LineMarks => {
+export const planSparkline = ({ data, observationInterval, breakBefore }: SparklineOptions) => {
     const stretches = splitIntoStretches(data, observationInterval, breakBefore);
     const period = periodOf([{ data }]);
     const start = period.start.getTime();
-    const x = timeScale({ left: INSET, right: Math.max(INSET, width - INSET) }, period.end.getTime() - start);
+    const length = period.end.getTime() - start;
     const [minimum, maximum] = valueExtent(stretches);
-    const y = (value: number) => height - INSET - ((value - minimum) / (maximum - minimum)) * (height - INSET * 2);
-    return placeLine(stretches, (time) => x(time.getTime() - start), y, false);
+    return (width: number, height: number): LineMarks => {
+        const x = timeScale({ left: INSET, right: Math.max(INSET, width - INSET) }, length);
+        const y = (value: number) => height - INSET - ((value - minimum) / (maximum - minimum)) * (height - INSET * 2);
+        return placeLine(stretches, (time) => x(time.getTime() - start), y, false);
+    };
 };

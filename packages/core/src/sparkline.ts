@@ -86,7 +86,13 @@ export const createSparkline = (container: Element, options: SparklineOptions): 
     room.append(svg);
     root.append(room, latest);
 
-    let current = options;
+    /** What the line is drawn from, as read at the last creation or update. */
+    let shown: {
+        readonly place: ReturnType<typeof planSparkline>;
+        readonly width: number | undefined;
+        readonly height: number;
+        readonly color: string;
+    };
     let destroyed = false;
     let watching = false;
     /** Width of the room for a line without a fixed width, as the size observer reported it. */
@@ -94,14 +100,14 @@ export const createSparkline = (container: Element, options: SparklineOptions): 
     let drawnWidth = 0;
 
     const redraw = (): void => {
-        const height = current.height ?? DEFAULT_HEIGHT;
-        drawnWidth = current.width ?? roomWidth ?? PREFERRED_WIDTH;
+        const { place, width, height, color } = shown;
+        drawnWidth = width ?? roomWidth ?? PREFERRED_WIDTH;
         svg.setAttribute('width', String(drawnWidth));
         svg.setAttribute('height', String(height));
         // アプリが `svg` に指定した大きさで、線が引き伸ばされないようにする。
         svg.style.width = `${String(drawnWidth)}px`;
         svg.style.height = `${String(height)}px`;
-        svg.replaceChildren(...drawLine(draw, planSparkline(current, drawnWidth, height), current.color ?? FIRST_COLOR, height));
+        svg.replaceChildren(...drawLine(draw, place(drawnWidth, height), color, height));
     };
 
     // 大きさは監視の通知から受け取り、描く前に画面を測らない。行が多くても、レイアウトの計算が行ごとに繰り返されない。
@@ -111,14 +117,14 @@ export const createSparkline = (container: Element, options: SparklineOptions): 
             ? new view.ResizeObserver((entries) => {
                   const width = entries.at(-1)?.contentRect.width ?? 0;
                   // A width of zero means that the chart is hidden.
-                  if (destroyed || current.width !== undefined || width <= 0) return;
+                  if (destroyed || shown.width !== undefined || width <= 0) return;
                   roomWidth = width;
                   if (width !== drawnWidth) redraw();
               })
             : undefined;
 
     const fitRoom = (): void => {
-        const { width, height = DEFAULT_HEIGHT } = current;
+        const { width, height } = shown;
         const follows = width === undefined;
         // 列の指定は、中身に合わせて幅を決める表や flex に、線の希望の幅（96 px）と最小の幅（40 px）を伝える。
         // 横に値を置けない場合は、線を縮めずに値を下の行に送る。縮めると、値の長さによって行ごとに線の幅が変わり、
@@ -139,8 +145,7 @@ export const createSparkline = (container: Element, options: SparklineOptions): 
         watching = follows;
     };
 
-    const writeLatest = (): void => {
-        const { name, unit, data, showUnit = true } = current;
+    const writeLatest = ({ name, unit, data, showUnit = true }: SparklineOptions): void => {
         const title = `${name} (${unit})`;
         const last = data.at(-1);
         if (!last || data.every(({ value }) => value === null)) {
@@ -163,10 +168,12 @@ export const createSparkline = (container: Element, options: SparklineOptions): 
         root.setAttribute('aria-label', `${title}: latest ${number.textContent}, ${time}`);
     };
 
+    // 幅が変わると線だけを描き直すので、設定はここで読み切る。後から読むと、アプリが配列や行を書き換えた場合に、
+    // 線と最新の値が食い違う。
     const apply = (next: SparklineOptions): void => {
-        // 幅が変わると線だけを描き直すので、アプリが配列を書き換えても、線と最新の値が同じ行を示すように写しを持つ。
-        current = { ...next, data: [...next.data] };
-        writeLatest();
+        const { width, height = DEFAULT_HEIGHT, color = FIRST_COLOR } = next;
+        shown = { place: planSparkline(next), width, height, color };
+        writeLatest(next);
         fitRoom();
         redraw();
     };

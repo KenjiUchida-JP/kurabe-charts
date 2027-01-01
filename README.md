@@ -283,7 +283,7 @@ export const SalesRow = () => (
 );
 ```
 
-- **Each sparkline has its own scale.** Its height runs from its lowest to its highest value, without zero, and its width from its first to its last row. A small change can look large, so compare shapes between rows, not heights or slopes. When the size of the change matters, use a line chart with its axes.
+- **Each sparkline has its own scale.** Its height runs from its lowest to its highest value, without zero, so the line does not show where zero is, and its width from its first to its last row. A small change can look large, so compare shapes between rows, not heights or slopes. When the size of the change matters, use a line chart with its axes.
 - The latest value is the value of the last row, written with all its digits as in the tooltip. When that value is `null`, the sparkline says **missing**. It never shows an earlier value in its place. The chart cannot know of rows that you do not pass: if a period should have a value and does not, pass a row with `value: null`.
 - Without any value, as with `data: []` or only `null`, it says **no data**.
 - Missing values, months without a row and `breakBefore` cut the line as in the line chart, and a value whose neighbours are both missing is drawn as a dot. Where the values on both sides of a cut are less than 8 px apart, two short slanted strokes (`//`) show it, smaller than in the line chart. Where many cuts follow each other closely, as when every other month of several years is missing, the strokes and dots show that the line is broken there but not how many times.

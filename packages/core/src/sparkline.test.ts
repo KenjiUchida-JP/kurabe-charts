@@ -278,6 +278,20 @@ describe('createSparkline', () => {
             expect(latest()).toBe('2 million yen');
         });
 
+        it('draws the rows and the cuts as they were given, even if the application changes them afterwards', () => {
+            const data = monthly([1, 2, 3]);
+            const breakBefore: Date[] = [];
+            createSparkline(container, { name: 'Sales', unit: 'million yen', data, breakBefore });
+            Object.assign(data[2] as LinePoint, { value: -100 });
+            breakBefore.push(new Date('2024-02-01'));
+
+            FakeResizeObserver.instances[0]?.resize(60);
+
+            expect(stretches()).toBe(1);
+            expect(points().map(({ y }) => y)).toEqual([21, 12, 3]);
+            expect(latest()).toBe('3 million yen');
+        });
+
         it('keeps the measured width across updates', () => {
             const chart = createSparkline(container, { name: 'Sales', unit: 'million yen', data: monthly([1, 2]) });
             FakeResizeObserver.instances[0]?.resize(70);
@@ -310,6 +324,28 @@ describe('createSparkline', () => {
 
             expect(svg().getAttribute('width')).toBe('96');
         });
+    });
+
+    it('reads options that an object provides through getters', () => {
+        class Row implements SparklineOptions {
+            get name() {
+                return 'Sales';
+            }
+            get unit() {
+                return '%';
+            }
+            get data() {
+                return monthly([1, 2]);
+            }
+            get width() {
+                return 200;
+            }
+        }
+
+        createSparkline(container, new Row());
+
+        expect(label()).toBe('Sales (%): latest 2, 2024-02-01');
+        expect(svg().getAttribute('width')).toBe('200');
     });
 
     describe('update and destroy', () => {
