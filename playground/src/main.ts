@@ -65,6 +65,7 @@ toggle.addEventListener('click', () => {
     if (chart) {
         chart.destroy();
         chart = undefined;
+        message.textContent = '';
     } else {
         explainErrors(() => {
             chart = createLineChart(container, currentOptions());

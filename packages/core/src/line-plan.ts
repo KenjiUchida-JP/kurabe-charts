@@ -245,6 +245,7 @@ function* listTimeLabels({
 const planTimeAxis = (
     period: Period,
     top: number,
+    minWidth: number,
     planValues: (bottom: number) => ReturnType<typeof planValueAxis>,
     style: TimeLabelStyle,
     { width: requestedWidth, height, canWiden = false }: ChartSize,
@@ -268,7 +269,7 @@ const planTimeAxis = (
             const distance = style.spacing(labelWidths[index - 1] ?? 0, labelWidths[index] ?? 0);
             return Math.max(needed, (distance * duration) / (time.getTime() - previous.getTime()));
         }, MIN_PLOT_SIZE);
-        return { tickTimes, labels, bottom, value, left, margin, neededWidth: left + plotWidth + margin };
+        return { tickTimes, labels, bottom, value, left, margin, neededWidth: Math.max(minWidth, left + plotWidth + margin) };
     };
     const place = ({ tickTimes, labels, left, margin, bottom, value }: ReturnType<typeof measure>, width: number) => {
         const right = width - margin;
@@ -388,6 +389,7 @@ export const planLineChart = (
         const time = planTimeAxis(
             periodOf(series),
             top,
+            legend?.minWidth ?? 0,
             remember((bottom: number) => planValueAxis(extent, top, bottom)),
             style,
             { ...size, width },
@@ -421,23 +423,15 @@ export const planLineChart = (
         };
     };
 
-    if (!hasLegend) {
-        const plan = planAt(size.width);
-        if (typeof plan === 'number') throw tooSmall('height', plan);
-        return plan;
-    }
-
-    const { minWidth } = legendAt(size.width);
-    if (!size.canWiden && minWidth > size.width) throw tooSmall('width', minWidth - size.width);
-    // 幅が変わると凡例の行数も変わるので、軸の文字のために広がったときと、行が多くて高さが足りないときは、広い幅で決め直す。
-    for (let width = Math.max(size.width, minWidth); ; ) {
+    // 幅が変わると凡例の行数も変わるので、軸や凡例の文字のために広がったときと、行が多くて高さが足りないときは、広い幅で決め直す。
+    for (let { width } = size; ; ) {
         const plan = planAt(width);
         if (typeof plan !== 'number') {
-            if (plan.width <= width) return plan;
+            if (!hasLegend || plan.width <= width) return plan;
             width = plan.width;
             continue;
         }
-        const wider = size.canWiden ? widthForFewerRows(width, (at) => legendAt(at).rows) : undefined;
+        const wider = hasLegend && size.canWiden ? widthForFewerRows(width, (at) => legendAt(at).rows) : undefined;
         if (wider === undefined) throw tooSmall('height', plan);
         width = wider;
     }

@@ -314,6 +314,22 @@ describe('legend', () => {
         }
     });
 
+    it.each([
+        ['the start of it is the whole name of another series', ['Revenue', 'Revenue from overseas subsidiaries'], /^Revenue from.*…$/],
+        ['nothing is left of the name of another series', ['', 'Revenue from overseas subsidiaries'], /^Revenue.*…$/],
+    ])('keeps the start of a long name when %s', (_, [other = '', long = ''], expected) => {
+        for (const width of [160, 180, 200]) {
+            // A name of one wide character cannot be shown at all.
+            const measure = (text: string) => (text.includes('\u{1F4C8}') ? 1000 : measureText(text));
+            const plan = planLineChart(
+                chartOf([seriesOf('a', monthly([1, 2]), other || '\u{1F4C8}'), seriesOf('b', monthly([1, 2]), long)]),
+                { ...size, width },
+                measure,
+            );
+            expect(plan.lines[1]?.label).toMatch(expected);
+        }
+    });
+
     it('does not cut the note off in a narrow chart, but asks for more width', () => {
         const options = chartOf([seriesOf('a', []), seriesOf('b')]);
         const needed = SAMPLE + measureText('… (no data)');
@@ -323,6 +339,18 @@ describe('legend', () => {
         );
         expectLegendApart(planLineChart(options, { ...size, width: needed }, measureText));
         expectLegendApart(planLineChart(options, { ...size, width: 60, canWiden: true }, measureText));
+
+        // The axes need even more room here, so the error names what is enough for both.
+        const large = chartOf([seriesOf('a', []), seriesOf('b', monthly([1e15, 2e15]))]);
+        const plan = (width: number) => () => planLineChart(large, { ...size, width }, measureText);
+        let message = '';
+        try {
+            plan(60)();
+        } catch (error) {
+            message = (error as Error).message;
+        }
+        expect(message).toContain('width is too small');
+        expect(plan(60 + Number(/at least (\d+)/.exec(message)?.[1]))).not.toThrow();
     });
 
     it('uses the whole width when the labels of the axes make the chart wider than its container', () => {

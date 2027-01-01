@@ -31,17 +31,13 @@ export const layoutLegend = (entries: readonly LegendEntry[], width: number, mea
     const labelOf = (name: string, { showNoData }: LegendEntry) => (showNoData ? `${name}${NO_DATA}` : name);
     const measureFor = (entry: LegendEntry) => (name: string) => measure(labelOf(name, entry));
     const shortened = entries.map((entry) => shorten(entry.name, space, measureFor(entry)));
-    // 書き出しが同じ名前は、末尾を省くとどれも同じ書き出しだけになり、どの線か分からなくなる。
-    const keptOf = (index: number) => shortened[index]?.replace(/…$/, '') ?? '';
+    // 残った書き出しがほかの名前とも一致すると、どの線か分からないので、代わりに違いの出る部分を残す。
     const names = entries.map((entry, index) => {
         const short = shortened[index] ?? '';
-        if (short === entry.name) return short;
-        const kept = keptOf(index);
-        const lookalikes = entries.filter(
-            ({ name }, other) => name !== entry.name && (kept.startsWith(keptOf(other)) || keptOf(other).startsWith(kept)),
-        );
-        if (lookalikes.length === 0) return short;
-        return shortenAmong(entry.name, lookalikes.map(({ name }) => name), space, measureFor(entry));
+        const start = short.slice(0, -1);
+        if (short === entry.name || start === '') return short;
+        const lookalikes = entries.map(({ name }) => name).filter((name) => name !== entry.name && name.startsWith(start));
+        return lookalikes.length === 0 ? short : shortenAmong(entry.name, lookalikes, space, measureFor(entry));
     });
 
     let right = 0;
