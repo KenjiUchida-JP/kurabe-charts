@@ -18,6 +18,10 @@ describe('assertLineChartOptions', () => {
         expect(() => { assertLineChartOptions(optionsWith({}, { width: 600, height: 300 })); }).not.toThrow();
     });
 
+    it.each([{}, { labelOrientation: 'horizontal' }, { labelOrientation: 'slanted' }])('accepts the time axis %o', (timeAxis) => {
+        expect(() => { assertLineChartOptions(optionsWith({}, { timeAxis })); }).not.toThrow();
+    });
+
     it('accepts dates created in another window', () => {
         const time: unknown = runInNewContext('new Date(0)');
         expect(() => { assertLineChartOptions(optionsWith({ data: [{ time, value: 1 }] })); }).not.toThrow();
@@ -100,6 +104,10 @@ describe('assertLineChartOptions', () => {
         ['unsorted times', optionsWith({ data: [point(1), point(0)] }), 'series[0].data[1].time must be later than the time of the previous point'],
         ['repeated times', optionsWith({ data: [point(1), point(1)] }), 'series[0].data[1].time must be later than the time of the previous point'],
         ['a missing unit', optionsWith({}, { valueAxis: {} }), 'valueAxis.unit must be a non-empty string, but received undefined'],
+        ['a time axis of another type', optionsWith({}, { timeAxis: 'slanted' }), 'timeAxis must be an object, but received a string'],
+        ['a null time axis', optionsWith({}, { timeAxis: null }), 'timeAxis must be an object, but received null'],
+        ['an angle as a label direction', optionsWith({}, { timeAxis: { labelOrientation: 45 } }), 'timeAxis.labelOrientation must be "horizontal" or "slanted", but received a number'],
+        ['a label direction that is not supported', optionsWith({}, { timeAxis: { labelOrientation: 'vertical' } }), 'timeAxis.labelOrientation must be "horizontal" or "slanted", but received a string'],
         ['a zero width', optionsWith({}, { width: 0 }), 'width must be a positive finite number, but received 0'],
         ['a height of another type', optionsWith({}, { height: '300px' }), 'height must be a positive finite number, but received a string'],
     ])('rejects %s with the setting, the received type and a fix', (_, options, message) => {

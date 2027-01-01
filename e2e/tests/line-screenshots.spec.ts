@@ -1,4 +1,4 @@
-import { ChartPage, expect, test, variants, type ContainerWidth, type DataKey } from './chart-page.ts';
+import { ChartPage, expect, test, variants, type ContainerWidth, type DataKey, type LabelOrientation } from './chart-page.ts';
 
 /** The width of the container, which the page offers, or of the window. */
 type Width = { readonly container: ContainerWidth } | { readonly window: number };
@@ -10,6 +10,8 @@ interface Scenario {
     readonly width: Width;
     /** Another width to pass through before the target, so that the chart has to follow two changes. */
     readonly via: Width;
+    /** Direction of the time labels. Horizontal when omitted. */
+    readonly labels?: LabelOrientation;
 }
 
 // Each scenario is a case in which a chart is easy to misread. The images are few, so that a person can review them
@@ -24,6 +26,9 @@ const scenarios: readonly Scenario[] = [
     // Values of twelve digits on the width of a phone.
     { image: 'large-phone', data: 'large', width: { window: 375 }, via: { window: 500 } },
     { image: 'empty-480', data: 'empty', width: { container: 480 }, via: { container: null } },
+    // Slanted labels for every month, and in the narrowest container.
+    { image: 'revenue-slanted-full', data: 'revenue', width: { container: null }, via: { container: 320 }, labels: 'slanted' },
+    { image: 'gaps-slanted-160', data: 'gaps', width: { container: 160 }, via: { container: 480 }, labels: 'slanted' },
 ];
 
 const apply = async (chart: ChartPage, width: Width): Promise<void> => {
@@ -32,12 +37,13 @@ const apply = async (chart: ChartPage, width: Width): Promise<void> => {
 };
 
 for (const variant of variants) {
-    for (const { image, data, width, via } of scenarios) {
+    for (const { image, data, width, via, labels = 'horizontal' } of scenarios) {
         test.describe(`${variant.name}: ${image}`, () => {
             test('looks the same when the width is set after the chart is drawn', async ({ page }) => {
                 const chart = new ChartPage(page);
                 await chart.open(variant);
                 await chart.chooseData(data);
+                await chart.chooseLabels(labels);
                 await apply(chart, width);
                 await chart.isolate();
                 await expect(chart.svg).toHaveScreenshot(`${image}.png`);
@@ -48,6 +54,7 @@ for (const variant of variants) {
                 await chart.open(variant);
                 await apply(chart, via);
                 await chart.chooseData(data);
+                await chart.chooseLabels(labels);
                 await apply(chart, width);
                 await chart.isolate();
                 await expect(chart.svg).toHaveScreenshot(`${image}.png`);
@@ -58,6 +65,7 @@ for (const variant of variants) {
                 await chart.open(variant);
                 await apply(chart, width);
                 await chart.chooseData(data);
+                await chart.chooseLabels(labels);
                 await chart.toggle();
                 await chart.toggle();
                 await chart.isolate();

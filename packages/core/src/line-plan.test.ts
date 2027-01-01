@@ -28,6 +28,37 @@ const vertices = (path: string) =>
 
 const labels = (ticks: readonly { label: string }[]) => ticks.map(({ label }) => label);
 
+const slanted = (options: LineChartOptions): LineChartOptions => ({ ...options, timeAxis: { labelOrientation: 'slanted' } });
+
+/** Checks slanted labels as the glyphs of a 12 px font, turned around the end of each label. */
+const expectSlantedLabelsReadable = (
+    { timeTicks, timeLabel, plot, width }: ReturnType<typeof planLineChart>,
+    height: number,
+) => {
+    const angle = (timeLabel.angle * Math.PI) / 180;
+    let previous = -Infinity;
+    for (const { position, label } of timeTicks) {
+        const corners = [
+            [-measureText(label), -0.72 * 12],
+            [0, -0.72 * 12],
+            [-measureText(label), 0.2 * 12],
+            [0, 0.2 * 12],
+        ].map(([x = 0, y = 0]) => ({
+            x: position + x * Math.cos(angle) - y * Math.sin(angle),
+            y: timeLabel.y + x * Math.sin(angle) + y * Math.cos(angle),
+        }));
+        for (const { x, y } of corners) {
+            expect(x, `horizontal edge of ${label}`).toBeGreaterThanOrEqual(0);
+            expect(x, `horizontal edge of ${label}`).toBeLessThanOrEqual(width + 1e-6);
+            expect(y, `top of ${label} against the axis`).toBeGreaterThanOrEqual(plot.bottom + 5);
+            expect(y, `bottom edge of ${label}`).toBeLessThanOrEqual(height);
+        }
+        // 平行な文字列どうしは、行の高さ以上離れていれば重ならない。
+        expect((position - previous) * Math.abs(Math.sin(angle)), `room before ${label}`).toBeGreaterThanOrEqual(1.2 * 12 - 1e-6);
+        previous = position;
+    }
+};
+
 describe('planLineChart', () => {
     it('places each value where the value axis says it is', () => {
         const plan = planLineChart(monthly([100, 120, 140]), size, measureText);
@@ -158,6 +189,23 @@ describe('planLineChart', () => {
             }
         });
 
+        it.each(cases)('shows where %s start and end with slanted labels, without overlap or cut', (_, times) => {
+            for (const base of [0, 1_200_000_000]) {
+                const options = slanted(withValues(times, base));
+                for (let width = 40; width <= 1600; width += 7) {
+                    const automatic = planLineChart(options, { width, height: 320, canWiden: true }, measureText);
+                    expect(automatic.timeTicks.length).toBeGreaterThan(1);
+                    expect(new Set(labels(automatic.timeTicks)).size).toBe(automatic.timeTicks.length);
+                    expect(automatic.timeTicks[0]?.label).toMatch(/^\d{4}/);
+                    expectSlantedLabelsReadable(automatic, 320);
+
+                    const fixed = () => planLineChart(options, { width, height: 320 }, measureText);
+                    if (automatic.width > width) expect(fixed).toThrow('width is too small');
+                    else expect(fixed()).toEqual(automatic);
+                }
+            }
+        });
+
         it.each(cases)('widens the chart for %s only as far as needed', (_, times) => {
             const options = withValues(times, 1_200_000_000);
             const { width } = planLineChart(options, { width: 40, height: 220, canWiden: true }, measureText);
@@ -179,6 +227,111 @@ describe('planLineChart', () => {
 
     it('labels a single observation with its own date', () => {
         expect(labels(planLineChart(at([Date.UTC(2024, 4, 15)]), size, measureText).timeTicks)).toEqual(['2024-05-15']);
+    });
+
+    describe('with labels in either direction', () => {
+        const twoYears = monthly(Array.from({ length: 24 }, (_, month) => 1200 + month));
+
+        it('draws the time labels horizontally unless told otherwise', () => {
+            const plan = planLineChart(twoYears, size, measureText);
+
+            expect(plan.timeLabel.angle).toBe(0);
+            expect(planLineChart({ ...twoYears, timeAxis: {} }, size, measureText)).toEqual(plan);
+            expect(planLineChart({ ...twoYears, timeAxis: { labelOrientation: 'horizontal' } }, size, measureText)).toEqual(plan);
+        });
+
+        it('turns the labels by 45 degrees and leaves more room for them below the plot', () => {
+            const horizontal = planLineChart(twoYears, size, measureText);
+            const plan = planLineChart(slanted(twoYears), size, measureText);
+
+            expect(plan.timeLabel.angle).toBe(-45);
+            expect(plan.plot.bottom).toBeLessThan(horizontal.plot.bottom);
+            expectSlantedLabelsReadable(plan, size.height);
+        });
+
+        it.each([320, 480, 600, 800])('shows more of 24 months with slanted labels at a width of %i', (width) => {
+            const horizontal = planLineChart(twoYears, { ...size, width }, measureText);
+            const plan = planLineChart(slanted(twoYears), { ...size, width }, measureText);
+
+            expect(plan.timeTicks.length).toBeGreaterThan(horizontal.timeTicks.length);
+        });
+
+        it.each([
+            ['horizontal', twoYears],
+            ['slanted', slanted(twoYears)],
+        ])('labels each of 24 months when there is room for %s labels', (_, options) => {
+            const plan = planLineChart(options, { ...size, width: 1600 }, measureText);
+
+            expect(plan.timeTicks).toHaveLength(24);
+        });
+
+        it.each([36, 60, 1200])('shows at most 24 labels for %i months however wide the chart is', (count) => {
+            const options = monthly(Array.from({ length: count }, (_, month) => month));
+            for (const direction of [options, slanted(options)]) {
+                const { timeTicks } = planLineChart(direction, { ...size, width: 10_000 }, measureText);
+
+                expect(timeTicks.length).toBeGreaterThan(10);
+                expect(timeTicks.length).toBeLessThanOrEqual(24);
+            }
+        });
+
+        it('puts no ticks closer than the observations, also where the calendar steps are uneven', () => {
+            const times = Array.from({ length: 20 }, (_, index) => Date.UTC(2024, 0, 15) + index * 2 * DAY);
+            for (const options of [at(times), slanted(at(times))]) {
+                const { timeTicks } = planLineChart(options, { ...size, width: 4000 }, measureText);
+                const ticks = labels(timeTicks).map((label) => Date.parse(label));
+
+                expect(ticks.length).toBeGreaterThan(2);
+                ticks.slice(1).forEach((time, index) => {
+                    expect(time - (ticks[index] ?? 0)).toBeGreaterThanOrEqual(2 * DAY);
+                });
+            }
+        });
+
+        it('allows no shorter steps between observations that are closer than a month', () => {
+            const times = Array.from({ length: 9 }, (_, index) => Date.UTC(2024, 0, 7) + index * 7.5 * DAY);
+            const ticks = labels(planLineChart(at(times), { ...size, width: 4000 }, measureText).timeTicks).map((label) =>
+                Date.parse(label),
+            );
+
+            expect(ticks.length).toBeGreaterThan(1);
+            ticks.slice(1).forEach((time, index) => {
+                expect(time - (ticks[index] ?? 0)).toBeGreaterThanOrEqual(7.5 * DAY);
+            });
+        });
+
+        it('labels every month although months differ in length', () => {
+            // 間隔が最も短くても 31 日の観測に、30 日しかない月の目盛りが並ぶ。
+            const times = [2, 3, 6, 7].map((month) => Date.UTC(2025, month, 1));
+
+            expect(labels(planLineChart(at(times), size, measureText).timeTicks)).toEqual([
+                '2025-03', '2025-04', '2025-05', '2025-06', '2025-07', '2025-08',
+            ]);
+        });
+
+        it('says how much taller the chart must be for slanted labels', () => {
+            const options = monthly([1, 2, 3]);
+            const height = 130;
+            const plan = (extra: number) => () => planLineChart(slanted(options), { width: 600, height: height + extra }, measureText);
+
+            expect(() => planLineChart(options, { width: 600, height }, measureText)).not.toThrow();
+            expect(plan(0)).toThrow(/^height is too small.*Pass at least \d+ more pixels/);
+            let message = '';
+            try {
+                plan(0)();
+            } catch (error) {
+                message = (error as Error).message;
+            }
+            const missing = Number(/at least (\d+)/.exec(message)?.[1]);
+            expect(plan(missing)).not.toThrow();
+            expect(plan(missing - 1)).toThrow('Pass at least 1 more pixel');
+        });
+
+        it('measures the unit in its own font before shortening it', () => {
+            const measure = (text: string, font: string) => text.length * (font === 'unit' ? 5 : 10);
+
+            expect(planLineChart(monthly([]), { ...size, width: 100 }, measure).unitLabel).toBe('(million yen)');
+        });
     });
 
     it.each([

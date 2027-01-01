@@ -3,8 +3,8 @@ import { line } from 'd3-shape';
 import type { LineChartOptions } from './line-options.js';
 import { splitIntoStretches, type PresentPoint } from './line-segments.js';
 
-/** Returns the width of a text in CSS pixels. Titles are drawn in a larger font than labels. */
-export type MeasureText = (text: string, font: 'label' | 'title') => number;
+/** Returns the width of a text in CSS pixels. Titles are drawn in a larger font than labels, and units in a smaller one. */
+export type MeasureText = (text: string, font: 'label' | 'title' | 'unit') => number;
 
 export interface AxisTick {
     readonly position: number;
@@ -27,6 +27,8 @@ export interface LinePlan {
         readonly bottom: number;
     };
     readonly timeTicks: readonly AxisTick[];
+    /** Baseline of the time labels, and the angle in degrees by which each is turned around its anchor. */
+    readonly timeLabel: { readonly y: number; readonly angle: number };
     readonly valueTicks: readonly AxisTick[];
     readonly unit: string;
     /** Unit to draw, shortened when it does not fit. */
@@ -45,13 +47,57 @@ export interface LinePlan {
     readonly emptyMessage?: string;
 }
 
+/** Font size of the tick labels. */
+export const LABEL_FONT_SIZE = 12;
 const HEADER_HEIGHT = 52;
 const FOOTER_HEIGHT = 28;
 const LABEL_GAP = 8;
 const VALUE_TICK_SPACING = 48;
-const MAX_TIME_TICKS = 10;
+// 月次の 2 年分を毎月読める数。これより多いと、軸の下が文字の帯になり、値より目立つ。
+const MAX_TIME_TICKS = 24;
 const MIN_PLOT_SIZE = 40;
+const SHORTEST_MONTH = 28 * 24 * 60 * 60 * 1000;
 const EMPTY_MESSAGE = 'No data to show';
+
+/** Where the labels of the time axis are drawn, and how much room each needs around its tick. */
+interface TimeLabelStyle {
+    readonly angle: number;
+    /** Distance of the baseline below the axis. */
+    readonly baseline: number;
+    /** Room below the axis for labels up to this width. */
+    readonly footer: (widest: number) => number;
+    readonly reachLeft: (width: number) => number;
+    readonly reachRight: (width: number) => number;
+    /** Distance needed between two neighbouring ticks. */
+    readonly spacing: (first: number, second: number) => number;
+}
+
+const HORIZONTAL_LABELS: TimeLabelStyle = {
+    angle: 0,
+    baseline: 20,
+    footer: () => FOOTER_HEIGHT,
+    reachLeft: (width) => width / 2,
+    reachRight: (width) => width / 2,
+    spacing: (first, second) => (first + second) / 2 + LABEL_GAP,
+};
+
+// 45 度では、文字の向きと、それに直交する向きが、縦と横に同じ割合で現れる。
+const SLANT = Math.SQRT1_2;
+const LINE_HEIGHT = LABEL_FONT_SIZE * 1.2;
+// ベースラインより上と下に、文字が占めうる高さ。
+const ASCENT = LABEL_FONT_SIZE;
+const DESCENT = LABEL_FONT_SIZE / 4;
+const SLANTED_BASELINE = 16;
+
+const SLANTED_LABELS: TimeLabelStyle = {
+    angle: -45,
+    baseline: SLANTED_BASELINE,
+    footer: (widest) => SLANTED_BASELINE + Math.ceil((widest + DESCENT) * SLANT) + 2,
+    reachLeft: (width) => (width + ASCENT) * SLANT,
+    reachRight: () => DESCENT * SLANT,
+    // 平行に並ぶ文字列は、直交する向きに 1 行分離れていれば、長さによらず重ならない。
+    spacing: () => LINE_HEIGHT / SLANT,
+};
 
 const shorten = (text: string, maxWidth: number, measure: (text: string) => number): string => {
     if (measure(text) <= maxWidth) return text;
@@ -79,7 +125,8 @@ const formatTimes = (times: readonly Date[]): string[] => {
     return texts;
 };
 
-const planValueAxis = (stretches: readonly (readonly PresentPoint[])[], top: number, bottom: number) => {
+/** Lowest and highest value to show, widened around a single value so that it does not lie on an edge. */
+const valueExtent = (stretches: readonly (readonly PresentPoint[])[]): [number, number] => {
     let minimum = Infinity;
     let maximum = -Infinity;
     for (const { value } of stretches.flat()) {
@@ -91,9 +138,12 @@ const planValueAxis = (stretches: readonly (readonly PresentPoint[])[], top: num
         minimum -= padding;
         maximum += padding;
     }
+    return [minimum, maximum];
+};
 
+const planValueAxis = (extent: [number, number], top: number, bottom: number) => {
     const count = Math.max(2, Math.floor((bottom - top) / VALUE_TICK_SPACING));
-    const scale = scaleLinear([minimum, maximum], [bottom, top]).nice(count);
+    const scale = scaleLinear(extent, [bottom, top]).nice(count);
     const format = scale.tickFormat(count);
     const ticks = scale.ticks(count).map((value) => ({ position: scale(value), label: format(value) }));
     return { scale, ticks };
@@ -131,12 +181,23 @@ function* listTimeLabels(times: readonly Date[]): Generator<{ tickTimes: readonl
         const previous = times[index - 1];
         return previous ? Math.min(shortest, time.getTime() - previous.getTime()) : shortest;
     }, Infinity);
+    // 暦の月や年は長さがそろわない（月は 28〜31 日）ので、月以上の観測間隔では、1 割までの短さを同じ間隔とみなす。
+    const closestTicks = shortestInterval >= SHORTEST_MONTH ? shortestInterval * 0.9 : shortestInterval;
+    let previousTicks = '';
     for (let count = Math.min(MAX_TIME_TICKS, times.length); count > 0; count -= 1) {
         const tickTimes = scaleUtc([start, end], [0, 1]).ticks(count);
         const [first, second] = tickTimes;
-        // 目盛りが 1 つでは期間を読み取れず、観測間隔より細かいと、ない観測があるように見える。
-        if (!first || !second || second.getTime() - first.getTime() < shortestInterval) continue;
-        yield { tickTimes, labels: formatTimes(tickTimes) };
+        // 目盛りが 1 つでは期間を読み取れない。
+        if (!first || !second || tickTimes.length > MAX_TIME_TICKS) continue;
+        const ticks = `${String(tickTimes.length)} ${String(first.getTime())} ${String(second.getTime())}`;
+        if (ticks === previousTicks) continue;
+        previousTicks = ticks;
+        // 観測間隔より細かいと、ない観測があるように見える。月末をまたぐ日の区切りのように、一部だけ細かい場合もある。
+        const tooFine = tickTimes.some((time, index) => {
+            const previous = tickTimes[index - 1];
+            return previous !== undefined && time.getTime() - previous.getTime() < closestTicks;
+        });
+        if (!tooFine) yield { tickTimes, labels: formatTimes(tickTimes) };
     }
 
     const ends = [start, end];
@@ -146,41 +207,68 @@ function* listTimeLabels(times: readonly Date[]): Generator<{ tickTimes: readonl
 
 const planTimeAxis = (
     times: readonly Date[],
-    valueLabelWidth: number,
-    { width: requestedWidth, canWiden = false }: ChartSize,
+    planValues: (bottom: number) => ReturnType<typeof planValueAxis>,
+    style: TimeLabelStyle,
+    { width: requestedWidth, height, canWiden = false }: ChartSize,
     measureLabel: (text: string) => number,
 ) => {
     const domain = [times[0], times.at(-1)] as [Date, Date];
     const duration = domain[1].getTime() - domain[0].getTime();
 
-    const measure = ({ tickTimes, labels }: { tickTimes: readonly Date[]; labels: readonly string[] }) => {
-        const labelWidths = labels.map(measureLabel);
-        const left = Math.max(valueLabelWidth + LABEL_GAP * 2, (labelWidths[0] ?? 0) / 2);
-        const margin = Math.max(LABEL_GAP, (labelWidths.at(-1) ?? 0) / 2);
+    const measure = (
+        { tickTimes, labels }: { tickTimes: readonly Date[]; labels: readonly string[] },
+        labelWidths: readonly number[],
+        bottom: number,
+    ) => {
+        const value = planValues(bottom);
+        const valueLabelWidth = Math.max(0, ...value.ticks.map(({ label }) => measureLabel(label)));
+        const left = Math.max(valueLabelWidth + LABEL_GAP * 2, style.reachLeft(labelWidths[0] ?? 0));
+        const margin = Math.max(LABEL_GAP, style.reachRight(labelWidths.at(-1) ?? 0));
         const plotWidth = tickTimes.reduce((needed, time, index) => {
             const previous = tickTimes[index - 1];
             if (!previous) return needed;
-            const distance = ((labelWidths[index - 1] ?? 0) + (labelWidths[index] ?? 0)) / 2 + LABEL_GAP;
+            const distance = style.spacing(labelWidths[index - 1] ?? 0, labelWidths[index] ?? 0);
             return Math.max(needed, (distance * duration) / (time.getTime() - previous.getTime()));
         }, MIN_PLOT_SIZE);
-        return { tickTimes, labels, left, margin, neededWidth: left + plotWidth + margin };
+        return { tickTimes, labels, bottom, value, left, margin, neededWidth: left + plotWidth + margin };
     };
-    const place = ({ tickTimes, labels, left, margin }: ReturnType<typeof measure>, width: number) => {
+    const place = ({ tickTimes, labels, left, margin, bottom, value }: ReturnType<typeof measure>, width: number) => {
         const right = width - margin;
         const scale = scaleUtc(domain, [left, right]);
         const ticks = tickTimes.map((time, index) => ({ position: scale(time), label: labels[index] ?? '' }));
-        return { scale, width, left, right, ticks };
+        return { scale, width, left, right, bottom, value, ticks };
     };
 
     let narrowest: ReturnType<typeof measure> | undefined;
+    let missingHeight = Infinity;
     for (const candidate of listTimeLabels(times)) {
-        const measured = measure(candidate);
+        const labelWidths = candidate.labels.map(measureLabel);
+        const bottom = height - style.footer(Math.max(...labelWidths));
+        // 描画できる高さがないと、変化する値が平らな線に見える。斜めの文字は長いほど下に伸びるので、短い書き方を探す。
+        const missing = MIN_PLOT_SIZE - (bottom - HEADER_HEIGHT);
+        if (missing > 0) {
+            missingHeight = Math.min(missingHeight, missing);
+            continue;
+        }
+        const measured = measure(candidate, labelWidths, bottom);
         if (measured.neededWidth <= requestedWidth) return place(measured, requestedWidth);
         if (!narrowest || measured.neededWidth < narrowest.neededWidth) narrowest = measured;
     }
-    if (!narrowest) throw new Error('A time axis needs at least one observation.');
+    if (!narrowest) throw tooSmall('height', missingHeight);
     if (!canWiden) throw tooSmall('width', narrowest.neededWidth - requestedWidth);
     return place(narrowest, narrowest.neededWidth);
+};
+
+/** Returns the same result for the same argument without computing it again. */
+const remember = <Argument, Result>(compute: (argument: Argument) => Result): ((argument: Argument) => Result) => {
+    const results = new Map<Argument, Result>();
+    return (argument) => {
+        const known = results.get(argument);
+        if (known !== undefined) return known;
+        const result = compute(argument);
+        results.set(argument, result);
+        return result;
+    };
 };
 
 /** Decides every position and label of the chart. It does not touch the DOM. */
@@ -190,26 +278,28 @@ export const planLineChart = (
     measureText: MeasureText,
 ): LinePlan => {
     const [series] = options.series;
-    const measureLabel = (text: string) => measureText(text, 'label');
+    const measureLabel = remember((text: string) => measureText(text, 'label'));
     const measureTitle = (text: string) => measureText(text, 'title');
+    const measureUnit = (text: string) => measureText(text, 'unit');
+    const style = options.timeAxis?.labelOrientation === 'slanted' ? SLANTED_LABELS : HORIZONTAL_LABELS;
     const top = HEADER_HEIGHT;
-    const bottom = size.height - FOOTER_HEIGHT;
-    // 描画できる高さがないと、変化する値が平らな線に見える。
-    if (bottom - top < MIN_PLOT_SIZE) throw tooSmall('height', MIN_PLOT_SIZE - (bottom - top));
 
     const stretches = splitIntoStretches(series.data, options.observationInterval);
     const describe = (width: number) => ({
         unit: options.valueAxis.unit,
-        unitLabel: shorten(`(${options.valueAxis.unit})`, width, measureLabel),
+        unitLabel: shorten(`(${options.valueAxis.unit})`, width, measureUnit),
         line: { id: series.id, name: series.name, label: shorten(series.name, width, measureTitle) },
     });
 
     if (stretches.length === 0) {
+        const bottom = size.height - FOOTER_HEIGHT;
+        if (bottom - top < MIN_PLOT_SIZE) throw tooSmall('height', MIN_PLOT_SIZE - (bottom - top));
         const { line: heading, ...unit } = describe(size.width);
         return {
             width: size.width,
             plot: { left: LABEL_GAP, right: size.width - LABEL_GAP, top, bottom },
             timeTicks: [],
+            timeLabel: { y: bottom + style.baseline, angle: style.angle },
             valueTicks: [],
             ...unit,
             lines: [{ ...heading, path: '', isolated: [] }],
@@ -217,14 +307,15 @@ export const planLineChart = (
         };
     }
 
-    const value = planValueAxis(stretches, top, bottom);
-    const valueLabelWidth = Math.max(0, ...value.ticks.map(({ label }) => measureLabel(label)));
+    const extent = valueExtent(stretches);
     const time = planTimeAxis(
         series.data.map((point) => point.time),
-        valueLabelWidth,
+        remember((bottom: number) => planValueAxis(extent, top, bottom)),
+        style,
         size,
         measureLabel,
     );
+    const { bottom, value } = time;
 
     const place = (point: PresentPoint) => ({ x: time.scale(point.time), y: value.scale(point.value) });
     const drawLine = line<PresentPoint>()
@@ -236,6 +327,7 @@ export const planLineChart = (
         width: time.width,
         plot: { left: time.left, right: time.right, top, bottom },
         timeTicks: time.ticks,
+        timeLabel: { y: bottom + style.baseline, angle: style.angle },
         valueTicks: value.ticks,
         ...unit,
         lines: [
