@@ -258,6 +258,41 @@ describe('periods of the bars', () => {
         expect(plan.periodTicks).toHaveLength(rows.length);
     });
 
+    it('labels every bar when each month has one row on an irregular day, and not when the days are regular', () => {
+        const rowsOn = (dayOf: (month: number) => number) =>
+            Array.from({ length: 12 }, (_, month) => ({ time: at(2025, month, dayOf(month)), value: 1 }));
+
+        expect(labelsOf(planOf([rowsOn((month) => 3 + ((month * 7) % 20))], {}, 300, true))).toHaveLength(12);
+        expect(labelsOf(planOf([rowsOn(() => 15)], {}, 300, true)).length).toBeLessThan(12);
+        const monthEnd = (month: number) => at(2025, month + 1, 0).getUTCDate();
+        expect(labelsOf(planOf([rowsOn(monthEnd)], {}, 300, true)).length).toBeLessThan(12);
+    });
+
+    it('labels the same months for dates at the end of the month as for the first day', () => {
+        const ends = Array.from({ length: 24 }, (_, index) => ({ time: at(2024, 4 + index, 0), value: 1 }));
+
+        expect(labelsOf(planOf([ends], {}, 300))).toEqual(['2024-07', '2025-01', '2025-07', '2026-01']);
+    });
+
+    it('explains a date that is far away from the others instead of reserving thousands of empty places', () => {
+        const rows = [{ time: at(2025), value: 1 }, { time: at(9999, 11, 31), value: null }];
+
+        expect(() => planOf([rows], { observationInterval: 'month' }, 600, true)).toThrow(
+            'The rows must span at most 5000 months when observationInterval is "month", but they span 95700. Check the earliest and the latest time, or omit observationInterval.',
+        );
+        expect(() => planOf([rows], { observationInterval: 'year' }, 600, true)).toThrow('at most 5000 years');
+        expect(barsOf(planOf([rows], {}, 600))).toHaveLength(1);
+    });
+
+    it('plans the longest span that it accepts without a noticeable wait', () => {
+        const rows = [{ time: at(2025), value: 1 }, { time: at(2025, 4999), value: 1 }];
+        const start = performance.now();
+        const plan = planOf([rows], { observationInterval: 'month' }, 600, true);
+
+        expect(plan.periodTicks).toHaveLength(5000);
+        expect(performance.now() - start).toBeLessThan(1000);
+    });
+
     it('never labels more than 24 periods of even data', () => {
         const plan = planOf([monthly(Array.from({ length: 60 }, () => 1))], { observationInterval: 'month', timeAxis: { labelOrientation: 'slanted' } }, 3000);
         expect(labelsOf(plan).length).toBeLessThanOrEqual(24);

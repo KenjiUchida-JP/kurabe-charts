@@ -45,6 +45,8 @@ const SEPARATED_BAR_WIDTH = 5;
 /** A value close to zero keeps this height, because without a mark it would look missing. */
 const MIN_BAR_HEIGHT = 2;
 const ZERO_HEIGHT = 3;
+/** Longest span of an interval. A date that stands for "no end" would otherwise reserve a hundred thousand places. */
+const MAX_PERIODS = 5000;
 
 /** The places along the time axis, from left to right. Each holds the bars of one period and has the same width. */
 interface Periods {
@@ -60,6 +62,12 @@ interface Periods {
 const sameDistance = (numbers: readonly number[]): boolean =>
     numbers.every((number, index) => index < 2 || number - (numbers[index - 1] ?? 0) === (numbers[1] ?? 0) - (numbers[0] ?? 0));
 
+/** Whether the times are on the same day of their months, or all on the last day. */
+const hasSameDay = (dates: readonly Date[]): boolean => {
+    const isLastDay = (date: Date) => new Date(date.getTime() + 24 * 60 * 60 * 1000).getUTCDate() === 1;
+    return dates.every(isLastDay) || new Set(dates.map((date) => date.getUTCDate())).size === 1;
+};
+
 const toMonthLabel = (time: Date): string => time.toISOString().slice(0, -17);
 
 const periodsOf = (series: readonly BarSeries[], interval: BarChartOptions['observationInterval']): Periods => {
@@ -68,8 +76,14 @@ const periodsOf = (series: readonly BarSeries[], interval: BarChartOptions['obse
         const numbers = times.map((time) => periodNumber(time, interval));
         const first = numbers.reduce((lowest, number) => Math.min(lowest, number), Infinity);
         const last = numbers.reduce((highest, number) => Math.max(highest, number), -Infinity);
+        const count = Math.max(0, last - first + 1);
+        if (count > MAX_PERIODS) {
+            throw new RangeError(
+                `The rows must span at most ${String(MAX_PERIODS)} ${interval}s when observationInterval is "${interval}", but they span ${String(count)}. Check the earliest and the latest time, or omit observationInterval.`,
+            );
+        }
         const months = interval === 'month' ? 1 : 12;
-        const labels = Array.from({ length: Math.max(0, last - first + 1) }, (_, index) => {
+        const labels = Array.from({ length: count }, (_, index) => {
             // `Date.UTC` は 0〜99 年を 1900 年代とみなすので、2000 年からの月数で渡す。
             const label = toMonthLabel(new Date(Date.UTC(2000, (first + index) * months - 24_000)));
             return interval === 'month' ? label : label.slice(0, -3);
@@ -90,7 +104,7 @@ const periodsOf = (series: readonly BarSeries[], interval: BarChartOptions['obse
     if (dates.length === 1 && (exact[0]?.length ?? 0) < 10) exact[0] = dates[0]?.toISOString().slice(0, 10) ?? '';
     const months = dates.map(monthNumber);
     const hasOwnMonths = dates.length > 1 && new Set(months).size === dates.length;
-    const hasEvenMonths = hasOwnMonths && sameDistance(months);
+    const hasEvenMonths = hasOwnMonths && sameDistance(months) && hasSameDay(dates);
     const perYear = hasEvenMonths ? 12 / ((months[1] ?? 0) - (months[0] ?? 0)) : 1;
     return {
         indexOf: (time) => indexes.get(time.getTime()) ?? 0,
@@ -109,14 +123,15 @@ function* listPeriodLabels({ forms, isEven, perYear }: Periods): Generator<TimeL
         labels: indexes.map((index) => texts[index] ?? ''),
     });
     // 1 月や、10 で割り切れる年を目盛りに含めると、間の期間を数えやすい。
-    const anchor = Math.max(0, all.findIndex((text) => /-01$|^\d+0$/.test(text)));
+    const anchor = Math.max(0, (forms.at(-1) ?? []).findIndex((text) => /-01$|^\d+0$/.test(text)));
 
     for (let step = 1; step < Math.max(2, count); step += 1) {
         // 間隔がそろっていないと、目盛りのない棒がいつの値か分からないので、すべての棒に文字を付ける。
         if (step > 1 && !isEven) return;
         const isCalendarStep = perYear === undefined ? /^[125]0*$/.test(String(step)) : perYear % step === 0 || step % perYear === 0;
         if (!isCalendarStep || (isEven && count / step > MAX_TIME_TICKS)) continue;
-        const indexes = [...all.keys()].filter((index) => (index - anchor) % step === 0);
+        const first = anchor % step;
+        const indexes = Array.from({ length: Math.ceil((count - first) / step) }, (_, index) => first + index * step);
         // 目盛りが 1 つでは、ほかの期間を読み取れない。
         if (step > 1 && indexes.length < 2) break;
         for (const texts of forms) yield label(indexes, texts);
