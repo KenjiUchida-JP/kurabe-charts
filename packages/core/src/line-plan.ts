@@ -78,6 +78,11 @@ const placeCutMarks = (
     return marks;
 };
 
+// この相対差は計算の丸め誤差（0.3 と 0.1 + 0.2 など）であり、刻むと同じ数値の目盛りが並ぶ。
+const ROUNDING_NOISE = 1e-13;
+/** Differences below this cannot be stepped through with distinct numbers. */
+export const SMALLEST_RANGE = 1e-300;
+
 /** Lowest and highest value to show, widened around a single value so that it does not lie on an edge. */
 export const valueExtent = (stretches: readonly (readonly PresentPoint[])[]): [number, number] => {
     let minimum = Infinity;
@@ -88,8 +93,9 @@ export const valueExtent = (stretches: readonly (readonly PresentPoint[])[]): [n
             maximum = Math.max(maximum, value);
         }
     }
-    if (minimum === maximum) {
-        const padding = Math.abs(minimum) * 0.1 || 1;
+    const magnitude = Math.max(Math.abs(minimum), Math.abs(maximum));
+    if (minimum <= maximum && maximum - minimum <= magnitude * ROUNDING_NOISE + SMALLEST_RANGE) {
+        const padding = magnitude > SMALLEST_RANGE ? Math.abs(minimum) * 0.1 : 1;
         minimum -= padding;
         maximum += padding;
     }

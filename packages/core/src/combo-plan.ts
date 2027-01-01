@@ -13,7 +13,7 @@ import {
 } from './chart-plan.js';
 import { shareTicks, type Extent } from './combo-axes.js';
 import type { ComboChartOptions, ComboSeries, ValueAxisSide } from './combo-options.js';
-import { listTimeLabels, periodOf, placeLine, valueExtent, type LineMarks } from './line-plan.js';
+import { listTimeLabels, periodOf, placeLine, SMALLEST_RANGE, valueExtent, type LineMarks } from './line-plan.js';
 import { splitIntoStretches, type PresentPoint } from './line-segments.js';
 import { assignStyles, type StyleAssignment } from './series-style.js';
 import { shorten } from './shorten.js';
@@ -61,7 +61,7 @@ const extentOf = (
     const values = [...barValues, ...stretches.flatMap((stretch) => stretch.map(({ value }) => value))];
     const lowest = values.reduce((minimum, value) => Math.min(minimum, value), 0);
     const highest = values.reduce((maximum, value) => Math.max(maximum, value), 0);
-    return [lowest, highest === lowest ? 1 : highest];
+    return highest - lowest < SMALLEST_RANGE ? [0, 1] : [lowest, highest];
 };
 
 const planAxes = (left: Extent | undefined, right: Extent | undefined, top: number, bottom: number): ValueAxes => {

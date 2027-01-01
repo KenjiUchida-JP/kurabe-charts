@@ -283,6 +283,26 @@ for (const variant of variants) {
         await expect(page.locator('#chart [data-point-of="margin"]')).toHaveCount(11);
     });
 
+    test(`${variant.name}: the edge around a line over bars takes the background color that the application sets`, async ({ page }) => {
+        const chart = new ChartPage(page);
+        await chart.open(variant);
+        await chart.chooseData('combo-margin');
+        await chart.setShowPoints(true);
+        const edges = () =>
+            page.locator('#chart [data-halo-of="margin"], #chart [data-point-of="margin"]').evaluateAll((marks) => [...new Set(marks.map((mark) => getComputedStyle(mark).stroke))]);
+        const background = await page.evaluate(() => {
+            const probe = document.body.appendChild(document.createElement('div'));
+            probe.style.color = 'Canvas';
+            const color = getComputedStyle(probe).color;
+            probe.remove();
+            return color;
+        });
+
+        expect(await edges()).toEqual([background]);
+        await page.addStyleTag({ content: 'main { --kurabe-chart-background: rgb(10, 20, 30); }' });
+        expect(await edges()).toEqual(['rgb(10, 20, 30)']);
+    });
+
     test(`${variant.name}: changing between the kinds of charts leaves one chart`, async ({ page }) => {
         const chart = new ChartPage(page);
         await chart.open(variant);

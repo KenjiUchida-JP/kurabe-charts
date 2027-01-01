@@ -378,3 +378,12 @@ describe('planLineChart', () => {
         expect(planLineChart(options, size, measureText)).toEqual(planLineChart(options, size, measureText));
     });
 });
+
+describe('values that differ only by rounding', () => {
+    it('are shown as one value, with a different label on every grid line', () => {
+        const ticks = labels(planLineChart(monthly([0.3, 0.1 + 0.2, 0.3]), size, measureText).valueTicks);
+
+        expect(new Set(ticks).size).toBe(ticks.length);
+        expect(Math.max(...ticks.map((label) => label.length))).toBeLessThan(8);
+    });
+});

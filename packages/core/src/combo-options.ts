@@ -36,8 +36,9 @@ export interface ComboChartOptions {
     readonly rightValueAxis?: ValueAxisOptions;
     readonly timeAxis?: TimeAxisOptions;
     /**
-     * The calendar period, in UTC, that each row stands for. Bars and points of the same month or year then share a place,
-     * whatever their times are, and a line is cut wherever a period has no row. Each series has at most one row per period.
+     * The calendar period, in UTC, that each row stands for. A line is cut wherever a period has no row, and each series has
+     * at most one row per period. In a chart with bars, bars and points of the same month or year then share a place,
+     * whatever their times are. Lines without bars are placed by their times also with it.
      * Without it, a chart with bars has a place for every different time of its bars, and every value of a line must be at
      * one of these times. A chart with lines only places them by their times, as a line chart does.
      */

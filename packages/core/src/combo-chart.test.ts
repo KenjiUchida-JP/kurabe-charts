@@ -66,7 +66,8 @@ describe('createComboChart', () => {
         createComboChart(container, chartOf([sales, margin]));
         const halo = find('[data-halo-of="margin"]');
 
-        expect(halo.getAttribute('stroke')).toBe('Canvas');
+        // The application can set the color of its background, where it differs from the one of the browser.
+        expect((halo as SVGElement).style.stroke).toBe('var(--kurabe-chart-background, Canvas)');
         expect(halo.getAttribute('d')).toBe(find('[data-series-id="margin"]').getAttribute('d'));
         expect(order('[data-halo-of="margin"]')).toBeGreaterThan(order('[data-series-id="sales"]'));
         expect(order('[data-halo-of="margin"]')).toBeLessThan(order('[data-series-id="margin"]'));

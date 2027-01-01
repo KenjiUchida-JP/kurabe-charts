@@ -178,6 +178,29 @@ describe('the two value axes', () => {
         expect(plan.zeroY).toBeCloseTo(scaleOf(plan.rightTicks)(0), 6);
     });
 
+    it.each([
+        ['differ only by rounding', [0.3, 0.1 + 0.2, 0.3]],
+        ['are too close to zero to tell apart', [0, 1e-320, 0]],
+    ])('labels each grid line differently when the values of a line %s', (_, ratios) => {
+        for (const series of [[barsOn('left', months), lineOn('right', monthly(ratios))], [lineOn('right', monthly(ratios))]]) {
+            const labels = planOf(series).rightTicks.map(({ label }) => label);
+
+            expect(new Set(labels).size).toBe(labels.length);
+            expect(Math.max(...labels.map((label) => label.length))).toBeLessThan(8);
+        }
+    });
+
+    it('does not fail for bars that are too close to zero to tell apart', () => {
+        expect(() => planOf([barsOn('left', monthly([0, 1e-320])), lineOn('right', monthly([1, 2]))])).not.toThrow();
+    });
+
+    it('still shows a small difference between large values', () => {
+        const plan = planOf([barsOn('left', months), lineOn('right', monthly([1e12, 1e12 + 500, 1e12]))], {}, 704, true);
+        const [first, second] = verticesOf(lineOf(plan).path);
+
+        expect((first?.y ?? 0) - (second?.y ?? 0)).toBeGreaterThan(50);
+    });
+
     it('shows both units, and drops neither when the chart is narrow', () => {
         const plan = planOf([barsOn('left', months), lineOn('right', months)], {}, 160);
 

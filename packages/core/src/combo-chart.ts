@@ -12,6 +12,14 @@ const FLAT_BAR_HEIGHT = 3;
 /** Width of the band of background around a line, and around a symbol, that separates them from the bars. */
 const HALO_WIDTH = 5;
 const SYMBOL_HALO_WIDTH = 3;
+/** The background of the browser. An application with another background sets the variable on the container or above it. */
+const HALO_COLOR = 'var(--kurabe-chart-background, Canvas)';
+
+// `style` の指定は CSP で止められないように、属性ではなくプロパティで設定する。
+const edged = <Element extends SVGElement>(element: Element): Element => {
+    element.style.stroke = HALO_COLOR;
+    return element;
+};
 
 /** Middle of a stroke of 1 px along the end of a bar that is away from zero: the bottom of a negative value, else the top. */
 const valueEndOf = ({ y, height }: Bar, zeroY: number): number => (y < zeroY - 0.01 ? y + 0.5 : y + height - 0.5);
@@ -42,7 +50,11 @@ const COMBO_CHART: ChartKind<ComboChartOptions, ComboPlan> = {
         const lines = series.filter((item) => item.type === 'line');
         const hasBars = bars.some((item) => item.bars.length > 0);
         // 棒の色は線の色と明るさが近いので、背景の色の縁を付けて、白黒でも線を読めるようにする。
-        const symbolHalo: Attributes = hasBars ? { stroke: 'Canvas', 'stroke-width': SYMBOL_HALO_WIDTH, 'paint-order': 'stroke' } : {};
+        const symbolHalo: Attributes = hasBars ? { 'stroke-width': SYMBOL_HALO_WIDTH, 'paint-order': 'stroke' } : {};
+        const drawLineSymbol: typeof drawSymbol = (...args) => {
+            const symbol = drawSymbol(...args);
+            return hasBars ? edged(symbol) : symbol;
+        };
 
         return [
             ...(periodTicks.length > 0
@@ -72,14 +84,15 @@ const COMBO_CHART: ChartKind<ComboChartOptions, ComboPlan> = {
             ...bars.flatMap(({ id, bars: own, style }) => drawBars(draw, style, own, { 'data-series-id': id })),
             ...(hasBars
                 ? lines.map(({ id, path }) =>
-                      draw('path', {
-                          d: path,
-                          fill: 'none',
-                          stroke: 'Canvas',
-                          'stroke-width': HALO_WIDTH,
-                          'stroke-linejoin': 'round',
-                          'data-halo-of': id,
-                      }),
+                      edged(
+                          draw('path', {
+                              d: path,
+                              fill: 'none',
+                              'stroke-width': HALO_WIDTH,
+                              'stroke-linejoin': 'round',
+                              'data-halo-of': id,
+                          }),
+                      ),
                   )
                 : []),
             // 縁が棒の端に重なると棒が短く見えて値を読み違えるので、値の端を縁の上に描き直す。
@@ -101,11 +114,11 @@ const COMBO_CHART: ChartKind<ComboChartOptions, ComboPlan> = {
             }),
             ...lines.flatMap(({ id, cutMarks }) => (cutMarks.length > 0 ? [drawCutMarks(draw, cutMarks, { 'data-cut-of': id })] : [])),
             ...lines.flatMap(({ id, points, style }) =>
-                points.map(({ x, y }) => drawSymbol(draw, style, x, y, { ...symbolHalo, 'data-point-of': id })),
+                points.map(({ x, y }) => drawLineSymbol(draw, style, x, y, { ...symbolHalo, 'data-point-of': id })),
             ),
             // 孤立した値は線で位置を読み取れないので、ほかの系列に隠れないように、最後に描く。
             ...lines.flatMap(({ id, isolated, style }) =>
-                isolated.map(({ x, y }) => drawSymbol(draw, style, x, y, { ...symbolHalo, 'data-isolated-of': id })),
+                isolated.map(({ x, y }) => drawLineSymbol(draw, style, x, y, { ...symbolHalo, 'data-isolated-of': id })),
             ),
         ];
     },
