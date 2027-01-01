@@ -85,6 +85,17 @@ const session = (id: string, scale: number): Session => ({
             ],
             growth: { heapBytesPerCycle: 204.8, heapBytesTotal: 2048, countsChanged: true, growing: true },
         },
+        {
+            variant: 'core',
+            dataset: 'months1200',
+            cycleMode: 'normal',
+            thresholdBytes: 1024,
+            checkpoints: [
+                { cycles: 0, heap: 2048, nodes: 50, listeners: 4 },
+                { cycles: 10, heap: 2048, nodes: 50, listeners: 4 },
+            ],
+            growth: { heapBytesPerCycle: 0, heapBytesTotal: 0, countsChanged: false, growing: false },
+        },
     ],
 });
 
@@ -166,7 +177,7 @@ describe('judgeBudget', () => {
     it('fails memory that grew, and does not judge the run that keeps the chart on purpose', () => {
         const [kept] = session('a', 1).memory;
         if (!kept) throw new Error('the fixture has a memory result');
-        expect(judgeBudget(session('a', 1)).some(({ item }) => item.includes('heap growth'))).toBe(false);
+        expect(judgeBudget(session('a', 1)).filter(({ item }) => item.includes('heap growth')).map(({ value, ok }) => [value, ok])).toEqual([['0.0 KiB', true]]);
         const grown = { ...kept, cycleMode: 'normal' as const, growth: { ...kept.growth, heapBytesTotal: budget.heapGrowthBytes, countsChanged: false } };
         expect(over({ ...session('a', 1), memory: [grown] }).join('\n')).toContain('heap growth');
     });
@@ -259,6 +270,22 @@ describe('the limits that the maintainer agreed on', () => {
     });
 });
 
+describe('memory that was not measured', () => {
+    it('fails a chart whose time was measured without a run of drawing and removing', () => {
+        const base = session('a', 1);
+        const onPurposeOnly = { ...base, memory: base.memory.filter(({ cycleMode }) => cycleMode === 'retain') };
+        expect(judgeBudget(onPurposeOnly).filter(({ ok }) => ok === false).map(({ item, value }) => [item, value])).toEqual([
+            ['core, months1200: heap growth, nodes and listeners', 'not measured'],
+        ]);
+    });
+
+    it('expects the memory of each variant whose time was measured', () => {
+        const base = session('a', 1);
+        const both = { ...base, timing: [timing(1), { ...timing(1), variant: 'react' as const }] };
+        expect(overItems(judgeBudget(both))).toEqual(['react, months1200: heap growth, nodes and listeners']);
+    });
+});
+
 describe('the limit on the time between frames while the tooltip is used', () => {
     it('fails each condition above 20 ms', () => {
         expect(overItems(judgeBudget(measured('bars7x10', { interval: 20.1 })))).toEqual([
@@ -272,7 +299,7 @@ describe('the limit on the time between frames while the tooltip is used', () =>
         expect(overItems(judgeBudget(measured('points100k', { interval: 100.1 })))).toHaveLength(2);
     });
 
-    const missing = (session: Session) => judgeBudget(session).filter(({ value }) => value === 'not measured');
+    const missing = (session: Session) => judgeBudget(session).filter(({ item, value }) => item.includes('tooltip') && value === 'not measured');
 
     it('fails a chart that the pointer was not moved over', () => {
         const verdicts = missing({ ...session('a', 1), tooltip: [] });

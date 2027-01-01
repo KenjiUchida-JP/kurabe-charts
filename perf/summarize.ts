@@ -375,16 +375,24 @@ export const judgeBudget = (session: Session): Verdict[] => {
             judge(`${name}: tooltip, ${conditionName(rate)}, frame interval p95`, p95(intervals), limitOf(budget.tooltipIntervalMs, dataset));
         }
     }
-    for (const result of session.memory.filter(({ cycleMode }) => cycleMode === 'normal')) {
+    const heapJudged = (dataset: string): boolean => (budget.heapDatasets as readonly string[]).includes(dataset);
+    const heapLimit = `${kib(budget.heapGrowthBytes)}, no change`;
+    const removed = session.memory.filter(({ cycleMode }) => cycleMode === 'normal');
+    for (const result of removed) {
         const { heapBytesTotal, countsChanged } = result.growth;
-        const agreed = (budget.heapDatasets as readonly string[]).includes(result.dataset);
+        const agreed = heapJudged(result.dataset);
         verdicts.push({
             item: `${result.variant}, ${result.dataset}: after ${String(result.checkpoints.at(-1)?.cycles)} cycles, heap growth, nodes and listeners`,
             value: `${kib(heapBytesTotal)}${countsChanged ? ', nodes or listeners changed' : ''}`,
-            limit: agreed ? `${kib(budget.heapGrowthBytes)}, no change` : NOT_AGREED,
+            limit: agreed ? heapLimit : NOT_AGREED,
             // Nodes and listeners that are left behind are a defect, with or without a limit on the heap.
             ok: countsChanged ? false : agreed ? heapBytesTotal < budget.heapGrowthBytes : undefined,
         });
+    }
+    // The memory is measured in Chromium only, for every chart and variant whose time is measured there.
+    for (const { browser, variant, dataset } of session.timing) {
+        if (browser !== 'chromium' || !heapJudged(dataset) || removed.some((result) => result.variant === variant && result.dataset === dataset)) continue;
+        verdicts.push({ item: `${variant}, ${dataset}: heap growth, nodes and listeners`, value: 'not measured', limit: heapLimit, ok: false });
     }
     const { core, react, bar, combo, sparkline } = session.sizes;
     const sizes = { line: { core: core.added, react: react.added }, ...(bar && { bar }), ...(combo && { combo }), ...(sparkline && { sparkline }) };
