@@ -49,6 +49,11 @@ export interface ComboChartOptions {
      */
     readonly showPoints?: boolean;
     /**
+     * Shows the exact values of the time under the pointer, and lets the keyboard move between the times.
+     * The chart can then be focused with the Tab key. Defaults to `true`.
+     */
+    readonly tooltip?: boolean;
+    /**
      * Width in CSS pixels. It throws when the bars, the lines and the axis labels do not fit.
      * Without it, the chart takes the width of the container and follows it until the chart is destroyed.
      * It becomes wider than the container if the bars, the axis labels or the legend need more room.

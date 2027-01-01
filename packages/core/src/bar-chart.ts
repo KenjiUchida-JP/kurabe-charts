@@ -1,5 +1,5 @@
 import { assertBarChartOptions, type BarChartOptions } from './bar-options.js';
-import { LEGEND_BAR_SIZE, planBarChart, type Bar, type BarPlan } from './bar-plan.js';
+import { barStops, LEGEND_BAR_SIZE, planBarChart, type Bar, type BarPlan } from './bar-plan.js';
 import { texturePath } from './bar-texture.js';
 import { drawRule, mountChart, type Attributes, type Chart, type ChartKind, type Draw } from './mount-chart.js';
 import type { SeriesStyle } from './series-style.js';
@@ -29,6 +29,7 @@ export const drawBarSample = (draw: Draw, style: SeriesStyle, x: number, middle:
 const BAR_CHART: ChartKind<BarChartOptions, BarPlan> = {
     assertOptions: assertBarChartOptions,
     plan: planBarChart,
+    stops: barStops,
     drawMarks: (draw, { plot, zeroY, periodTicks, series }) => [
         draw('path', {
             d: periodTicks.map((x) => `M${String(x)},${String(plot.bottom)}v3`).join(''),

@@ -97,7 +97,6 @@ const added = async (entry: string, alias: Readonly<Record<string, string>> = {}
 
 const d3Alias = () => ({
     'd3-scale': packageFile('packages/core', 'd3-scale'),
-    'd3-shape': packageFile('packages/core', 'd3-shape'),
 });
 
 export interface AddedSizes extends Readonly<Record<ChartName, Readonly<Record<PackageName, AddedSize>>>> {

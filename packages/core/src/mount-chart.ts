@@ -1,6 +1,9 @@
 import { invalidSetting } from './chart-options.js';
 import { LABEL_FONT_SIZE, type ChartPlan, type ChartSize, type MeasureText } from './chart-plan.js';
 import { assignStyles, type SeriesStyle, type StyleAssignment } from './series-style.js';
+import type { Stops } from './stops.js';
+import { selfAndAncestors } from './surroundings.js';
+import { createTooltip } from './tooltip.js';
 
 /** A chart on the page. */
 export interface Chart<Options> {
@@ -63,6 +66,7 @@ interface MountOptions {
     readonly series: readonly { readonly id: string }[];
     readonly width?: number;
     readonly height?: number;
+    readonly tooltip?: boolean;
 }
 
 /** What a kind of chart does on its own. */
@@ -70,6 +74,8 @@ export interface ChartKind<Options, Plan extends ChartPlan<unknown>> {
     readonly assertOptions: (options: Options) => void;
     readonly plan: (options: Options, size: ChartSize, measureText: MeasureText, styles: StyleAssignment) => Plan;
     readonly drawMarks: (draw: Draw, plan: Plan) => SVGElement[];
+    /** Finds the places to select in a plan with a value. */
+    readonly stops: (options: Options, plan: Plan) => Stops;
     /** Draws what stands above the plot besides the names and the unit, also in the empty state. */
     readonly drawHeadings?: (draw: Draw, plan: Plan) => SVGElement[];
     /** Says what the chart shows to readers who cannot see it. By default, the names of the series and the unit. */
@@ -164,6 +170,7 @@ export const mountChart = <Options extends MountOptions, Plan extends ChartPlan<
     let styles = releasedStyles.get(container) ?? new Map<string, number>();
     /** Width of the container at the last drawing, or `undefined` while a fixed width is used. */
     let measuredWidth: number | undefined;
+    const tooltip = createTooltip(svg, drawElement, (series) => kind.drawSample(drawElement, series.style, 0, 6, series));
 
     const measureText: MeasureText = (text, font) => {
         const probe = drawElement('text', FONTS[font], text);
@@ -176,10 +183,26 @@ export const mountChart = <Options extends MountOptions, Plan extends ChartPlan<
     /** Measures the container without the current drawing, which could hold it open. */
     const measureContainer = (): number => {
         const previousWidth = svg.getAttribute('width');
+        // Scrolling areas shrink without the drawing, and the browser does not move their positions back.
+        // Nothing was drawn before the first measurement, so there is nothing to keep then.
+        const scrolled = (previousWidth === null ? [] : selfAndAncestors(container))
+            .filter((element) => element.scrollLeft || element.scrollTop)
+            .map((element) => ({ element, left: element.scrollLeft, top: element.scrollTop }));
         svg.setAttribute('width', '0');
         const width = availableWidth(container);
         if (previousWidth !== null) svg.setAttribute('width', previousWidth);
+        for (const { element, left, top } of scrolled) {
+            if (element.scrollLeft !== left || element.scrollTop !== top) element.scrollTo({ left, top, behavior: 'instant' });
+        }
         return width;
+    };
+
+    /** The room for a fixed width, and the width that the container had with the drawing when it was found. */
+    let fixedRoom: { readonly room: number; readonly seen: number } | undefined;
+    // It is found again only when the container has another width, because measuring can move what is around it.
+    const roomOfFixedWidth = (): number => {
+        if (fixedRoom?.seen !== availableWidth(container)) fixedRoom = { room: measureContainer(), seen: availableWidth(container) };
+        return fixedRoom.room;
     };
 
     const draw = (next: Options): void => {
@@ -201,6 +224,9 @@ export const mountChart = <Options extends MountOptions, Plan extends ChartPlan<
         svg.setAttribute('height', String(size.height));
         svg.setAttribute('aria-label', (kind.describe ?? describePlan)(plan));
         svg.replaceChildren(...drawPlan(drawElement, plan, kind));
+        const hasTooltip = next.tooltip !== false && plan.emptyMessage === undefined;
+        tooltip.connect(hasTooltip ? { plan, stops: () => kind.stops(next, plan) } : undefined);
+        if (hasTooltip) tooltip.fit(canWiden ? size.width : roomOfFixedWidth());
         current = next;
         styles = nextStyles;
         measuredWidth = canWiden ? size.width : undefined;
@@ -213,13 +239,19 @@ export const mountChart = <Options extends MountOptions, Plan extends ChartPlan<
     let frame: number | undefined;
     // Drawing never reports a new size by itself: the container is measured without the drawing,
     // and the chart is redrawn only when that width differs from the one it was drawn for.
+    // A chart of a fixed width is not redrawn, but what a swipe on it does depends on the width.
     const redrawIfResized = (): void => {
         frame = undefined;
-        if (destroyed || measuredWidth === undefined || measureContainer() === measuredWidth) return;
-        draw(current);
+        if (destroyed) return;
+        if (measuredWidth === undefined) tooltip.fit(roomOfFixedWidth());
+        else if (measureContainer() !== measuredWidth) {
+            draw(current);
+            return;
+        }
+        tooltip.follow();
     };
     const scheduleRedraw = (): void => {
-        if (view === null || frame !== undefined || measuredWidth === undefined) return;
+        if (view === null || frame !== undefined || (measuredWidth === undefined && current.tooltip === false)) return;
         frame = view.requestAnimationFrame(redrawIfResized);
     };
     const observer = typeof view?.ResizeObserver === 'function' ? new view.ResizeObserver(scheduleRedraw) : undefined;
@@ -237,6 +269,7 @@ export const mountChart = <Options extends MountOptions, Plan extends ChartPlan<
             observer?.disconnect();
             if (view !== null && frame !== undefined) view.cancelAnimationFrame(frame);
             frame = undefined;
+            tooltip.connect(undefined);
             svg.remove();
         },
     };

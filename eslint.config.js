@@ -43,7 +43,7 @@ export default defineConfig(
         },
     },
     // core は React や非公開のモジュールに依存させない。
-    restrictImports('core', ['d3-scale', 'd3-shape']),
+    restrictImports('core', ['d3-scale']),
     // 依存の向きは react → core に限り、core は公開された入口だけを使う。
     restrictImports('react', ['react', '@kurabe-charts/core']),
 );

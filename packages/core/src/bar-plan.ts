@@ -1,6 +1,5 @@
 import type { BarChartOptions, BarPoint, BarSeries } from './bar-options.js';
 import {
-    formatTimes,
     MAX_TIME_TICKS,
     planChart,
     planValueAxis,
@@ -12,6 +11,7 @@ import {
 } from './chart-plan.js';
 import { monthNumber, periodNumber } from './observation-interval.js';
 import { assignStyles, type StyleAssignment } from './series-style.js';
+import { createStops, exactLabels, type Mark, type Stops } from './stops.js';
 
 export interface Bar {
     readonly x: number;
@@ -52,6 +52,12 @@ const MAX_PERIODS = 5000;
 /** The places along the time axis, from left to right. Each holds the bars of one period and has the same width. */
 export interface Periods {
     readonly indexOf: (time: Date) => number;
+    /** Identifies the period of a time in every drawing: the number of its month or year with an interval, else the time. */
+    readonly keyOf: (time: Date) => number;
+    /** The keys of all places, from left to right. */
+    readonly keys: () => readonly number[];
+    /** What a series without a row in a period has there: with an interval the value is missing, else nothing is known. */
+    readonly absent: null | undefined;
     /** Ways to write the periods, from the most to the least preferred. */
     readonly forms: readonly (readonly string[])[];
     /** Whether the period of a bar between two labels can be counted from them, so that labels may be left out. */
@@ -98,6 +104,9 @@ export const periodsOf = (series: readonly Pick<BarSeries, 'data'>[], interval: 
         });
         return {
             indexOf: (time) => periodNumber(time, interval) - first,
+            keyOf: (time) => periodNumber(time, interval),
+            keys: () => labels.map((_, index) => first + index),
+            absent: null,
             forms: [labels],
             isEven: true,
             perYear: interval === 'month' ? 12 : undefined,
@@ -107,9 +116,8 @@ export const periodsOf = (series: readonly Pick<BarSeries, 'data'>[], interval: 
     const instants = [...new Set(times.map((time) => time.getTime()))].sort((a, b) => a - b);
     const indexes = new Map(instants.map((instant, index) => [instant, index]));
     const dates = instants.map((instant) => new Date(instant));
-    const exact = formatTimes(dates);
     // 1 つの時刻を年や月だけで書くと、その期間全体の値に見える。
-    if (dates.length === 1 && (exact[0]?.length ?? 0) < 10) exact[0] = dates[0]?.toISOString().slice(0, 10) ?? '';
+    const exact = exactLabels(dates);
     const months = dates.map(monthNumber);
     const hasOwnMonths = dates.length > 1 && new Set(months).size === dates.length;
     // 文字は UTC の日付なので、月を数えられるのは、UTC の月が等しい間隔で並ぶときだけである。
@@ -119,6 +127,9 @@ export const periodsOf = (series: readonly Pick<BarSeries, 'data'>[], interval: 
     const isShortDistance = sameDistance(instants) && (instants[1] ?? 0) - (instants[0] ?? 0) <= SHORTEST_MONTH;
     return {
         indexOf: (time) => indexes.get(time.getTime()) ?? 0,
+        keyOf: (time) => time.getTime(),
+        keys: () => instants,
+        absent: undefined,
         forms: hasOwnMonths && (exact[0]?.length ?? 0) > 7 ? [exact, dates.map(toMonthLabel)] : [exact],
         isEven: isCalendar || isShortDistance,
         perYear: perYear > 1 && Number.isInteger(perYear) ? perYear : undefined,
@@ -180,6 +191,39 @@ export const placeBars = (
     });
 };
 
+/** One place for every period of a chart with bars. */
+export const periodStops = (
+    series: readonly Pick<BarSeries, 'data'>[],
+    { keys, keyOf, absent, forms }: Periods,
+    x: (position: number) => number,
+    mark: (series: number, index: number, value: number) => Mark | undefined,
+): Stops =>
+    createStops(series, {
+        keys: keys(),
+        keyOf,
+        absent,
+        labels: forms[0] ?? [],
+        x: (index) => x(index + 0.5),
+        width: x(1) - x(0),
+        mark,
+    });
+
+/** What the plan and the places to select both follow from. */
+const prepare = ({ series, observationInterval }: BarChartOptions) => {
+    const values = series.flatMap(({ data }) => data.flatMap(({ value }) => value ?? []));
+    // 値がなければ軸を描かないので、離れた日付があっても、期間の場所を用意せずに空の状態を示す。
+    const periods = periodsOf(values.length === 0 ? [] : series, observationInterval);
+    const lowest = values.reduce((minimum, value) => Math.min(minimum, value), 0);
+    const highest = values.reduce((maximum, value) => Math.max(maximum, value), 0);
+    return { periods, count: periods.forms[0]?.length ?? 0, extent: [lowest, highest === lowest ? 1 : highest] as const };
+};
+
+/** The places of a bar chart that was planned with these options and has a value. */
+export const barStops = (options: BarChartOptions, { plot }: BarPlan): Stops => {
+    const { periods, count } = prepare(options);
+    return periodStops(options.series, periods, timeScale(plot, count), () => undefined);
+};
+
 /** Decides every position and label of the chart. It does not touch the DOM. */
 export const planBarChart = (
     options: BarChartOptions,
@@ -187,15 +231,8 @@ export const planBarChart = (
     measureText: MeasureText,
     styles: StyleAssignment = assignStyles(options.series, new Map()),
 ): BarPlan => {
-    const { series, observationInterval } = options;
-    const values = series.flatMap(({ data }) => data.flatMap(({ value }) => value ?? []));
-    // 値がなければ軸を描かないので、離れた日付があっても、期間の場所を用意せずに空の状態を示す。
-    const periods = periodsOf(values.length === 0 ? [] : series, observationInterval);
-    const count = periods.forms[0]?.length ?? 0;
-    const lowest = values.reduce((minimum, value) => Math.min(minimum, value), 0);
-    const highest = values.reduce((maximum, value) => Math.max(maximum, value), 0);
-
-    const extent = [lowest, highest === lowest ? 1 : highest] as const;
+    const { series } = options;
+    const { periods, count, extent } = prepare(options);
 
     const plan = planChart<BarMarks>(options, size, measureText, styles, {
         subject: 'the bars next to their labels',

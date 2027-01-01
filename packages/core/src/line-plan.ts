@@ -1,10 +1,10 @@
 import { scaleUtc } from 'd3-scale';
-import { line } from 'd3-shape';
 import {
     formatTimes,
     MAX_TIME_TICKS,
     planChart,
     planValueAxis,
+    timeScale,
     type ChartPlan,
     type ChartSize,
     type MeasureText,
@@ -13,6 +13,7 @@ import {
 import type { LineChartOptions, LineSeries } from './line-options.js';
 import { splitIntoStretches, type PresentPoint } from './line-segments.js';
 import { assignStyles, type StyleAssignment } from './series-style.js';
+import { timeStops, type Stops } from './stops.js';
 
 /** What is drawn for the values of one series. */
 export interface LineMarks {
@@ -189,6 +190,12 @@ export function* listTimeLabels({
     for (const labels of shortenEnds(start, end)) yield at(ends, labels);
 }
 
+// 小数 3 桁に丸めて、パスの文字列を短くする。
+const round = (coordinate: number): number => Math.round(coordinate * 1000) / 1000;
+
+const pathThrough = (points: readonly { readonly x: number; readonly y: number }[]): string =>
+    points.map(({ x, y }, index) => `${index === 0 ? 'M' : 'L'}${String(round(x))},${String(round(y))}`).join('');
+
 /** What is drawn for the stretches of one line, at the places that `x` gives to the times and `y` to the values. */
 export const placeLine = (
     stretches: readonly (readonly PresentPoint[])[],
@@ -197,20 +204,33 @@ export const placeLine = (
     showPoints: boolean,
 ): LineMarks => {
     const place = ({ time, value }: PresentPoint) => ({ x: x(time), y: y(value) });
-    const drawLine = line<PresentPoint>()
-        .x(({ time }) => x(time))
-        .y(({ value }) => y(value));
     // 一部だけ省くと、印のない位置に観測値がないように見えるので、系列のすべての値で判断する。
     const marksAll = showPoints && haveRoom(stretches, (point) => place(point).x);
     return {
         points: marksAll ? stretches.filter((stretch) => stretch.length > 1).flat().map(place) : [],
         path: stretches
             .filter((stretch) => stretch.length > 1)
-            .map((stretch) => drawLine(stretch) ?? '')
+            .map((stretch) => pathThrough(stretch.map(place)))
             .join(''),
         isolated: stretches.filter((stretch) => stretch.length === 1).map(([only]) => place(only as PresentPoint)),
         cutMarks: placeCutMarks(stretches, place),
     };
+};
+
+/** What the plan and the places to select both follow from. */
+const prepare = ({ series, observationInterval }: LineChartOptions) => {
+    const stretchesOf = series.map(({ data, breakBefore }) => splitIntoStretches(data, observationInterval, breakBefore));
+    const period = periodOf(series);
+    const start = period.start.getTime();
+    return { stretchesOf, period, start, timeLength: period.end.getTime() - start, extent: valueExtent(stretchesOf.flat()) };
+};
+
+/** The places of a line chart that was planned with these options and has a value. */
+export const lineStops = (options: LineChartOptions, { plot }: LinePlan): Stops => {
+    const { start, timeLength, extent } = prepare(options);
+    const x = timeScale(plot, timeLength);
+    const { scale } = planValueAxis(extent, plot.top, plot.bottom);
+    return timeStops(options.series, (time) => x(time - start), (_, value) => scale(value));
 };
 
 /** Decides every position and label of the chart. It does not touch the DOM. */
@@ -220,19 +240,15 @@ export const planLineChart = (
     measureText: MeasureText,
     styles: StyleAssignment = assignStyles(options.series, new Map()),
 ): LinePlan => {
-    const { series, observationInterval, showPoints = false } = options;
-    const stretchesOf = series.map(({ data, breakBefore }) => splitIntoStretches(data, observationInterval, breakBefore));
-    const period = periodOf(series);
-    const start = period.start.getTime();
-
-    const extent = valueExtent(stretchesOf.flat());
+    const { showPoints = false } = options;
+    const { stretchesOf, period, start, timeLength, extent } = prepare(options);
 
     return planChart(options, size, measureText, styles, {
         subject: 'the line next to its labels',
         legendTextX: () => LEGEND_TEXT_X,
         hasValue: stretchesOf.map((stretches) => stretches.length > 0),
         planValues: (top, bottom) => planValueAxis(extent, top, bottom),
-        timeLength: period.end.getTime() - start,
+        timeLength,
         listTimeLabels: () => listTimeLabels(period),
         planMarks: (index, x, y) => placeLine(stretchesOf[index] ?? [], (time) => x(time.getTime() - start), y, showPoints),
     });

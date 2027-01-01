@@ -8,6 +8,8 @@ export interface BarChartProps {
     readonly valueAxis: BarChartOptions['valueAxis'];
     readonly timeAxis?: BarChartOptions['timeAxis'] | undefined;
     readonly observationInterval?: BarChartOptions['observationInterval'] | undefined;
+    /** Shows the exact values under the pointer and for the keyboard. Defaults to `true`. */
+    readonly tooltip?: boolean | undefined;
     /** Omit it to follow the width of the parent element. */
     readonly width?: number | undefined;
     readonly height?: number | undefined;

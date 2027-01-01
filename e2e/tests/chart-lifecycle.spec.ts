@@ -134,6 +134,39 @@ for (const variant of variants) {
             }
         });
 
+        test('removing the chart while its tooltip is open leaves nothing behind', async ({ page }) => {
+            const chart = new ChartPage(page);
+            await chart.open(variant);
+            const tooltip = page.locator('[data-kurabe-tooltip]');
+            // The controls would take the focus and close the tooltip, so the button is clicked from the page.
+            const toggle = async () => {
+                await page.evaluate(() => document.querySelector<HTMLElement>('#toggle')?.click());
+                await chart.settle();
+            };
+            const open = async () => {
+                await chart.svg.focus();
+                await page.keyboard.press('ArrowLeft');
+                await expect(tooltip).toHaveCount(1);
+            };
+            await toggle();
+            const removed = await count(chart);
+            await toggle();
+            const shown = await count(chart);
+            await open();
+            expect((await count(chart)).listeners, 'the open tooltip listens to the page').toBeGreaterThan(shown.listeners);
+            await page.keyboard.press('Escape');
+            expect(await count(chart), 'closed again').toEqual(shown);
+
+            for (let cycle = 1; cycle <= 5; cycle += 1) {
+                await open();
+                await toggle();
+                await expect(tooltip).toHaveCount(0);
+                expect(await count(chart), `removed with an open tooltip, cycle ${String(cycle)}`).toEqual(removed);
+                await toggle();
+                expect(await count(chart), `shown again, cycle ${String(cycle)}`).toEqual(shown);
+            }
+        });
+
         test('a removed chart does not follow the width, and one that is shown again does', async ({ page }) => {
             const chart = new ChartPage(page);
             await chart.open(variant);
