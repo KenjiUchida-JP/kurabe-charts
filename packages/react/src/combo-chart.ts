@@ -13,6 +13,8 @@ export interface ComboChartProps {
     readonly observationInterval?: ComboChartOptions['observationInterval'] | undefined;
     /** Marks every value of the lines with the symbol of its series. Defaults to `false`. */
     readonly showPoints?: boolean | undefined;
+    /** Shows the exact values under the pointer and for the keyboard. Defaults to `true`. */
+    readonly tooltip?: boolean | undefined;
     /** Omit it to follow the width of the parent element. */
     readonly width?: number | undefined;
     readonly height?: number | undefined;

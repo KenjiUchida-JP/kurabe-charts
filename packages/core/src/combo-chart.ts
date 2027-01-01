@@ -1,7 +1,7 @@
 import { drawBars, drawBarSample } from './bar-chart.js';
 import type { Bar } from './bar-plan.js';
 import { assertComboChartOptions, type ComboChartOptions } from './combo-options.js';
-import { planComboChart, type ComboPlan } from './combo-plan.js';
+import { comboStops, planComboChart, type ComboPlan } from './combo-plan.js';
 import { drawCutMarks, drawLineSample, drawPath, drawSymbol } from './line-chart.js';
 import { drawRule, mountChart, UNIT_FONT, type Attributes, type Chart, type ChartKind } from './mount-chart.js';
 
@@ -37,6 +37,7 @@ const describeCombo = ({ series, unit, rightUnit, emptyMessage }: ComboPlan): st
 const COMBO_CHART: ChartKind<ComboChartOptions, ComboPlan> = {
     assertOptions: assertComboChartOptions,
     plan: planComboChart,
+    stops: comboStops,
     describe: describeCombo,
     drawHeadings: (draw, { width, unitY, rightUnit, rightUnitLabel }) => {
         if (!rightUnitLabel) return [];

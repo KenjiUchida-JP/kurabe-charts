@@ -1,5 +1,5 @@
 import { scaleLinear } from 'd3-scale';
-import { listPeriodLabels, minBarPlotWidth, periodsOf, placeBars, type Bar } from './bar-plan.js';
+import { listPeriodLabels, minBarPlotWidth, periodsOf, periodStops, placeBars, type Bar } from './bar-plan.js';
 import {
     planChart,
     planValueAxis,
@@ -17,6 +17,7 @@ import { listTimeLabels, periodOf, placeLine, SMALLEST_RANGE, valueExtent, type 
 import { splitIntoStretches, type PresentPoint } from './line-segments.js';
 import { assignStyles, type StyleAssignment } from './series-style.js';
 import { shorten } from './shorten.js';
+import { timeStops, type Stops } from './stops.js';
 
 /** What is drawn for the values of one series, by the way it is drawn. */
 export type ComboMarks = { readonly axis: ValueAxisSide } & (
@@ -93,14 +94,8 @@ const planAxes = (left: Extent | undefined, right: Extent | undefined, top: numb
     };
 };
 
-/** Decides every position and label of the chart. It does not touch the DOM. */
-export const planComboChart = (
-    options: ComboChartOptions,
-    size: ChartSize,
-    measureText: MeasureText,
-    styles: StyleAssignment = assignStyles(options.series, new Map()),
-): ComboPlan => {
-    const { series, valueAxis, rightValueAxis, observationInterval, showPoints = false } = options;
+/** What the plan and the places to select both follow from. */
+const prepare = ({ series, observationInterval }: ComboChartOptions) => {
     const barSeries = series.filter((item) => item.type === 'bar');
     const stretchesOf = series.map((item) =>
         item.type === 'line' ? splitIntoStretches(item.data, observationInterval, item.breakBefore) : [],
@@ -121,6 +116,31 @@ export const planComboChart = (
     const left = extentOf(series, stretchesOf, 'left');
     const right = extentOf(series, stretchesOf, 'right');
     const planValues = (top: number, bottom: number) => planAxes(left, right, top, bottom);
+    return { barSeries, stretchesOf, hasValue, periods, periodCount, observed, start, timeLength, positionOf, planValues };
+};
+
+/** The places of a combined chart that was planned with these options and has a value. */
+export const comboStops = (options: ComboChartOptions, { plot }: ComboPlan): Stops => {
+    const { series } = options;
+    const { periods, start, timeLength, planValues } = prepare(options);
+    const x = timeScale(plot, timeLength);
+    const { leftScale, rightScale } = planValues(plot.top, plot.bottom);
+    const yOf = (index: number, value: number) => ((series[index] as ComboSeries).axis === 'left' ? leftScale : rightScale)(value);
+    if (!periods) return timeStops(series, (time) => x(time - start), yOf);
+    return periodStops(series, periods, x, (item, index, value) =>
+        (series[item] as ComboSeries).type === 'line' ? { x: x(index + 0.5), y: yOf(item, value) } : undefined,
+    );
+};
+
+/** Decides every position and label of the chart. It does not touch the DOM. */
+export const planComboChart = (
+    options: ComboChartOptions,
+    size: ChartSize,
+    measureText: MeasureText,
+    styles: StyleAssignment = assignStyles(options.series, new Map()),
+): ComboPlan => {
+    const { series, valueAxis, rightValueAxis, showPoints = false } = options;
+    const { barSeries, stretchesOf, hasValue, periods, periodCount, observed, timeLength, positionOf, planValues } = prepare(options);
 
     const plan = planChart<object>(options, size, measureText, styles, {
         subject: 'the chart next to its labels',

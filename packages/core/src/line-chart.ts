@@ -1,4 +1,4 @@
-import { planLineChart, type LinePlan } from './line-plan.js';
+import { lineStops, planLineChart, type LinePlan } from './line-plan.js';
 import { assertLineChartOptions, type LineChartOptions } from './line-options.js';
 import { mountChart, type Attributes, type Chart, type ChartKind, type Draw } from './mount-chart.js';
 import type { SeriesStyle } from './series-style.js';
@@ -52,6 +52,7 @@ export const drawLineSample = (draw: Draw, style: SeriesStyle, x: number, middle
 const LINE_CHART: ChartKind<LineChartOptions, LinePlan> = {
     assertOptions: assertLineChartOptions,
     plan: planLineChart,
+    stops: lineStops,
     drawMarks: (draw, { series }) => [
         ...series.map(({ id, path, style }) => drawPath(draw, style, path, { 'data-series-id': id })),
         ...series.flatMap(({ id, points, style }) =>

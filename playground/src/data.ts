@@ -413,6 +413,8 @@ export interface Settings {
     readonly labelOrientation: LabelOrientation;
     /** Whether a chart with lines marks every value of them. */
     readonly showPoints: boolean;
+    /** Whether the values of a selected time can be read. */
+    readonly tooltip: boolean;
 }
 
 /** The options of the chart to draw, with its kind. */
@@ -421,11 +423,12 @@ export type ChartChoice =
     | { readonly chart: 'bar'; readonly options: BarChartOptions }
     | { readonly chart: 'combo'; readonly options: ComboChartOptions };
 
-export const chooseChart = ({ key, name, color, arrangement, labelOrientation, showPoints }: Settings): ChartChoice => {
+export const chooseChart = ({ key, name, color, arrangement, labelOrientation, showPoints, tooltip }: Settings): ChartChoice => {
     const dataset = datasets[key];
     const shared = {
         valueAxis: { unit: dataset.unit },
         ...(labelOrientation === 'slanted' && { timeAxis: { labelOrientation } }),
+        ...(!tooltip && { tooltip }),
     };
     /** Applies the name, the color and the arrangement that were chosen to the series of any kind of chart. */
     const arrange = <Series extends { readonly name: string }>(series: readonly Series[]): readonly Series[] => {

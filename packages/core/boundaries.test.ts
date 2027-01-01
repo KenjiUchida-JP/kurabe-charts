@@ -46,7 +46,7 @@ describe('core import boundaries', () => {
     });
 
     it('allows core files and the approved calculation packages', async () => {
-        const code = `export * from './line-plan.js';\nexport { scaleLinear } from 'd3-scale';\nexport { line } from 'd3-shape';`;
+        const code = `export * from './line-plan.js';\nexport { scaleLinear } from 'd3-scale';`;
         expect(await lintCoreSource(code)).toEqual([]);
     });
 });

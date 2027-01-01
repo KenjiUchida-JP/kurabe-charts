@@ -21,6 +21,7 @@ export const useChart = <ChartOptions extends Options>(
         timeAxis,
         observationInterval,
         showPoints,
+        tooltip,
         width,
         height,
     }: PropsOf<ChartOptions> & { readonly rightValueAxis?: ComboChartOptions['rightValueAxis'] | undefined; readonly showPoints?: boolean | undefined },
@@ -39,12 +40,13 @@ export const useChart = <ChartOptions extends Options>(
             ...(timeAxis !== undefined && { timeAxis }),
             ...(observationInterval !== undefined && { observationInterval }),
             ...(showPoints !== undefined && { showPoints }),
+            ...(tooltip !== undefined && { tooltip }),
             ...(width !== undefined && { width }),
             ...(height !== undefined && { height }),
         } as ChartOptions;
         if (chartRef.current === null) chartRef.current = create(container, options);
         else chartRef.current.update(options);
-    }, [create, series, valueAxis, rightValueAxis, timeAxis, observationInterval, showPoints, width, height]);
+    }, [create, series, valueAxis, rightValueAxis, timeAxis, observationInterval, showPoints, tooltip, width, height]);
 
     // Strict Mode and Offscreen run this cleanup and then draw again, so the chart is created by the effect above.
     useLayoutEffect(

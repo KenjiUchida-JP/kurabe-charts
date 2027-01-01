@@ -143,7 +143,7 @@ export interface OptionRules {
 /** Checks values that may come from outside TypeScript, before anything is drawn. */
 export const assertChartOptions = (options: unknown, { marks, intervals, intervalFix }: OptionRules): void => {
     if (!isRecord(options)) throw invalidSetting('options', 'an object', options, 'Pass { series, valueAxis }.');
-    const { series, valueAxis, timeAxis, observationInterval, width, height } = options;
+    const { series, valueAxis, timeAxis, observationInterval, width, height, tooltip } = options;
     const interval = intervals.find((known) => known === observationInterval);
     if (observationInterval !== undefined && interval === undefined) {
         const expected = intervals.map((known) => `"${known}"`).join(' or ');
@@ -156,4 +156,7 @@ export const assertChartOptions = (options: unknown, { marks, intervals, interva
     assertTimeAxis(timeAxis);
     assertLength('width', width);
     assertLength('height', height);
+    if (tooltip !== undefined && typeof tooltip !== 'boolean') {
+        throw invalidSetting('tooltip', 'a boolean', tooltip, 'Pass false to turn the tooltip off, or omit it.');
+    }
 };

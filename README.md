@@ -233,6 +233,26 @@ createComboChart(document.querySelector('#chart')!, {
 - When every series of one axis has no value, that axis shows its unit but no numbers, and the other one can be read as usual.
 - `id`, `name`, `color`, the limit of seven series, `timeAxis`, `width`, `height` and the empty state work as in the line and bar charts. Stacked bars are not supported.
 
+## Reading exact values
+
+Line, bar and combined charts have a tooltip with the exact values of one time. It shows the time in UTC and, for every series, the sample from the legend, the name, the value and the unit. A band behind the bars of a period, or a line through a time with rings on the values, shows which place is selected. The tooltip is on by default. Pass `tooltip: false` (`tooltip={false}` in React) to turn it off.
+
+| Input | Show and move | Close |
+| --- | --- | --- |
+| Mouse | Move the pointer over the chart. | Move the pointer away, or press Escape. |
+| Touch | Tap the chart, or drag sideways. A vertical swipe scrolls the page. | Touch the page outside the chart, or swipe up or down. |
+| Keyboard | Move to the chart with Tab. Left and Right go one time back or forward, Page Up and Page Down a tenth of the times, and Home and End to the first and the last. | Press Escape, or leave the chart with Tab. |
+
+- Values are written with all the digits that the number has, so `0.1 + 0.2` reads `0.30000000000000004`. Thousands are grouped with commas and negative values start with "−", as on the value axis. Very large numbers (from 1e21) and very small ones (below 0.000001) use the exponent form. Number formats cannot be set yet.
+- **missing** stands for a value that is `null`. In a chart with bars and `observationInterval`, it also stands for a period without a row.
+- **not observed** stands for a series without a row at the selected time. A value of another time is never shown in its place.
+- A chart with bars lets you select every period that has a place. A line chart, and a combined chart without bars, let you select every time that has a row in any series, including rows with `null`. A month without any row cannot be selected there.
+- Names and units are always shown as text. HTML in them is not interpreted.
+- Each chart with a tooltip and a value can be focused, which adds one Tab stop per chart. On a page with many charts, such as one in every row of a table, turn the tooltip off where it is not needed.
+- The values are not announced to screen readers yet.
+- The tooltip stays inside the window, also from a container with `overflow: hidden`. In a chart that is wider than its container, a sideways swipe scrolls instead of moving the tooltip; a tap still selects.
+- The tooltip uses the `Canvas` and `CanvasText` colors of the browser. If you set `--kurabe-chart-background`, it uses that background and the text color of the chart.
+
 ## Using the charts in React
 
 `@kurabe-charts/react` needs React 19, which your app provides. `LineChart` takes the same settings as `createLineChart`, `BarChart` as `createBarChart`, and `ComboChart` as `createComboChart`. Changing the props redraws the chart, and removing the component removes the chart. On the server they render an empty `div`, and the browser draws the chart after the first render. It is not published to npm yet either.

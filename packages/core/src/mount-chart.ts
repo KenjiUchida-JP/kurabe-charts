@@ -1,6 +1,8 @@
 import { invalidSetting } from './chart-options.js';
 import { LABEL_FONT_SIZE, type ChartPlan, type ChartSize, type MeasureText } from './chart-plan.js';
 import { assignStyles, type SeriesStyle, type StyleAssignment } from './series-style.js';
+import type { Stops } from './stops.js';
+import { createTooltip } from './tooltip.js';
 
 /** A chart on the page. */
 export interface Chart<Options> {
@@ -63,6 +65,7 @@ interface MountOptions {
     readonly series: readonly { readonly id: string }[];
     readonly width?: number;
     readonly height?: number;
+    readonly tooltip?: boolean;
 }
 
 /** What a kind of chart does on its own. */
@@ -70,6 +73,8 @@ export interface ChartKind<Options, Plan extends ChartPlan<unknown>> {
     readonly assertOptions: (options: Options) => void;
     readonly plan: (options: Options, size: ChartSize, measureText: MeasureText, styles: StyleAssignment) => Plan;
     readonly drawMarks: (draw: Draw, plan: Plan) => SVGElement[];
+    /** Finds the places to select in a plan with a value. */
+    readonly stops: (options: Options, plan: Plan) => Stops;
     /** Draws what stands above the plot besides the names and the unit, also in the empty state. */
     readonly drawHeadings?: (draw: Draw, plan: Plan) => SVGElement[];
     /** Says what the chart shows to readers who cannot see it. By default, the names of the series and the unit. */
@@ -164,6 +169,7 @@ export const mountChart = <Options extends MountOptions, Plan extends ChartPlan<
     let styles = releasedStyles.get(container) ?? new Map<string, number>();
     /** Width of the container at the last drawing, or `undefined` while a fixed width is used. */
     let measuredWidth: number | undefined;
+    const tooltip = createTooltip(svg, drawElement, (series) => kind.drawSample(drawElement, series.style, 0, 6, series));
 
     const measureText: MeasureText = (text, font) => {
         const probe = drawElement('text', FONTS[font], text);
@@ -201,6 +207,15 @@ export const mountChart = <Options extends MountOptions, Plan extends ChartPlan<
         svg.setAttribute('height', String(size.height));
         svg.setAttribute('aria-label', (kind.describe ?? describePlan)(plan));
         svg.replaceChildren(...drawPlan(drawElement, plan, kind));
+        tooltip.connect(
+            next.tooltip === false || plan.emptyMessage !== undefined
+                ? undefined
+                : {
+                      plan,
+                      stops: () => kind.stops(next, plan),
+                      isWider: plan.width > (canWiden ? size.width : measureContainer()),
+                  },
+        );
         current = next;
         styles = nextStyles;
         measuredWidth = canWiden ? size.width : undefined;
@@ -237,6 +252,7 @@ export const mountChart = <Options extends MountOptions, Plan extends ChartPlan<
             observer?.disconnect();
             if (view !== null && frame !== undefined) view.cancelAnimationFrame(frame);
             frame = undefined;
+            tooltip.connect(undefined);
             svg.remove();
         },
     };
