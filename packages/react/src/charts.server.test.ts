@@ -1,7 +1,7 @@
-import { createElement, StrictMode } from 'react';
+import { createElement, StrictMode, type FunctionComponent } from 'react';
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { BarChart, LineChart } from './index.js';
+import { BarChart, ComboChart, LineChart } from './index.js';
 
 const props = {
     series: [{ id: 'sales', name: 'Sales', data: [{ time: new Date(Date.UTC(2024, 0, 1)), value: 1 }] }],
@@ -11,7 +11,10 @@ const props = {
 describe.each([
     ['LineChart', LineChart],
     ['BarChart', BarChart],
-])('%s on the server', (_, Chart) => {
+    ['ComboChart', ComboChart],
+])('%s on the server', (_, component) => {
+    // The server does not read the props, so one set serves every chart, although their types differ.
+    const Chart = component as unknown as FunctionComponent<typeof props>;
     const chart = createElement(Chart, props);
 
     it('renders without a DOM, and leaves the drawing to the browser', () => {

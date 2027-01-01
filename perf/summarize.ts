@@ -191,6 +191,13 @@ export const sizeTable = (sizes: Sizes): string =>
                     kib(added.brotliBytes),
                 ];
             }),
+            // The packages are the same, so only what each chart adds to an application differs.
+            ...(['bar', 'combo'] as const).flatMap((chart) =>
+                (['core', 'react'] as const).flatMap((name) => {
+                    const added = sizes[chart]?.[name];
+                    return added ? [[`${name} (${chart} chart)`, '', '', '', '', kib(added.minifiedBytes), kib(added.gzipBytes), kib(added.brotliBytes)]] : [];
+                }),
+            ),
             ['(D3 functions only)', '', '', '', '', kib(sizes.d3Only.minifiedBytes), kib(sizes.d3Only.gzipBytes), kib(sizes.d3Only.brotliBytes)],
         ],
     );
@@ -235,7 +242,8 @@ export const judgeBudget = (session: Session): Verdict[] => {
             ok: heapBytesTotal < budget.heapGrowthBytes && !countsChanged,
         });
     }
-    for (const verdict of judgeSizes({ core: session.sizes.core.added, react: session.sizes.react.added })) {
+    const { core, react, bar, combo } = session.sizes;
+    for (const verdict of judgeSizes({ line: { core: core.added, react: react.added }, ...(bar && { bar }), ...(combo && { combo }) })) {
         verdicts.push({ item: `${verdict.name}: added to an app, gzip`, value: kib(verdict.gzipBytes), limit: kib(verdict.limitBytes), ok: verdict.ok });
     }
     return verdicts;

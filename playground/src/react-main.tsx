@@ -1,4 +1,4 @@
-import { BarChart, LineChart } from '@kurabe-charts/react';
+import { BarChart, ComboChart, LineChart } from '@kurabe-charts/react';
 import { Component, StrictMode, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { chooseChart, datasets, firstSeries, titleOf, type Arrangement, type DatasetKey, type LabelOrientation } from './data.js';
@@ -43,8 +43,10 @@ function App() {
     const chart =
         choice.chart === 'line' ? (
             <LineChart {...choice.options} series={broken ? breakValue(choice.options.series) : choice.options.series} />
-        ) : (
+        ) : choice.chart === 'bar' ? (
             <BarChart {...choice.options} series={broken ? breakValue(choice.options.series) : choice.options.series} />
+        ) : (
+            <ComboChart {...choice.options} series={broken ? breakValue(choice.options.series) : choice.options.series} />
         );
 
     return (

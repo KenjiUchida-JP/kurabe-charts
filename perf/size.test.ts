@@ -1,46 +1,64 @@
 import { describe, expect, it } from 'vitest';
 import { budget } from '../e2e/perf-budget.ts';
-import { checkSizes, judgeSizes } from './size.ts';
+import { checkSizes, judgeSizes, type ChartName } from './size.ts';
 
-const sizes = (core: number, react: number) => ({ core: { gzipBytes: core }, react: { gzipBytes: react } });
+const pair = (core: number, react: number) => ({ core: { gzipBytes: core }, react: { gzipBytes: react } });
 const limit = budget.sizeGzipBytes;
+const comboLimit = budget.comboSizeGzipBytes;
+const all = (overrides: Partial<Record<ChartName, ReturnType<typeof pair>>> = {}) => ({
+    line: pair(1, 1),
+    bar: pair(1, 1),
+    combo: pair(1, 1),
+    ...overrides,
+});
+const failed = (sizes: Parameters<typeof judgeSizes>[0]) => judgeSizes(sizes).filter(({ ok }) => !ok).map(({ name }) => name);
 
 describe('judgeSizes', () => {
     it('passes a size below the limit and a size equal to it', () => {
-        expect(judgeSizes(sizes(limit - 1, limit)).map(({ ok }) => ok)).toEqual([true, true]);
+        expect(failed(all({ line: pair(limit - 1, limit), bar: pair(limit, limit), combo: pair(comboLimit, comboLimit - 1) }))).toEqual([]);
     });
 
-    it('fails a size above the limit, for the package that is over', () => {
-        const [core, react] = judgeSizes(sizes(limit, limit + 1));
-        expect([core?.ok, react?.ok]).toEqual([true, false]);
-        expect(react?.message).toContain('over the limit');
+    it('fails a line or bar chart above 25 KiB', () => {
+        expect(failed(all({ line: pair(limit, limit + 1), bar: pair(limit + 1, limit) }))).toEqual(['react (line)', 'core (bar)']);
+    });
+
+    it('fails a combined chart above 30 KiB, and not one between 25 and 30 KiB', () => {
+        expect(failed(all({ combo: pair(comboLimit + 1, limit + 1) }))).toEqual(['core (combo)']);
+        expect(judgeSizes(all({ combo: pair(1, comboLimit + 1) })).find(({ ok }) => !ok)?.message).toContain('over the limit');
     });
 
     it('fails a size that was not measured', () => {
         for (const bad of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
-            expect(judgeSizes(sizes(bad, 1000))[0]?.ok, String(bad)).toBe(false);
+            expect(failed(all({ combo: pair(bad, 1000) })), String(bad)).toEqual(['core (combo)']);
         }
-        expect(judgeSizes(sizes(Number.NaN, 1000))[0]?.message).toContain('could not be measured');
+        expect(judgeSizes(all({ line: pair(Number.NaN, 1000) }))[0]?.message).toContain('could not be measured');
     });
 
-    it('uses a limit that is given', () => {
-        expect(judgeSizes(sizes(100, 101), 100).map(({ ok }) => ok)).toEqual([true, false]);
+    it('uses limits that are given', () => {
+        expect(judgeSizes({ line: pair(100, 101) }, { line: 100, bar: 100, combo: 100 }).map(({ ok }) => ok)).toEqual([true, false]);
     });
 
-    it('limits what a package adds to 25 KiB, which the maintainer agreed on', () => {
+    it('limits what a package adds to the sizes that the maintainer agreed on', () => {
         expect(limit).toBe(25 * 1024);
+        expect(comboLimit).toBe(30 * 1024);
     });
 });
 
 describe('checkSizes', () => {
-    it('exits with 0 when both are within the limit', async () => {
-        expect((await checkSizes(() => Promise.resolve(sizes(limit, 1)))).exitCode).toBe(0);
+    it('exits with 0 when every chart is within its limit', async () => {
+        expect((await checkSizes(() => Promise.resolve(all({ line: pair(limit, 1), combo: pair(comboLimit, 1) })))).exitCode).toBe(0);
     });
 
-    it('exits with 1 when one is over the limit', async () => {
-        const result = await checkSizes(() => Promise.resolve(sizes(1, limit + 1)));
+    it.each<ChartName>(['line', 'bar', 'combo'])('exits with 1 when the %s chart is over its limit', async (chart) => {
+        const result = await checkSizes(() => Promise.resolve(all({ [chart]: pair(1, comboLimit + 1) })));
         expect(result.exitCode).toBe(1);
-        expect(result.lines.join('\n')).toContain('NG: react');
+        expect(result.lines.join('\n')).toContain(`NG: react (${chart})`);
+    });
+
+    it('exits with 1 when a chart was not measured at all', async () => {
+        const result = await checkSizes(() => Promise.resolve({ line: pair(1, 1), bar: pair(1, 1) }));
+        expect(result.exitCode).toBe(1);
+        expect(result.lines.join('\n')).toContain('could not be measured');
     });
 
     it('exits with 1 when the measurement throws', async () => {

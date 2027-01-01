@@ -1,5 +1,5 @@
 import { invalidSetting } from './chart-options.js';
-import { LABEL_FONT_SIZE, type ChartPlan, type ChartSize, type MeasureText, type SeriesPlan } from './chart-plan.js';
+import { LABEL_FONT_SIZE, type ChartPlan, type ChartSize, type MeasureText } from './chart-plan.js';
 import { assignStyles, type SeriesStyle, type StyleAssignment } from './series-style.js';
 
 /** A chart on the page. */
@@ -15,7 +15,7 @@ const FALLBACK_WIDTH = 640;
 const MIN_AUTOMATIC_WIDTH = 160;
 const DEFAULT_HEIGHT = 320;
 const TITLE_FONT = { 'font-size': 14, 'font-weight': 600 };
-const UNIT_FONT = { 'font-size': 11 };
+export const UNIT_FONT = { 'font-size': 11 };
 const FONTS = { label: {}, title: TITLE_FONT, unit: UNIT_FONT };
 
 /**
@@ -70,8 +70,12 @@ export interface ChartKind<Options, Plan extends ChartPlan<unknown>> {
     readonly assertOptions: (options: Options) => void;
     readonly plan: (options: Options, size: ChartSize, measureText: MeasureText, styles: StyleAssignment) => Plan;
     readonly drawMarks: (draw: Draw, plan: Plan) => SVGElement[];
+    /** Draws what stands above the plot besides the names and the unit, also in the empty state. */
+    readonly drawHeadings?: (draw: Draw, plan: Plan) => SVGElement[];
+    /** Says what the chart shows to readers who cannot see it. By default, the names of the series and the unit. */
+    readonly describe?: (plan: Plan) => string;
     /** Draws how a series looks at the start of its entry in the legend. */
-    readonly drawSample: (draw: Draw, style: SeriesStyle, x: number, middle: number) => SVGElement[];
+    readonly drawSample: (draw: Draw, style: SeriesStyle, x: number, middle: number, series: Plan['series'][number]) => SVGElement[];
 }
 
 export const drawRule = (draw: Draw, x1: number, y1: number, x2: number, y2: number, opacity: number): SVGElement =>
@@ -80,7 +84,7 @@ export const drawRule = (draw: Draw, x1: number, y1: number, x2: number, y2: num
 const drawPlan = <Options, Plan extends ChartPlan<unknown>>(
     draw: Draw,
     plan: Plan,
-    { drawMarks, drawSample }: ChartKind<Options, Plan>,
+    { drawMarks, drawHeadings, drawSample }: ChartKind<Options, Plan>,
 ): SVGElement[] => {
     const { plot } = plan;
     const text = (attributes: Attributes, content: string) => draw('text', { fill: 'currentColor', ...attributes }, content);
@@ -89,19 +93,21 @@ const drawPlan = <Options, Plan extends ChartPlan<unknown>>(
         if (content !== fullText) element.append(draw('title', {}, fullText));
         return element;
     };
-    const drawName = ({ id, name, label, labelAt: { x, y }, style }: SeriesPlan) => {
+    const drawName = (series: Plan['series'][number]) => {
+        const { id, name, label, labelAt: { x, y }, textX, style } = series;
         if (!plan.hasLegend) return heading({ x, y, ...TITLE_FONT }, label, name);
         const entry = draw('g', { 'data-legend-of': id });
         entry.append(
-            ...drawSample(draw, style, x, y - LABEL_FONT_SIZE / 3),
-            heading({ x: x + plan.legendTextX, y }, label, label.startsWith(name) ? label : name),
+            ...drawSample(draw, style, x, y - LABEL_FONT_SIZE / 3, series),
+            heading({ x: x + textX, y }, label, label.startsWith(name) ? label : name),
         );
         return entry;
     };
 
     const headings = [
         ...plan.series.map(drawName),
-        heading({ x: 0, y: plan.unitY, ...UNIT_FONT }, plan.unitLabel, `(${plan.unit})`),
+        ...(plan.unitLabel ? [heading({ x: 0, y: plan.unitY, ...UNIT_FONT }, plan.unitLabel, `(${plan.unit})`)] : []),
+        ...(drawHeadings?.(draw, plan) ?? []),
     ];
     if (plan.emptyMessage !== undefined) {
         const message = text(
@@ -115,7 +121,7 @@ const drawPlan = <Options, Plan extends ChartPlan<unknown>>(
         ...headings,
         ...plan.valueTicks.flatMap(({ position, label }) => [
             drawRule(draw, plot.left, position, plot.right, position, 0.15),
-            text({ x: plot.left - 8, y: position, 'text-anchor': 'end', 'dominant-baseline': 'middle' }, label),
+            ...(label ? [text({ x: plot.left - 8, y: position, 'text-anchor': 'end', 'dominant-baseline': 'middle' }, label)] : []),
         ]),
         drawRule(draw, plot.left, plot.bottom, plot.right, plot.bottom, 0.6),
         ...plan.timeTicks.flatMap(({ position, label }) => {
@@ -193,7 +199,7 @@ export const mountChart = <Options extends MountOptions, Plan extends ChartPlan<
 
         svg.setAttribute('width', String(plan.width));
         svg.setAttribute('height', String(size.height));
-        svg.setAttribute('aria-label', describePlan(plan));
+        svg.setAttribute('aria-label', (kind.describe ?? describePlan)(plan));
         svg.replaceChildren(...drawPlan(drawElement, plan, kind));
         current = next;
         styles = nextStyles;

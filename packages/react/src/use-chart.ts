@@ -1,7 +1,7 @@
-import type { BarChartOptions, LineChartOptions } from '@kurabe-charts/core';
+import type { BarChartOptions, ComboChartOptions, LineChartOptions } from '@kurabe-charts/core';
 import { createElement, useLayoutEffect, useRef, type ReactElement } from 'react';
 
-type Options = LineChartOptions | BarChartOptions;
+type Options = LineChartOptions | BarChartOptions | ComboChartOptions;
 
 /** The options of a chart as props, where an optional one may also be `undefined`. */
 export type PropsOf<ChartOptions extends Options> = {
@@ -17,12 +17,13 @@ export const useChart = <ChartOptions extends Options>(
     {
         series,
         valueAxis,
+        rightValueAxis,
         timeAxis,
         observationInterval,
         showPoints,
         width,
         height,
-    }: PropsOf<ChartOptions> & { readonly showPoints?: boolean | undefined },
+    }: PropsOf<ChartOptions> & { readonly rightValueAxis?: ComboChartOptions['rightValueAxis'] | undefined; readonly showPoints?: boolean | undefined },
 ): ReactElement => {
     const containerRef = useRef<HTMLDivElement>(null);
     const chartRef = useRef<ReturnType<typeof create> | null>(null);
@@ -34,6 +35,7 @@ export const useChart = <ChartOptions extends Options>(
         const options = {
             series,
             valueAxis,
+            ...(rightValueAxis !== undefined && { rightValueAxis }),
             ...(timeAxis !== undefined && { timeAxis }),
             ...(observationInterval !== undefined && { observationInterval }),
             ...(showPoints !== undefined && { showPoints }),
@@ -42,7 +44,7 @@ export const useChart = <ChartOptions extends Options>(
         } as ChartOptions;
         if (chartRef.current === null) chartRef.current = create(container, options);
         else chartRef.current.update(options);
-    }, [create, series, valueAxis, timeAxis, observationInterval, showPoints, width, height]);
+    }, [create, series, valueAxis, rightValueAxis, timeAxis, observationInterval, showPoints, width, height]);
 
     // Strict Mode and Offscreen run this cleanup and then draw again, so the chart is created by the effect above.
     useLayoutEffect(

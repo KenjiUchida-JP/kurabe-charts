@@ -134,7 +134,7 @@ const assertSeries = (series: unknown, interval: Interval | undefined, marks: st
 /** What differs between the kinds of charts when their options are checked. */
 export interface OptionRules {
     /** What a series is drawn as. */
-    readonly marks: 'lines' | 'bars';
+    readonly marks: 'lines' | 'bars' | 'series';
     readonly intervals: readonly Interval[];
     /** How to fix an interval that is not one of them. */
     readonly intervalFix: string;

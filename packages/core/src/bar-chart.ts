@@ -10,7 +10,7 @@ export type BarChart = Chart<BarChartOptions>;
 const TEXTURED_FILL = 0.25;
 
 // 色を `color` で渡すと、`url()` のような色以外の値は使われず、解決できない色は文字の色になって棒が消えない。
-const drawBars = (draw: Draw, { color, texture }: SeriesStyle, bars: readonly Bar[], attributes: Attributes = {}): SVGElement[] => {
+export const drawBars = (draw: Draw, { color, texture }: SeriesStyle, bars: readonly Bar[], attributes: Attributes = {}): SVGElement[] => {
     const shape = bars
         .map(({ x, y, width, height }) => `M${String(x)},${String(y)}h${String(width)}v${String(height)}h${String(-width)}z`)
         .join('');
@@ -21,6 +21,10 @@ const drawBars = (draw: Draw, { color, texture }: SeriesStyle, bars: readonly Ba
         draw('path', { d: bars.map((bar) => texturePath(bar, texture)).join(''), color, fill: 'none', stroke: 'currentColor' }),
     ];
 };
+
+/** The square that stands for a series of bars in the legend. */
+export const drawBarSample = (draw: Draw, style: SeriesStyle, x: number, middle: number): SVGElement[] =>
+    drawBars(draw, style, [{ x, y: middle - LEGEND_BAR_SIZE / 2, width: LEGEND_BAR_SIZE, height: LEGEND_BAR_SIZE }]);
 
 const BAR_CHART: ChartKind<BarChartOptions, BarPlan> = {
     assertOptions: assertBarChartOptions,
@@ -35,8 +39,7 @@ const BAR_CHART: ChartKind<BarChartOptions, BarPlan> = {
         // 0 を表す印が隠れないように、0 の線の上に描く。
         ...series.flatMap(({ id, bars, style }) => drawBars(draw, style, bars, { 'data-series-id': id })),
     ],
-    drawSample: (draw, style, x, middle) =>
-        drawBars(draw, style, [{ x, y: middle - LEGEND_BAR_SIZE / 2, width: LEGEND_BAR_SIZE, height: LEGEND_BAR_SIZE }]),
+    drawSample: drawBarSample,
 };
 
 /**

@@ -1,4 +1,4 @@
-import { createBarChart, createLineChart, type BarChart, type LineChart } from '@kurabe-charts/core';
+import { createBarChart, createComboChart, createLineChart, type BarChart, type ComboChart, type LineChart } from '@kurabe-charts/core';
 import { chooseChart, firstSeries, type Arrangement, type DatasetKey, type LabelOrientation } from './data.js';
 
 const find = <T extends Element>(selector: string, type: new () => T): T => {
@@ -29,7 +29,10 @@ const currentChoice = () =>
         showPoints: pointsInput.checked,
     });
 
-type Shown = { readonly kind: 'line'; readonly chart: LineChart } | { readonly kind: 'bar'; readonly chart: BarChart };
+type Shown =
+    | { readonly kind: 'line'; readonly chart: LineChart }
+    | { readonly kind: 'bar'; readonly chart: BarChart }
+    | { readonly kind: 'combo'; readonly chart: ComboChart };
 
 let shown: Shown | undefined;
 
@@ -38,13 +41,16 @@ const show = () => {
     const choice = currentChoice();
     if (shown?.kind === 'line' && choice.chart === 'line') shown.chart.update(choice.options);
     else if (shown?.kind === 'bar' && choice.chart === 'bar') shown.chart.update(choice.options);
+    else if (shown?.kind === 'combo' && choice.chart === 'combo') shown.chart.update(choice.options);
     else {
         shown?.chart.destroy();
         shown = undefined;
         shown =
             choice.chart === 'line'
                 ? { kind: 'line', chart: createLineChart(container, choice.options) }
-                : { kind: 'bar', chart: createBarChart(container, choice.options) };
+                : choice.chart === 'bar'
+                  ? { kind: 'bar', chart: createBarChart(container, choice.options) }
+                  : { kind: 'combo', chart: createComboChart(container, choice.options) };
     }
 };
 

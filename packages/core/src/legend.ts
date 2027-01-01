@@ -2,12 +2,13 @@ import { shorten, shortenAmong } from './shorten.js';
 
 export const LEGEND_ROW_HEIGHT = 18;
 const ENTRY_GAP = 20;
-const NO_DATA = ' (no data)';
 
 interface LegendEntry {
     readonly name: string;
-    /** Adds a note to the name, which stays readable when the name is shortened. */
-    readonly showNoData: boolean;
+    /** Added to the name, and stays readable when the name is shortened. */
+    readonly note: string;
+    /** Start of the name, after the sample of how the series is drawn. */
+    readonly textX: number;
 }
 
 export interface Legend {
@@ -20,33 +21,31 @@ export interface Legend {
 
 /**
  * Places the entries from left to right, and starts a new row when the next one does not fit.
- * Each entry starts with a sample of how the series is drawn, and its name follows at `textX`.
+ * Each entry starts with a sample of how the series is drawn, and its name follows.
  */
 export const layoutLegend = (
     entries: readonly LegendEntry[],
     width: number,
-    textX: number,
     measure: (text: string) => number,
 ): Legend => {
-    const space = width - textX;
     // 注記は名前とつなげて測る。ブラウザは文字列の先頭の空白を幅に含めない。
-    const labelOf = (name: string, { showNoData }: LegendEntry) => (showNoData ? `${name}${NO_DATA}` : name);
+    const labelOf = (name: string, { note }: LegendEntry) => `${name}${note}`;
     const measureFor = (entry: LegendEntry) => (name: string) => measure(labelOf(name, entry));
-    const shortened = entries.map((entry) => shorten(entry.name, space, measureFor(entry)));
+    const shortened = entries.map((entry) => shorten(entry.name, width - entry.textX, measureFor(entry)));
     // 残った書き出しがほかの名前とも一致すると、どの系列か分からないので、代わりに違いの出る部分を残す。
     const names = entries.map((entry, index) => {
         const short = shortened[index] ?? '';
         const start = short.slice(0, -1);
         if (short === entry.name || start === '') return short;
         const lookalikes = entries.map(({ name }) => name).filter((name) => name !== entry.name && name.startsWith(start));
-        return lookalikes.length === 0 ? short : shortenAmong(entry.name, lookalikes, space, measureFor(entry));
+        return lookalikes.length === 0 ? short : shortenAmong(entry.name, lookalikes, width - entry.textX, measureFor(entry));
     });
 
     let right = 0;
     let row = 0;
     const items = entries.map((entry, index) => {
         const label = labelOf(names[index] ?? '', entry);
-        const entryWidth = textX + measure(label);
+        const entryWidth = entry.textX + measure(label);
         if (right > 0 && right + ENTRY_GAP + entryWidth > width) {
             row += 1;
             right = 0;
@@ -55,6 +54,6 @@ export const layoutLegend = (
         right = x + entryWidth;
         return { label, x, row };
     });
-    const minWidth = textX + Math.max(...entries.map((entry) => measureFor(entry)('…')));
+    const minWidth = Math.max(...entries.map((entry) => entry.textX + measureFor(entry)('…')));
     return { rows: row + 1, minWidth, items };
 };

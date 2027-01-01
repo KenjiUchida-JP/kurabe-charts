@@ -66,7 +66,7 @@ export interface LineChartOptions {
     readonly height?: number;
 }
 
-const assertBreaks = (setting: string, breakBefore: unknown): void => {
+export const assertBreaks = (setting: string, breakBefore: unknown): void => {
     if (breakBefore === undefined) return;
     if (!Array.isArray(breakBefore)) {
         throw invalidSetting(setting, 'an array', breakBefore, "Pass an array such as [new Date('2025-04-01')], or omit it.");

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { planBarChart, type BarPlan } from './bar-plan.js';
+import { planComboChart } from './combo-plan.js';
 
 /** Turns a local date and time in the zone into an instant. */
 const localTimeIn = (timeZone: string) => {
@@ -53,7 +54,7 @@ const INTERVALS: readonly (readonly [string, (start: number, index: number) => L
  * Reads the time of every bar from the text and the place of the labels alone, as a person does who counts the bars
  * between two labels. The texts are as precise as the reading: a month, or a date with its time.
  */
-const readBars = ({ timeTicks, periodTicks }: BarPlan): { read: string; precision: number }[] => {
+const readBars = ({ timeTicks, periodTicks }: Pick<BarPlan, 'timeTicks' | 'periodTicks'>): { read: string; precision: number }[] => {
     const labels = timeTicks.map(({ position, label }) => {
         const [year = '', month = '01', day = '01', hour = '00', minute = '00'] = label.split(/[- :]/);
         return {
@@ -106,6 +107,45 @@ describe('time of a bar without a label', () => {
 
                             expect(bars.map(({ read }) => read), `${String(count)} rows from ${String(times[0]?.toISOString())} at ${String(width)} px`).toEqual(actual);
                         }
+                    }
+                }
+            }
+        });
+    });
+});
+
+describe('time of a point of a line over bars', () => {
+    describe.each(['UTC', 'Asia/Tokyo', 'Europe/London', 'America/New_York'])('for dates made in %s', (zone) => {
+        const localTime = localTimeIn(zone);
+
+        it.each(INTERVALS)('is the time of the bar below it, and can be counted from the labels, for rows %s', (_, dateOf) => {
+            for (const start of [0, 2, 9]) {
+                for (const count of [4, 13, 30]) {
+                    const times = Array.from({ length: count }, (_, index) => localTime(...dateOf(start, index), 0));
+                    const data = times.map((time, index) => ({ time, value: index }));
+                    for (const width of [260, 700]) {
+                        const plan = planComboChart(
+                            {
+                                series: [
+                                    { type: 'bar', axis: 'left', id: 'a', name: 'A', data },
+                                    { type: 'line', axis: 'right', id: 'b', name: 'B', data },
+                                ],
+                                valueAxis: { unit: 'yen' },
+                                rightValueAxis: { unit: '%' },
+                            },
+                            { width, height: 320, canWiden: true },
+                            (text) => text.length * 7,
+                        );
+                        const bars = readBars(plan);
+                        const name = `${String(count)} rows from ${String(times[0]?.toISOString())} at ${String(width)} px`;
+                        const line = plan.series[1];
+                        const path = line?.type === 'line' ? line.path : '';
+                        const points = [...path.matchAll(/[ML](-?[\d.]+),/g)].map(([, x]) => Number(x));
+
+                        expect(points.map((x) => plan.periodTicks.findIndex((tick) => Math.abs(tick - x) < 0.01)), name).toEqual(times.map((_, index) => index));
+                        expect(bars.map(({ read }) => read), name).toEqual(
+                            times.map((time, index) => time.toISOString().replace('T', ' ').slice(0, bars[index]?.precision)),
+                        );
                     }
                 }
             }

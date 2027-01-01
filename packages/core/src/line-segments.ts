@@ -1,5 +1,5 @@
-import type { LinePoint, ObservationInterval } from './line-options.js';
-import { monthNumber } from './observation-interval.js';
+import type { LinePoint } from './line-options.js';
+import { periodNumber } from './observation-interval.js';
 
 /** A row whose value is present. */
 export interface PresentPoint {
@@ -9,12 +9,12 @@ export interface PresentPoint {
 
 /**
  * Splits the rows into unbroken stretches of the line.
- * A missing value ends a stretch. With a monthly interval, so does a month that has no row.
+ * A missing value ends a stretch. With an interval, so does a month or a year that has no row.
  * A new stretch also starts with the first row at or after each time of `breakBefore`.
  */
 export const splitIntoStretches = (
     data: readonly LinePoint[],
-    interval: ObservationInterval | undefined,
+    interval: 'month' | 'year' | undefined,
     breakBefore: readonly Date[] = [],
 ): PresentPoint[][] => {
     const breaks = breakBefore.map((time) => time.getTime()).sort((a, b) => a - b);
@@ -24,10 +24,10 @@ export const splitIntoStretches = (
     let previous: LinePoint | undefined;
 
     for (const point of data) {
-        const skipsMonth = interval === 'month' && previous !== undefined && monthNumber(point.time) - monthNumber(previous.time) > 1;
+        const skipsPeriod = interval !== undefined && previous !== undefined && periodNumber(point.time, interval) - periodNumber(previous.time, interval) > 1;
         let passesBreak = false;
         for (; (breaks[nextBreak] ?? Infinity) <= point.time.getTime(); nextBreak += 1) passesBreak = true;
-        if (point.value === null || skipsMonth || passesBreak) {
+        if (point.value === null || skipsPeriod || passesBreak) {
             if (current.length > 0) stretches.push(current);
             current = [];
         }

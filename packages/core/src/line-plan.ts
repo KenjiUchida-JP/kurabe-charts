@@ -1,6 +1,15 @@
 import { scaleUtc } from 'd3-scale';
 import { line } from 'd3-shape';
-import { formatTimes, MAX_TIME_TICKS, planChart, type ChartPlan, type ChartSize, type MeasureText, type TimeLabels } from './chart-plan.js';
+import {
+    formatTimes,
+    MAX_TIME_TICKS,
+    planChart,
+    planValueAxis,
+    type ChartPlan,
+    type ChartSize,
+    type MeasureText,
+    type TimeLabels,
+} from './chart-plan.js';
 import type { LineChartOptions, LineSeries } from './line-options.js';
 import { splitIntoStretches, type PresentPoint } from './line-segments.js';
 import { assignStyles, type StyleAssignment } from './series-style.js';
@@ -70,7 +79,7 @@ const placeCutMarks = (
 };
 
 /** Lowest and highest value to show, widened around a single value so that it does not lie on an edge. */
-const valueExtent = (stretches: readonly (readonly PresentPoint[])[]): [number, number] => {
+export const valueExtent = (stretches: readonly (readonly PresentPoint[])[]): [number, number] => {
     let minimum = Infinity;
     let maximum = -Infinity;
     for (const stretch of stretches) {
@@ -110,7 +119,7 @@ interface Period {
     readonly shortestInterval: number;
 }
 
-const periodOf = (series: readonly LineSeries[]): Period => {
+export const periodOf = (series: readonly Pick<LineSeries, 'data'>[]): Period => {
     let start = Infinity;
     let end = -Infinity;
     let shortestInterval = Infinity;
@@ -132,7 +141,7 @@ const periodOf = (series: readonly LineSeries[]): Period => {
 };
 
 /** Lists ways to label the time axis, from the most to the least preferred. */
-function* listTimeLabels({
+export function* listTimeLabels({
     start,
     end,
     times,
@@ -174,6 +183,30 @@ function* listTimeLabels({
     for (const labels of shortenEnds(start, end)) yield at(ends, labels);
 }
 
+/** What is drawn for the stretches of one line, at the places that `x` gives to the times and `y` to the values. */
+export const placeLine = (
+    stretches: readonly (readonly PresentPoint[])[],
+    x: (time: Date) => number,
+    y: (value: number) => number,
+    showPoints: boolean,
+): LineMarks => {
+    const place = ({ time, value }: PresentPoint) => ({ x: x(time), y: y(value) });
+    const drawLine = line<PresentPoint>()
+        .x(({ time }) => x(time))
+        .y(({ value }) => y(value));
+    // 一部だけ省くと、印のない位置に観測値がないように見えるので、系列のすべての値で判断する。
+    const marksAll = showPoints && haveRoom(stretches, (point) => place(point).x);
+    return {
+        points: marksAll ? stretches.filter((stretch) => stretch.length > 1).flat().map(place) : [],
+        path: stretches
+            .filter((stretch) => stretch.length > 1)
+            .map((stretch) => drawLine(stretch) ?? '')
+            .join(''),
+        isolated: stretches.filter((stretch) => stretch.length === 1).map(([only]) => place(only as PresentPoint)),
+        cutMarks: placeCutMarks(stretches, place),
+    };
+};
+
 /** Decides every position and label of the chart. It does not touch the DOM. */
 export const planLineChart = (
     options: LineChartOptions,
@@ -186,30 +219,15 @@ export const planLineChart = (
     const period = periodOf(series);
     const start = period.start.getTime();
 
+    const extent = valueExtent(stretchesOf.flat());
+
     return planChart(options, size, measureText, styles, {
         subject: 'the line next to its labels',
-        legendTextX: LEGEND_TEXT_X,
+        legendTextX: () => LEGEND_TEXT_X,
         hasValue: stretchesOf.map((stretches) => stretches.length > 0),
-        valueExtent: valueExtent(stretchesOf.flat()),
+        planValues: (top, bottom) => planValueAxis(extent, top, bottom),
         timeLength: period.end.getTime() - start,
         listTimeLabels: () => listTimeLabels(period),
-        planMarks: (index, x, y) => {
-            const stretches = stretchesOf[index] ?? [];
-            const place = ({ time, value }: PresentPoint) => ({ x: x(time.getTime() - start), y: y(value) });
-            const drawLine = line<PresentPoint>()
-                .x(({ time }) => x(time.getTime() - start))
-                .y(({ value }) => y(value));
-            // 一部だけ省くと、印のない位置に観測値がないように見えるので、系列のすべての値で判断する。
-            const marksAll = showPoints && haveRoom(stretches, (point) => place(point).x);
-            return {
-                points: marksAll ? stretches.filter((stretch) => stretch.length > 1).flat().map(place) : [],
-                path: stretches
-                    .filter((stretch) => stretch.length > 1)
-                    .map((stretch) => drawLine(stretch) ?? '')
-                    .join(''),
-                isolated: stretches.filter((stretch) => stretch.length === 1).map(([only]) => place(only as PresentPoint)),
-                cutMarks: placeCutMarks(stretches, place),
-            };
-        },
+        planMarks: (index, x, y) => placeLine(stretchesOf[index] ?? [], (time) => x(time.getTime() - start), y, showPoints),
     });
 };

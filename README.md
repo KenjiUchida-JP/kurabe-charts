@@ -4,7 +4,7 @@
 
 A TypeScript charting library for comparing values without misreading them. It aims to be general purpose, starting with charts for financial and time series comparisons.
 
-> **Status:** Early development. The core package and the React package can draw line charts and bar charts with up to seven series. There is no npm package yet.
+> **Status:** Early development. The core package and the React package can draw line charts, bar charts and combined charts of bars and lines with up to seven series. There is no npm package yet.
 
 ## Planned scope
 
@@ -182,9 +182,60 @@ createBarChart(document.querySelector('#chart')!, {
 - `id`, `name`, `color`, the legend, the limit of seven series, `width`, `height` and the empty state work as in the line chart. You cannot choose the textures. A bar is at least 2 px wide, so a chart with many bars becomes wider than a narrow container, and a chart with a fixed `width` throws an error that says how many pixels to add.
 - Stacked bars are not supported.
 
+## Drawing a combined chart
+
+Use a combined chart to compare values of different units over the same periods, such as amounts as bars and a ratio as a line. It has a value axis on each side. The legend says for every series which axis it is read from, such as "Revenue (left)" and "Margin (right)", also in grayscale.
+
+<!-- example: combo -->
+
+```ts
+import { createComboChart } from '@kurabe-charts/core';
+
+createComboChart(document.querySelector('#chart')!, {
+    series: [
+        {
+            type: 'bar',
+            axis: 'left',
+            id: 'revenue',
+            name: 'Revenue',
+            data: [
+                { time: new Date('2025-01-01'), value: 1200 },
+                { time: new Date('2025-02-01'), value: 1260 },
+                { time: new Date('2025-03-01'), value: 1230 },
+            ],
+        },
+        {
+            type: 'line',
+            axis: 'right',
+            id: 'margin',
+            name: 'Margin',
+            data: [
+                { time: new Date('2025-01-31'), value: 4.2 },
+                { time: new Date('2025-02-28'), value: -0.8 },
+                { time: new Date('2025-03-31'), value: 2.9 },
+            ],
+        },
+    ],
+    valueAxis: { unit: 'million yen' },
+    rightValueAxis: { unit: '%' },
+    observationInterval: 'month',
+});
+```
+
+- Each series has a `type`, `'bar'` or `'line'`, and an `axis`, `'left'` or `'right'`. Both are required. `valueAxis` is the left axis and `rightValueAxis` the right one, which is required when a series uses it. Any type can use any axis, and lines of two units can be drawn without bars. The legend is shown also for a single series.
+- Both axes share their grid lines, so every line across the chart can be read on both sides. **When both axes include zero, it is at the same height.** An axis with bars always includes zero. An axis with lines only shows the range of their values, as the line chart does, so it may not include zero, and its labels show the range. To make room for a shared zero, one axis may get negative labels although it has no negative value.
+- With bars, every period has a place of the same width, and a point of a line stands in the middle of the place of its period. The lines are not placed by their times.
+- With `observationInterval` (`'month'` or `'year'`, in UTC), rows of the same month or year share a place even if their days differ, as in the example. A line is cut at a period without a row, and each series may have one row per period.
+- Without `observationInterval`, every different time of the bars has a place, and every value of a line must be at one of these times. Otherwise the chart throws an error, because the value would stand next to its bar and look like the value of another period.
+- Make all dates the same way. The period is read in UTC, so a date made at local midnight east of UTC belongs to the day before.
+- Without bars, the lines are placed by their times, as in the line chart.
+- Missing values, `breakBefore`, `showPoints`, the symbols of values that stand alone and the slanted strokes at narrow cuts work as in the line chart, and missing values and zero are drawn as in the bar chart. A line over bars has a thin edge in the `Canvas` color, which is the background color of the browser for the [`color-scheme`](https://developer.mozilla.org/en-US/docs/Web/CSS/color-scheme) of the page, and the mark of a zero bar is drawn over the line.
+- When every series of one axis has no value, that axis shows its unit but no numbers, and the other one can be read as usual.
+- `id`, `name`, `color`, the limit of seven series, `timeAxis`, `width`, `height` and the empty state work as in the line and bar charts. Stacked bars are not supported.
+
 ## Using the charts in React
 
-`@kurabe-charts/react` needs React 19, which your app provides. `LineChart` takes the same settings as `createLineChart`, and `BarChart` takes the same settings as `createBarChart`. Changing the props redraws the chart, and removing the component removes the chart. On the server they render an empty `div`, and the browser draws the chart after the first render. It is not published to npm yet either.
+`@kurabe-charts/react` needs React 19, which your app provides. `LineChart` takes the same settings as `createLineChart`, `BarChart` as `createBarChart`, and `ComboChart` as `createComboChart`. Changing the props redraws the chart, and removing the component removes the chart. On the server they render an empty `div`, and the browser draws the chart after the first render. It is not published to npm yet either.
 
 <!-- example: react -->
 
@@ -206,8 +257,8 @@ const series = [
 export const Revenue = () => <LineChart series={series} valueAxis={{ unit: 'million yen' }} />;
 ```
 
-- The entry of the package starts with `'use client'`, so a Server Component, such as one in a framework that supports React Server Components, can import `LineChart` and `BarChart` directly. The props that a Server Component passes must be values that React can send to the browser: plain objects, arrays, strings, numbers, `null` and `Date` work, so `series`, `valueAxis` and `timeAxis` can be passed. Instances of classes, such as rows from some database libraries, and functions cannot. Convert them to plain objects first.
-- Define the `series`, `valueAxis` and `timeAxis` values outside the component, or keep them with `useMemo`. The chart is redrawn whenever one of the props is a new object.
+- The entry of the package starts with `'use client'`, so a Server Component, such as one in a framework that supports React Server Components, can import `LineChart`, `BarChart` and `ComboChart` directly. The props that a Server Component passes must be values that React can send to the browser: plain objects, arrays, strings, numbers, `null` and `Date` work, so `series`, `valueAxis`, `rightValueAxis` and `timeAxis` can be passed. Instances of classes, such as rows from some database libraries, and functions cannot. Convert them to plain objects first.
+- Define the `series`, `valueAxis`, `rightValueAxis` and `timeAxis` values outside the component, or keep them with `useMemo`. The chart is redrawn whenever one of the props is a new object.
 - Invalid props, such as a `NaN` value, throw an error when React commits the render. Put an error boundary above the chart to show a message. The boundary shows the message until it is reset, so reset it when the props change, for example by changing its `key`. A chart that was already drawn is removed with the error.
 
 ## Development

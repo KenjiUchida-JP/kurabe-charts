@@ -30,11 +30,18 @@ export interface AddedSize {
     readonly brotliBytes: number;
 }
 
+type PackageName = 'core' | 'react';
+/** The charts whose size in an application is measured, each by an application that uses nothing else. */
+export type ChartName = 'line' | 'bar' | 'combo';
+
 export interface Sizes {
     readonly core: { readonly published: PublishedSize; readonly added: AddedSize };
     readonly react: { readonly published: PublishedSize; readonly added: AddedSize };
-    /** The part of the added size that comes from the D3 functions that the chart uses. */
+    /** The part of the added size that comes from the D3 functions that the line chart uses. */
     readonly d3Only: AddedSize;
+    /** What is added by the charts other than the line chart. Sessions saved before they were measured have none. */
+    readonly bar?: Readonly<Record<PackageName, AddedSize>>;
+    readonly combo?: Readonly<Record<PackageName, AddedSize>>;
 }
 
 const filesIn = (folder: string): string[] =>
@@ -93,55 +100,80 @@ const d3Alias = () => ({
     'd3-shape': packageFile('packages/core', 'd3-shape'),
 });
 
+export interface AddedSizes extends Readonly<Record<ChartName, Readonly<Record<PackageName, AddedSize>>>> {
+    readonly d3Only: AddedSize;
+}
+
 /** What the packages add to an application. It is all that the size check needs, so it does not pack the packages. */
-export const measureAddedSizes = async (): Promise<{ readonly core: AddedSize; readonly react: AddedSize; readonly d3Only: AddedSize }> => ({
-    core: await added('core.ts'),
-    react: await added('react.ts'),
-    d3Only: await added('d3.ts', d3Alias()),
-});
+export const measureAddedSizes = async (): Promise<AddedSizes> => {
+    const both = async (chart: ChartName) => ({ core: await added(`${chart}-core.ts`), react: await added(`${chart}-react.ts`) });
+    return {
+        line: await both('line'),
+        bar: await both('bar'),
+        combo: await both('combo'),
+        d3Only: await added('d3.ts', d3Alias()),
+    };
+};
 
 export const measureSizes = async (): Promise<Sizes> => {
-    const sizes = await measureAddedSizes();
+    const { line, bar, combo, d3Only } = await measureAddedSizes();
     return {
-        core: { published: published('packages/core'), added: sizes.core },
-        react: { published: published('packages/react'), added: sizes.react },
-        d3Only: sizes.d3Only,
+        core: { published: published('packages/core'), added: line.core },
+        react: { published: published('packages/react'), added: line.react },
+        bar,
+        combo,
+        d3Only,
     };
 };
 
 export interface SizeVerdict {
-    readonly name: 'core' | 'react';
+    /** The package and the chart, such as `core (line)`. */
+    readonly name: string;
     readonly gzipBytes: number;
     readonly limitBytes: number;
     readonly ok: boolean;
     readonly message: string;
 }
 
-/** A size within the limit passes, and so does a size equal to it. A size that is not a positive number was not measured, and fails. */
-export const judgeSizes = (
-    sizes: Readonly<Record<'core' | 'react', { readonly gzipBytes: number }>>,
-    limitBytes: number = budget.sizeGzipBytes,
-): SizeVerdict[] =>
-    (['core', 'react'] as const).map((name) => {
-        const { gzipBytes } = sizes[name];
-        const measured = Number.isFinite(gzipBytes) && gzipBytes > 0;
-        const ok = measured && gzipBytes <= limitBytes;
-        const kib = (bytes: number) => `${(bytes / 1024).toFixed(2)} KiB`;
-        const message = !measured
-            ? `${name}: the size could not be measured (${String(gzipBytes)} bytes)`
-            : ok
-              ? `${name}: ${kib(gzipBytes)} gzipped, within the limit of ${kib(limitBytes)}`
-              : `${name}: ${kib(gzipBytes)} gzipped is over the limit of ${kib(limitBytes)} by ${kib(gzipBytes - limitBytes)}`;
-        return { name, gzipBytes, limitBytes, ok, message };
+export type MeasuredSizes = Readonly<Partial<Record<ChartName, Readonly<Record<PackageName, { readonly gzipBytes: number }>>>>>;
+
+const sizeLimits: Readonly<Record<ChartName, number>> = {
+    line: budget.sizeGzipBytes,
+    bar: budget.sizeGzipBytes,
+    combo: budget.comboSizeGzipBytes,
+};
+const chartNames = Object.keys(sizeLimits) as ChartName[];
+
+/**
+ * Judges the charts that are given. A size within its limit passes, and so does a size equal to it.
+ * A size that is not a positive number was not measured, and fails.
+ */
+export const judgeSizes = (sizes: MeasuredSizes, limits: Readonly<Record<ChartName, number>> = sizeLimits): SizeVerdict[] =>
+    chartNames.flatMap((chart) => {
+        const measuredChart = sizes[chart];
+        if (!measuredChart) return [];
+        const limitBytes = limits[chart];
+        return (['core', 'react'] as const).map((packageName) => {
+            const name = `${packageName} (${chart})`;
+            const { gzipBytes } = measuredChart[packageName];
+            const measured = Number.isFinite(gzipBytes) && gzipBytes > 0;
+            const ok = measured && gzipBytes <= limitBytes;
+            const kib = (bytes: number) => `${(bytes / 1024).toFixed(2)} KiB`;
+            const message = !measured
+                ? `${name}: the size could not be measured (${String(gzipBytes)} bytes)`
+                : ok
+                  ? `${name}: ${kib(gzipBytes)} gzipped, within the limit of ${kib(limitBytes)}`
+                  : `${name}: ${kib(gzipBytes)} gzipped is over the limit of ${kib(limitBytes)} by ${kib(gzipBytes - limitBytes)}`;
+            return { name, gzipBytes, limitBytes, ok, message };
+        });
     });
 
-/** Measures and judges. It fails when a package is over the limit, and when the size cannot be measured. */
-export const checkSizes = async (
-    measure: () => Promise<Record<'core' | 'react', { readonly gzipBytes: number }>> = measureAddedSizes,
-    limitBytes: number = budget.sizeGzipBytes,
-): Promise<{ readonly exitCode: 0 | 1; readonly lines: string[] }> => {
+/** Measures and judges. It fails when a chart is over its limit, and when a size cannot be measured. */
+export const checkSizes = async (measure: () => Promise<MeasuredSizes> = measureAddedSizes): Promise<{ readonly exitCode: 0 | 1; readonly lines: string[] }> => {
     try {
-        const verdicts = judgeSizes(await measure(), limitBytes);
+        const sizes = await measure();
+        const unmeasured = { core: { gzipBytes: Number.NaN }, react: { gzipBytes: Number.NaN } };
+        const verdicts = judgeSizes({ line: sizes.line ?? unmeasured, bar: sizes.bar ?? unmeasured, combo: sizes.combo ?? unmeasured });
         return { exitCode: verdicts.every(({ ok }) => ok) ? 0 : 1, lines: verdicts.map(({ ok, message }) => `${ok ? 'ok' : 'NG'}: ${message}`) };
     } catch (error) {
         return { exitCode: 1, lines: [`NG: the size could not be measured: ${(error instanceof Error ? error.message : String(error)).split('\n')[0] ?? ''}`] };
