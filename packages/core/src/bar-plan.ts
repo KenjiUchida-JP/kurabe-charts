@@ -112,15 +112,14 @@ const periodsOf = (series: readonly BarSeries[], interval: BarChartOptions['obse
     const months = dates.map(monthNumber);
     const hasOwnMonths = dates.length > 1 && new Set(months).size === dates.length;
     // 文字は UTC の日付なので、月を数えられるのは、UTC の月が等しい間隔で並ぶときだけである。
-    const hasEvenMonths = hasOwnMonths && sameDistance(months);
-    const isCalendar = hasEvenMonths && areOnOneDay(dates);
+    const isCalendar = hasOwnMonths && sameDistance(months) && areOnOneDay(dates);
     const perYear = isCalendar ? 12 / ((months[1] ?? 0) - (months[0] ?? 0)) : 1;
-    // 30 日おきのような行は、月を飛ばしたり同じ月に重なったりするのに、毎月の行に見える。最も短い月までの間隔なら、月を飛ばさない。
-    const isShort = (instants[1] ?? 0) - (instants[0] ?? 0) <= SHORTEST_MONTH;
+    // 30 日おきのような行は、日がずれて月を飛ばすこともあるのに、毎月の行に見える。最も短い月までの間隔なら、月を飛ばさない。
+    const isShortDistance = sameDistance(instants) && (instants[1] ?? 0) - (instants[0] ?? 0) <= SHORTEST_MONTH;
     return {
         indexOf: (time) => indexes.get(time.getTime()) ?? 0,
         forms: hasOwnMonths && (exact[0]?.length ?? 0) > 7 ? [exact, dates.map(toMonthLabel)] : [exact],
-        isEven: isCalendar || (sameDistance(instants) && (hasEvenMonths || isShort)),
+        isEven: isCalendar || isShortDistance,
         perYear: perYear > 1 && Number.isInteger(perYear) ? perYear : undefined,
     };
 };

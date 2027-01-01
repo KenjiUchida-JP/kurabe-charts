@@ -296,6 +296,7 @@ describe('periods of the bars', () => {
         ['the last day, without one of the months', inMonths((month) => at(2024, month + (month < 7 ? 1 : 2), 0))],
         ['the first day at midnight with summer time, which is in the month before in UTC', inMonths((month) => withSummerTime(at(2024, month, 1)))],
         ['every 30th day', rowsAt(Array.from({ length: 24 }, (_, index) => at(2025, 0, 31 + index * 30)))],
+        ['every 30th day, each in the month after the one before', rowsAt(Array.from({ length: 24 }, (_, index) => at(2024, 1, 29 + index * 30)))],
         ['every 91st day', rowsAt(Array.from({ length: 24 }, (_, index) => at(2025, 0, 31 + index * 91)))],
         ['the last day of a year whose closing month changes', rowsAt(Array.from({ length: 24 }, (_, index) => at(2000 + index, index < 9 ? 3 : 12, 0)))],
     ])('labels every bar for rows on %s', (_, rows) => {
