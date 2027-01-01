@@ -1,4 +1,4 @@
-import type { LineChartOptions, LinePoint, LineSeries, ObservationInterval, TimeAxisOptions } from '@kurabe-charts/core';
+import type { BarChartOptions, BarSeries, LineChartOptions, LinePoint, LineSeries, ObservationInterval, TimeAxisOptions } from '@kurabe-charts/core';
 
 const monthly = (startYear: number, values: readonly (number | null)[]): LinePoint[] =>
     values.map((value, month) => ({ time: new Date(Date.UTC(startYear, month, 1)), value }));
@@ -37,11 +37,95 @@ const mixed: readonly LineSeries[] = [
     { id: 'planned', name: 'Planned', data: monthly(2025, [null, null, null]) },
 ];
 
-interface Dataset {
+interface LineDataset {
+    readonly chart: 'line';
     readonly unit: string;
     readonly series: readonly LineSeries[];
     readonly observationInterval?: ObservationInterval;
 }
+
+interface BarDataset {
+    readonly chart: 'bar';
+    /** Name of the dataset in the list. */
+    readonly title: string;
+    readonly unit: string;
+    readonly series: readonly BarSeries[];
+    readonly observationInterval?: BarChartOptions['observationInterval'];
+}
+
+/** A value for each fiscal year that ends on March 31, from 2016. */
+const fiscalYears = (values: readonly (number | null)[]): BarSeries['data'] =>
+    values.map((value, index) => ({ time: new Date(Date.UTC(2016 + index, 2, 31)), value }));
+
+type BarKey = 'bar-profit' | 'bar-orders' | 'bar-plan' | 'bar-segments' | 'bar-changed' | 'bar-empty';
+
+const bars: Readonly<Record<BarKey, BarDataset>> = {
+    'bar-profit': {
+        chart: 'bar',
+        title: 'Bars: profit with gaps, monthly',
+        unit: 'million yen',
+        observationInterval: 'month',
+        // March is a missing value, April is zero, July is too small for the scale, and September has no row.
+        series: [
+            {
+                id: 'profit',
+                name: 'Profit',
+                data: monthly(2025, [420, 310, null, 0, -250, -120, 1, 290, 0, 530, 610, 570]).filter(({ time }) => time.getUTCMonth() !== 8),
+            },
+        ],
+    },
+    'bar-orders': {
+        chart: 'bar',
+        title: 'Bars: orders, 24 months',
+        unit: 'orders',
+        series: [{ id: 'orders', name: 'Orders', data: monthly(2024, Array.from({ length: 24 }, (_, month) => Math.round(820 + month * 11 + 160 * Math.sin(month / 2)))) }],
+    },
+    'bar-plan': {
+        chart: 'bar',
+        title: 'Bars: plan and actual, quarterly',
+        unit: '%',
+        series: [
+            { id: 'plan', name: 'Plan', data: [3, 4.5, 4, 5].map((value, quarter) => ({ time: new Date(Date.UTC(2025, quarter * 3, 1)), value })) },
+            { id: 'actual', name: 'Actual', color: '#008080', data: [3.6, 2.8, -1.2, null].map((value, quarter) => ({ time: new Date(Date.UTC(2025, quarter * 3, 1)), value })) },
+        ],
+    },
+    'bar-segments': {
+        chart: 'bar',
+        title: 'Bars: seven segments, 10 years',
+        unit: 'million yen',
+        observationInterval: 'year',
+        // Every series has one year without a value and one year at zero. The last two series fall below zero.
+        series: ['Retail', 'Foods', 'Energy', 'Logistics', 'Finance', 'Travel', 'Media'].map((name, index) => ({
+            id: name.toLowerCase(),
+            name,
+            data: fiscalYears(
+                Array.from({ length: 10 }, (_, year) => {
+                    if (year === index + 1) return null;
+                    if (year === (index + 5) % 10) return 0;
+                    return Math.round(460 - index * 60 + year * 9 + 70 * Math.sin(year * 1.3 + index * 2)) * (index > 4 && year > 5 ? -1 : 1);
+                }),
+            ),
+        })),
+    },
+    'bar-changed': {
+        chart: 'bar',
+        title: 'Bars: fiscal years with a changed closing date',
+        unit: 'million yen',
+        series: [
+            {
+                id: 'sales',
+                name: 'Sales',
+                data: ['2018-03-31', '2019-03-31', '2019-12-31', '2020-12-31', '2021-12-31'].map((date, index) => ({ time: new Date(date), value: [940, 1010, 780, 990, 1120][index] ?? null })),
+            },
+        ],
+    },
+    'bar-empty': {
+        chart: 'bar',
+        title: 'Bars: only missing values',
+        unit: '%',
+        series: [{ id: 'nothing', name: 'Nothing observed', data: monthly(2025, [null, null, null]) }],
+    },
+};
 
 type SingleKey = 'revenue' | 'margin' | 'gaps' | 'irregular' | 'large' | 'empty';
 
@@ -101,15 +185,22 @@ const single: Readonly<Record<SingleKey, SingleDataset>> = {
     },
 };
 
-export type DatasetKey = SingleKey | 'regions' | 'mixed';
+export type DatasetKey = SingleKey | 'regions' | 'mixed' | BarKey;
 
 export const datasets = {
     ...Object.fromEntries(
-        Object.entries(single).map(([id, { name, data, ...rest }]) => [id, { ...rest, series: [{ id, name, data }] }]),
+        Object.entries(single).map(([id, { name, data, ...rest }]) => [id, { chart: 'line' as const, ...rest, series: [{ id, name, data }] }]),
     ),
-    regions: { unit: 'million yen', series: regions },
-    mixed: { unit: '%', series: mixed },
-} as Readonly<Record<DatasetKey, Dataset>>;
+    regions: { chart: 'line' as const, unit: 'million yen', series: regions },
+    mixed: { chart: 'line' as const, unit: '%', series: mixed },
+    ...bars,
+} as Readonly<Record<DatasetKey, LineDataset | BarDataset>>;
+
+/** Name of a dataset in the list of the React page. */
+export const titleOf = (key: DatasetKey): string => {
+    const dataset = datasets[key];
+    return dataset.chart === 'bar' ? dataset.title : dataset.series.map(({ name }) => name).join(', ');
+};
 
 /** Name and color of the first series of a dataset, which the page lets readers change. */
 export const firstSeries = (key: DatasetKey) => {
@@ -132,16 +223,23 @@ export interface Settings {
     readonly labelOrientation: LabelOrientation;
 }
 
-export const chartOptions = ({ key, name, color, arrangement, labelOrientation }: Settings): LineChartOptions => {
-    const { unit, series, observationInterval } = datasets[key];
-    const all = series.map((item, index) =>
+/** The options of the chart to draw, with its kind. */
+export type ChartChoice =
+    | { readonly chart: 'line'; readonly options: LineChartOptions }
+    | { readonly chart: 'bar'; readonly options: BarChartOptions };
+
+export const chooseChart = ({ key, name, color, arrangement, labelOrientation }: Settings): ChartChoice => {
+    const dataset = datasets[key];
+    const all = dataset.series.map((item, index) =>
         index === 0 ? { ...item, name: name || item.name, ...(color && { color }) } : item,
     );
     const arranged = { all, reversed: [...all].reverse(), 'without-first': all.length > 1 ? all.slice(1) : all };
-    return {
+    const shared = {
         series: arranged[arrangement],
-        valueAxis: { unit },
+        valueAxis: { unit: dataset.unit },
         ...(labelOrientation === 'slanted' && { timeAxis: { labelOrientation } }),
-        ...(observationInterval && { observationInterval }),
     };
+    return dataset.chart === 'line'
+        ? { chart: 'line', options: { ...shared, ...(dataset.observationInterval && { observationInterval: dataset.observationInterval }) } }
+        : { chart: 'bar', options: { ...shared, ...(dataset.observationInterval && { observationInterval: dataset.observationInterval }) } };
 };

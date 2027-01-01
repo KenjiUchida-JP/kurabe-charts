@@ -4,7 +4,7 @@
 
 A TypeScript charting library for comparing values without misreading them. It aims to be general purpose, starting with charts for financial and time series comparisons.
 
-> **Status:** Early development. The core package and the React package can draw line charts with up to seven series. There is no npm package yet.
+> **Status:** Early development. The core package and the React package can draw line charts and bar charts with up to seven series. There is no npm package yet.
 
 ## Planned scope
 
@@ -18,7 +18,7 @@ Pie charts, scatter plots and other types will follow. Maps, 3D charts and netwo
 
 ## Drawing a line chart
 
-The packages are not published to npm yet, and their names are provisional, so `pnpm add @kurabe-charts/core` does not work yet. CI installs the packed files of both packages into apps outside this repository and runs the first and the last example on this page as written, and type-checks the other one (see [CONTRIBUTING.md](CONTRIBUTING.md#check-the-packages-that-users-install)). The [playground](playground/src/main.ts) shows the same chart in a working page.
+The packages are not published to npm yet, and their names are provisional, so `pnpm add @kurabe-charts/core` does not work yet. CI installs the packed files of both packages into apps outside this repository and runs the first and the last example on this page as written, and type-checks the others (see [CONTRIBUTING.md](CONTRIBUTING.md#check-the-packages-that-users-install)). The [playground](playground/src/main.ts) shows the same chart in a working page.
 
 <!-- example: core -->
 
@@ -99,9 +99,53 @@ createLineChart(document.querySelector('#chart')!, {
 - The legend wraps when the chart is narrow, and every row of it leaves less height for the lines. A name that does not fit is shortened. If `height` leaves no room for the lines, a chart that follows its container becomes wider, and a chart with a fixed `width` throws an error that says how many pixels to add.
 - More than seven series throw an error, because their lines could not be told apart. Show fewer series, or split them into several charts.
 
-## Using the chart in React
+## Drawing a bar chart
 
-`@kurabe-charts/react` needs React 19, which your app provides. The component takes the same settings as `createLineChart`. Changing the props redraws the chart, and removing the component removes the chart. On the server it renders an empty `div`, and the browser draws the chart after the first render. It is not published to npm yet either.
+Use bars to compare the amounts of separate periods, such as months or fiscal years. The bars of a period stand side by side.
+
+<!-- example: bars -->
+
+```ts
+import { createBarChart } from '@kurabe-charts/core';
+
+createBarChart(document.querySelector('#chart')!, {
+    series: [
+        {
+            id: 'revenue',
+            name: 'Revenue',
+            data: [
+                { time: new Date('2023-03-31'), value: 1200 },
+                { time: new Date('2024-03-31'), value: 1260 },
+                { time: new Date('2025-03-31'), value: 1410 },
+            ],
+        },
+        {
+            id: 'profit',
+            name: 'Profit',
+            data: [
+                { time: new Date('2023-03-31'), value: 90 },
+                { time: new Date('2024-03-31'), value: -40 },
+                { time: new Date('2025-03-31'), value: null },
+            ],
+        },
+    ],
+    valueAxis: { unit: 'million yen' },
+    observationInterval: 'year',
+});
+```
+
+- The value axis always includes zero, and every bar starts there. Negative values reach down from zero.
+- A missing value (`value: null`) leaves its place empty. Zero is drawn as a thin flat mark on the zero line. A value that is too small for the scale keeps a height of 2 px, so that it does not look missing.
+- Set `observationInterval` to `'month'` or `'year'` when each row stands for a calendar month or year, in UTC. Every month or year between the first and the last row then has a place of the same width, also when it has no row, and its label names the month or the year, such as `2025-03` or `2025`. Rows of different series that fall into the same period stand together, even if their days differ. Each series may have one row per period, and two rows throw an error. A fiscal year is named after the calendar year of the `time` that you pass.
+- Without `observationInterval`, every different `time` has a place of the same width, whatever the distance between them, and its label is the date. Nothing shows that a row is absent. Use this for periods of different lengths, for example after a change of the closing date.
+- The axis leaves out labels that do not fit, and keeps a small mark for every period. It does so only if the periods follow each other evenly. Otherwise every bar keeps its label, because a reader could not tell the date of a bar between two labels. This can make the chart wider than its container. Slanted labels (`timeAxis: { labelOrientation: 'slanted' }`) need less width.
+- Each series has its own color and its own texture, and the bars of every period stand in the order of the legend, so they can be told apart without color. The textures need bars of about 6 px. On thinner bars, such as ten years of seven series on a phone, only the color and the order remain.
+- `id`, `name`, `color`, the legend, the limit of seven series, `width`, `height` and the empty state work as in the line chart. You cannot choose the textures. A bar is at least 2 px wide, so a chart with many bars becomes wider than a narrow container, and a chart with a fixed `width` throws an error that says how many pixels to add.
+- Stacked bars are not supported.
+
+## Using the charts in React
+
+`@kurabe-charts/react` needs React 19, which your app provides. `LineChart` takes the same settings as `createLineChart`, and `BarChart` takes the same settings as `createBarChart`. Changing the props redraws the chart, and removing the component removes the chart. On the server they render an empty `div`, and the browser draws the chart after the first render. It is not published to npm yet either.
 
 <!-- example: react -->
 
@@ -123,7 +167,7 @@ const series = [
 export const Revenue = () => <LineChart series={series} valueAxis={{ unit: 'million yen' }} />;
 ```
 
-- The entry of the package starts with `'use client'`, so a Server Component, such as one in a framework that supports React Server Components, can import `LineChart` directly. The props that a Server Component passes must be values that React can send to the browser: plain objects, arrays, strings, numbers, `null` and `Date` work, so `series`, `valueAxis` and `timeAxis` can be passed. Instances of classes, such as rows from some database libraries, and functions cannot. Convert them to plain objects first.
+- The entry of the package starts with `'use client'`, so a Server Component, such as one in a framework that supports React Server Components, can import `LineChart` and `BarChart` directly. The props that a Server Component passes must be values that React can send to the browser: plain objects, arrays, strings, numbers, `null` and `Date` work, so `series`, `valueAxis` and `timeAxis` can be passed. Instances of classes, such as rows from some database libraries, and functions cannot. Convert them to plain objects first.
 - Define the `series`, `valueAxis` and `timeAxis` values outside the component, or keep them with `useMemo`. The chart is redrawn whenever one of the props is a new object.
 - Invalid props, such as a `NaN` value, throw an error when React commits the render. Put an error boundary above the chart to show a message. The boundary shows the message until it is reset, so reset it when the props change, for example by changing its `key`. A chart that was already drawn is removed with the error.
 
@@ -138,7 +182,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open the local URL that `pnpm dev` prints, usually `http://localhost:5173/`. The page shows a line chart with synthetic monthly data. Select another dataset under **Data** to see several series. The same chart drawn with the React package is on `/react.html`. Press Ctrl+C in the terminal to stop it.
+Open the local URL that `pnpm dev` prints, usually `http://localhost:5173/`. The page shows a line chart with synthetic monthly data. Select another dataset under **Data** to see several series or bars. The same charts drawn with the React package are on `/react.html`. Press Ctrl+C in the terminal to stop it.
 
 Run these commands before opening a pull request. The same checks run in CI.
 

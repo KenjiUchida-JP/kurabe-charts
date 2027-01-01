@@ -23,6 +23,8 @@ export { expect };
 export type DataKey = 'revenue' | 'margin' | 'gaps' | 'irregular' | 'large' | 'empty';
 /** Datasets with several series. */
 export type SeriesDataKey = 'regions' | 'mixed';
+/** Datasets drawn as bars. */
+export type BarDataKey = 'bar-profit' | 'bar-orders' | 'bar-plan' | 'bar-segments' | 'bar-changed' | 'bar-empty';
 export type Arrangement = 'all' | 'reversed' | 'without-first';
 /** The widths offered by the playground. `null` fills the page. */
 export type ContainerWidth = 480 | 320 | 160 | null;
@@ -108,7 +110,7 @@ export class ChartPage {
         await this.settle();
     }
 
-    async chooseData(key: DataKey | SeriesDataKey): Promise<void> {
+    async chooseData(key: DataKey | SeriesDataKey | BarDataKey): Promise<void> {
         await this.page.locator('select[name="data"]').selectOption(key);
         await this.settle();
     }

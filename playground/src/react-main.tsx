@@ -1,7 +1,7 @@
-import { LineChart } from '@kurabe-charts/react';
+import { BarChart, LineChart } from '@kurabe-charts/react';
 import { Component, StrictMode, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { chartOptions, datasets, firstSeries, type Arrangement, type DatasetKey, type LabelOrientation } from './data.js';
+import { chooseChart, datasets, firstSeries, titleOf, type Arrangement, type DatasetKey, type LabelOrientation } from './data.js';
 
 /** Shows the error, and tries again when `resetKey` changes, which is when the props of the chart have changed. */
 class ErrorBoundary extends Component<{ resetKey: string; children: ReactNode }, { error: Error | null }> {
@@ -22,9 +22,10 @@ class ErrorBoundary extends Component<{ resetKey: string; children: ReactNode },
 }
 
 const dataKeys = Object.keys(datasets) as DatasetKey[];
-const optionNames = Object.fromEntries(
-    dataKeys.map((key) => [key, datasets[key].series.map(({ name }) => name).join(', ')]),
-) as Record<DatasetKey, string>;
+
+// A NaN value is what an application would pass after a failed calculation.
+const breakValue = <Series extends { readonly data: readonly object[] }>(series: readonly Series[]): Series[] =>
+    series.map((item) => ({ ...item, data: item.data.map((point, index) => (index === 1 ? { ...point, value: NaN } : point)) }));
 
 function App() {
     const [key, setKey] = useState<DatasetKey>('revenue');
@@ -37,11 +38,13 @@ function App() {
     const [shown, setShown] = useState(true);
     const [broken, setBroken] = useState(false);
 
-    const options = chartOptions({ key, name, color, arrangement, labelOrientation: labels });
-    // A NaN value is what an application would pass after a failed calculation.
-    const props = broken
-        ? { ...options, series: options.series.map((series) => ({ ...series, data: series.data.map((point, index) => (index === 1 ? { ...point, value: NaN } : point)) })) }
-        : options;
+    const choice = chooseChart({ key, name, color, arrangement, labelOrientation: labels });
+    const chart =
+        choice.chart === 'line' ? (
+            <LineChart {...choice.options} series={broken ? breakValue(choice.options.series) : choice.options.series} />
+        ) : (
+            <BarChart {...choice.options} series={broken ? breakValue(choice.options.series) : choice.options.series} />
+        );
 
     return (
         <>
@@ -64,7 +67,7 @@ function App() {
                         }}
                     >
                         {dataKeys.map((value) => (
-                            <option key={value} value={value}>{optionNames[value]}</option>
+                            <option key={value} value={value}>{titleOf(value)}</option>
                         ))}
                     </select>
                 </label>
@@ -171,7 +174,7 @@ function App() {
             <div id="chart" className={grayscale ? 'grayscale' : undefined} style={width ? { width: `${width}px` } : undefined}>
                 {shown && (
                     <ErrorBoundary resetKey={`${key}|${name}|${color}|${arrangement}|${labels}|${String(broken)}`}>
-                        <LineChart {...props} />
+                        {chart}
                     </ErrorBoundary>
                 )}
             </div>

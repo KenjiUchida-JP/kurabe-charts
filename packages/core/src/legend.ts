@@ -1,11 +1,5 @@
 import { shorten, shortenAmong } from './shorten.js';
 
-/** Length of the piece of line that an entry starts with. It shows each dash pattern at least once. */
-export const LEGEND_LINE_LENGTH = 34;
-/** Center of the symbol, from the start of the entry. */
-export const LEGEND_SYMBOL_X = 44;
-/** Start of the name, from the start of the entry. */
-export const LEGEND_TEXT_X = 54;
 export const LEGEND_ROW_HEIGHT = 18;
 const ENTRY_GAP = 20;
 const NO_DATA = ' (no data)';
@@ -24,14 +18,22 @@ export interface Legend {
     readonly items: readonly { readonly label: string; readonly x: number; readonly row: number }[];
 }
 
-/** Places the entries from left to right, and starts a new row when the next one does not fit. */
-export const layoutLegend = (entries: readonly LegendEntry[], width: number, measure: (text: string) => number): Legend => {
-    const space = width - LEGEND_TEXT_X;
+/**
+ * Places the entries from left to right, and starts a new row when the next one does not fit.
+ * Each entry starts with a sample of how the series is drawn, and its name follows at `textX`.
+ */
+export const layoutLegend = (
+    entries: readonly LegendEntry[],
+    width: number,
+    textX: number,
+    measure: (text: string) => number,
+): Legend => {
+    const space = width - textX;
     // 注記は名前とつなげて測る。ブラウザは文字列の先頭の空白を幅に含めない。
     const labelOf = (name: string, { showNoData }: LegendEntry) => (showNoData ? `${name}${NO_DATA}` : name);
     const measureFor = (entry: LegendEntry) => (name: string) => measure(labelOf(name, entry));
     const shortened = entries.map((entry) => shorten(entry.name, space, measureFor(entry)));
-    // 残った書き出しがほかの名前とも一致すると、どの線か分からないので、代わりに違いの出る部分を残す。
+    // 残った書き出しがほかの名前とも一致すると、どの系列か分からないので、代わりに違いの出る部分を残す。
     const names = entries.map((entry, index) => {
         const short = shortened[index] ?? '';
         const start = short.slice(0, -1);
@@ -44,7 +46,7 @@ export const layoutLegend = (entries: readonly LegendEntry[], width: number, mea
     let row = 0;
     const items = entries.map((entry, index) => {
         const label = labelOf(names[index] ?? '', entry);
-        const entryWidth = LEGEND_TEXT_X + measure(label);
+        const entryWidth = textX + measure(label);
         if (right > 0 && right + ENTRY_GAP + entryWidth > width) {
             row += 1;
             right = 0;
@@ -53,6 +55,6 @@ export const layoutLegend = (entries: readonly LegendEntry[], width: number, mea
         right = x + entryWidth;
         return { label, x, row };
     });
-    const minWidth = LEGEND_TEXT_X + Math.max(...entries.map((entry) => measureFor(entry)('…')));
+    const minWidth = textX + Math.max(...entries.map((entry) => measureFor(entry)('…')));
     return { rows: row + 1, minWidth, items };
 };

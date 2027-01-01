@@ -62,7 +62,7 @@ const expectSlantedLabelsReadable = (
 describe('planLineChart', () => {
     it('places each value where the value axis says it is', () => {
         const plan = planLineChart(monthly([100, 120, 140]), size, measureText);
-        const [line] = plan.lines;
+        const [line] = plan.series;
         const positionOf = (label: string) => plan.valueTicks.find((tick) => tick.label === label)?.position;
 
         expect(labels(plan.valueTicks)).toEqual(['100', '110', '120', '130', '140']);
@@ -73,7 +73,7 @@ describe('planLineChart', () => {
 
     it('places months by calendar time, not by index', () => {
         const plan = planLineChart(monthly([1, 2, 3]), size, measureText);
-        const [january, february, march] = vertices(plan.lines[0]?.path ?? '').map(({ x }) => x);
+        const [january, february, march] = vertices(plan.series[0]?.path ?? '').map(({ x }) => x);
         const plotWidth = plan.plot.right - plan.plot.left;
 
         expect(january).toBeCloseTo(plan.plot.left, 2);
@@ -86,7 +86,7 @@ describe('planLineChart', () => {
     it('keeps the series id, name and unit', () => {
         const plan = planLineChart(monthly([1, 2]), size, measureText);
         expect(plan.unit).toBe('million yen');
-        expect(plan.lines).toMatchObject([{ id: 'sales', name: 'Sales' }]);
+        expect(plan.series).toMatchObject([{ id: 'sales', name: 'Sales' }]);
     });
 
     it.each([320, 600, 1200])('keeps labels apart and inside a width of %i', (width) => {
@@ -345,19 +345,19 @@ describe('planLineChart', () => {
         const name = 'A very long series name that cannot fit in a narrow chart';
         const { series: [series], valueAxis } = monthly([1, 2]) as { series: [LineSeries]; valueAxis: LineChartOptions['valueAxis'] };
         const options: LineChartOptions = { series: [{ ...series, name }], valueAxis };
-        const [line] = planLineChart(options, { ...size, width: 200 }, measureText).lines;
+        const [line] = planLineChart(options, { ...size, width: 200 }, measureText).series;
 
         expect(line?.name).toBe(name);
         expect(line?.label).toMatch(/^A very long.*…$/);
         expect(measureText(line?.label ?? '')).toBeLessThanOrEqual(200);
-        expect(planLineChart(monthly([1, 2]), size, measureText).lines[0]?.label).toBe('Sales');
+        expect(planLineChart(monthly([1, 2]), size, measureText).series[0]?.label).toBe('Sales');
     });
 
     it('does not split a joined emoji when it shortens a name', () => {
         const family = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}';
         const { series: [series], valueAxis } = monthly([1, 2]) as { series: [LineSeries]; valueAxis: LineChartOptions['valueAxis'] };
         const options: LineChartOptions = { series: [{ ...series, name: family.repeat(20) }], valueAxis };
-        const label = planLineChart(options, { ...size, width: 200 }, measureText).lines[0]?.label ?? '';
+        const label = planLineChart(options, { ...size, width: 200 }, measureText).series[0]?.label ?? '';
 
         expect(label.length).toBeGreaterThan(1);
         expect(label.slice(0, -1).replaceAll(family, '')).toBe('');
@@ -365,7 +365,7 @@ describe('planLineChart', () => {
 
     it('shows a readable axis around a constant value', () => {
         const plan = planLineChart(monthly([50, 50]), size, measureText);
-        const ys = vertices(plan.lines[0]?.path ?? '').map(({ y }) => y);
+        const ys = vertices(plan.series[0]?.path ?? '').map(({ y }) => y);
 
         expect(plan.valueTicks.length).toBeGreaterThan(1);
         expect(labels(plan.valueTicks)).toContain('50');

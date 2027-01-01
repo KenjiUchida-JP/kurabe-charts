@@ -1,10 +1,6 @@
-import {
-    createLineChart,
-    type LineChart as CoreLineChart,
-    type LineChartOptions,
-    type ObservationInterval,
-} from '@kurabe-charts/core';
-import { createElement, useLayoutEffect, useRef, type ReactElement } from 'react';
+import { createLineChart, type LineChartOptions, type ObservationInterval } from '@kurabe-charts/core';
+import type { ReactElement } from 'react';
+import { useChart } from './use-chart.js';
 
 /** The same settings as the options of `createLineChart` in `@kurabe-charts/core`. */
 export interface LineChartProps {
@@ -24,41 +20,6 @@ export interface LineChartProps {
  * Invalid props throw an error during the commit, so an error boundary above the chart can catch it.
  * To recover, render the chart again with valid props, for example by changing the `key` of the boundary.
  */
-export function LineChart({
-    series,
-    valueAxis,
-    timeAxis,
-    observationInterval,
-    width,
-    height,
-}: LineChartProps): ReactElement {
-    const containerRef = useRef<HTMLDivElement>(null);
-    const chartRef = useRef<CoreLineChart | null>(null);
-
-    // A layout effect draws before the browser paints, so the empty `div` is never shown on its own.
-    useLayoutEffect(() => {
-        const container = containerRef.current;
-        if (container === null) return;
-        const options: LineChartOptions = {
-            series,
-            valueAxis,
-            ...(timeAxis !== undefined && { timeAxis }),
-            ...(observationInterval !== undefined && { observationInterval }),
-            ...(width !== undefined && { width }),
-            ...(height !== undefined && { height }),
-        };
-        if (chartRef.current === null) chartRef.current = createLineChart(container, options);
-        else chartRef.current.update(options);
-    }, [series, valueAxis, timeAxis, observationInterval, width, height]);
-
-    // Strict Mode and Offscreen run this cleanup and then draw again, so the chart is created by the effect above.
-    useLayoutEffect(
-        () => () => {
-            chartRef.current?.destroy();
-            chartRef.current = null;
-        },
-        [],
-    );
-
-    return createElement('div', { ref: containerRef });
+export function LineChart(props: LineChartProps): ReactElement {
+    return useChart(createLineChart, props);
 }

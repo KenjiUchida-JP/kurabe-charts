@@ -1,5 +1,5 @@
-import { createLineChart, type LineChart } from '@kurabe-charts/core';
-import { chartOptions, firstSeries, type Arrangement, type DatasetKey, type LabelOrientation } from './data.js';
+import { createBarChart, createLineChart, type BarChart, type LineChart } from '@kurabe-charts/core';
+import { chooseChart, firstSeries, type Arrangement, type DatasetKey, type LabelOrientation } from './data.js';
 
 const find = <T extends Element>(selector: string, type: new () => T): T => {
     const element = document.querySelector(selector);
@@ -18,8 +18,8 @@ const toggle = find('#toggle', HTMLButtonElement);
 const labelsSelect = find('select[name="labels"]', HTMLSelectElement);
 const widthSelect = find('select[name="width"]', HTMLSelectElement);
 
-const currentOptions = () =>
-    chartOptions({
+const currentChoice = () =>
+    chooseChart({
         key: dataSelect.value as DatasetKey,
         name: nameInput.value,
         color: colorInput.value,
@@ -27,7 +27,26 @@ const currentOptions = () =>
         labelOrientation: labelsSelect.value as LabelOrientation,
     });
 
-let chart: LineChart | undefined = createLineChart(container, currentOptions());
+type Shown = { readonly kind: 'line'; readonly chart: LineChart } | { readonly kind: 'bar'; readonly chart: BarChart };
+
+let shown: Shown | undefined;
+
+/** Updates the chart on the page, or replaces it when the data needs another kind of chart. */
+const show = () => {
+    const choice = currentChoice();
+    if (shown?.kind === 'line' && choice.chart === 'line') shown.chart.update(choice.options);
+    else if (shown?.kind === 'bar' && choice.chart === 'bar') shown.chart.update(choice.options);
+    else {
+        shown?.chart.destroy();
+        shown = undefined;
+        shown =
+            choice.chart === 'line'
+                ? { kind: 'line', chart: createLineChart(container, choice.options) }
+                : { kind: 'bar', chart: createBarChart(container, choice.options) };
+    }
+};
+
+show();
 
 /** Shows why a chart cannot be drawn, for example while a color is being typed. A chart on the page keeps its drawing. */
 const explainErrors = (draw: () => void) => {
@@ -40,7 +59,7 @@ const explainErrors = (draw: () => void) => {
 };
 
 const update = () => {
-    explainErrors(() => chart?.update(currentOptions()));
+    if (shown) explainErrors(show);
 };
 
 dataSelect.addEventListener('change', () => {
@@ -62,16 +81,14 @@ widthSelect.addEventListener('change', () => {
 });
 
 toggle.addEventListener('click', () => {
-    if (chart) {
-        chart.destroy();
-        chart = undefined;
+    if (shown) {
+        shown.chart.destroy();
+        shown = undefined;
         message.textContent = '';
     } else {
-        explainErrors(() => {
-            chart = createLineChart(container, currentOptions());
-        });
+        explainErrors(show);
     }
-    toggle.textContent = chart ? 'Remove chart' : 'Show chart';
+    toggle.textContent = shown ? 'Remove chart' : 'Show chart';
 });
 
 find('#controls', HTMLFormElement).addEventListener('submit', (event) => {

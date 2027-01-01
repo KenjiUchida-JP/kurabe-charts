@@ -1,14 +1,19 @@
 import { createElement, StrictMode } from 'react';
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { LineChart } from './index.js';
+import { BarChart, LineChart } from './index.js';
 
-const chart = createElement(LineChart, {
+const props = {
     series: [{ id: 'sales', name: 'Sales', data: [{ time: new Date(Date.UTC(2024, 0, 1)), value: 1 }] }],
     valueAxis: { unit: '%' },
-});
+};
 
-describe('LineChart on the server', () => {
+describe.each([
+    ['LineChart', LineChart],
+    ['BarChart', BarChart],
+])('%s on the server', (_, Chart) => {
+    const chart = createElement(Chart, props);
+
     it('renders without a DOM, and leaves the drawing to the browser', () => {
         expect(typeof document).toBe('undefined');
         expect(typeof window).toBe('undefined');
@@ -23,7 +28,7 @@ describe('LineChart on the server', () => {
     });
 
     it('does not validate props on the server, so an error appears once, in the browser', () => {
-        const invalid = createElement(LineChart, { series: [], valueAxis: { unit: '%' } } as never);
+        const invalid = createElement(Chart, { series: [], valueAxis: { unit: '%' } } as never);
 
         expect(renderToString(invalid)).toBe('<div></div>');
     });

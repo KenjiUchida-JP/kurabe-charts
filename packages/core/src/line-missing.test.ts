@@ -32,14 +32,14 @@ const pointsOf = (subpath: string) =>
     }));
 
 /** One entry per unbroken stretch of the line, in drawing order. */
-const stretchesOf = (plan: LinePlan) => (plan.lines[0]?.path ?? '').split(/(?=M)/).filter(Boolean).map(pointsOf);
+const stretchesOf = (plan: LinePlan) => (plan.series[0]?.path ?? '').split(/(?=M)/).filter(Boolean).map(pointsOf);
 
 /** Coordinates in the path are rounded to three decimals. */
 const expectNear = (actual: number | undefined, expected: number | undefined) => {
     expect(actual).toBeCloseTo(expected ?? NaN, 2);
 };
 
-const isolatedOf = (plan: LinePlan) => plan.lines[0]?.isolated ?? [];
+const isolatedOf = (plan: LinePlan) => plan.series[0]?.isolated ?? [];
 
 describe('missing values in a line', () => {
     const rows: readonly Row[] = [
@@ -120,7 +120,7 @@ describe('missing values in a line', () => {
     it('draws every value as a point when no two neighbours are both present', () => {
         const plan = planOf([[month(0), 1], [month(1), null], [month(2), 2], [month(3), null], [month(4), 3]]);
 
-        expect(plan.lines[0]?.path).toBe('');
+        expect(plan.series[0]?.path).toBe('');
         expect(isolatedOf(plan)).toHaveLength(3);
     });
 
@@ -174,7 +174,7 @@ describe('the observation interval', () => {
         const absent = planOf([[month(0), 1], [month(1), 2], [month(3), 4], [month(4), 5]], 'month');
         const explicit = planOf([[month(0), 1], [month(1), 2], [month(2), null], [month(3), 4], [month(4), 5]], 'month');
 
-        expect(absent.lines[0]?.path).toBe(explicit.lines[0]?.path);
+        expect(absent.series[0]?.path).toBe(explicit.series[0]?.path);
         expect(stretchesOf(absent)).toHaveLength(2);
     });
 
@@ -281,7 +281,7 @@ describe('a series that does not vary or has one point', () => {
         const plan = planOf([[month(4, 15), 12]]);
         const [alone] = isolatedOf(plan);
 
-        expect(plan.lines[0]?.path).toBe('');
+        expect(plan.series[0]?.path).toBe('');
         expect(isolatedOf(plan)).toHaveLength(1);
         expect(alone?.x).toBeGreaterThanOrEqual(plan.plot.left);
         expect(alone?.x).toBeLessThanOrEqual(plan.plot.right);
@@ -318,9 +318,9 @@ describe('an empty state', () => {
         expect(plan.emptyMessage).toBe('No data to show');
         expect(plan.valueTicks).toEqual([]);
         expect(plan.timeTicks).toEqual([]);
-        expect(plan.lines[0]?.path).toBe('');
+        expect(plan.series[0]?.path).toBe('');
         expect(isolatedOf(plan)).toEqual([]);
-        expect(plan.lines).toMatchObject([{ id: 'sales', name: 'Sales' }]);
+        expect(plan.series).toMatchObject([{ id: 'sales', name: 'Sales' }]);
         expect(plan.unit).toBe('million yen');
     });
 
@@ -408,7 +408,7 @@ describe('every combination of gap position, kind of data, size of values and wi
         const expected = expectedStretches(rows, interval);
         if (expected.length === 0) {
             expect(plan.emptyMessage).toBeDefined();
-            expect(plan.lines[0]?.path).toBe('');
+            expect(plan.series[0]?.path).toBe('');
             expect(isolatedOf(plan)).toEqual([]);
             return;
         }

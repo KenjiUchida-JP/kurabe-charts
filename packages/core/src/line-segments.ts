@@ -1,13 +1,11 @@
 import type { LinePoint, ObservationInterval } from './line-options.js';
+import { monthNumber } from './observation-interval.js';
 
 /** A row whose value is present. */
 export interface PresentPoint {
     readonly time: Date;
     readonly value: number;
 }
-
-/** Counts calendar months in UTC, so that adjacent months differ by one whatever the time zone of the runtime. */
-export const monthNumber = (time: Date): number => time.getUTCFullYear() * 12 + time.getUTCMonth();
 
 /**
  * Splits the rows into unbroken stretches of the line.
