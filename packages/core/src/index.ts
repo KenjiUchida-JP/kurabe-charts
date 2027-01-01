@@ -8,3 +8,6 @@ export type { ComboBarSeries, ComboChartOptions, ComboLineSeries, ComboSeries, V
 export { createLineChart } from './line-chart.js';
 export type { LineChart } from './line-chart.js';
 export type { LineChartOptions, LinePoint, LineSeries, ObservationInterval } from './line-options.js';
+export { createSparkline } from './sparkline.js';
+export type { Sparkline } from './sparkline.js';
+export type { SparklineOptions } from './sparkline-options.js';

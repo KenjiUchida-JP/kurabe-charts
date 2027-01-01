@@ -1,7 +1,7 @@
 import { createElement, StrictMode, type FunctionComponent } from 'react';
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { BarChart, ComboChart, LineChart } from './index.js';
+import { BarChart, ComboChart, LineChart, Sparkline } from './index.js';
 
 const props = {
     series: [{ id: 'sales', name: 'Sales', data: [{ time: new Date(Date.UTC(2024, 0, 1)), value: 1 }] }],
@@ -12,6 +12,7 @@ describe.each([
     ['LineChart', LineChart],
     ['BarChart', BarChart],
     ['ComboChart', ComboChart],
+    ['Sparkline', Sparkline],
 ])('%s on the server', (_, component) => {
     // The server does not read the props, so one set serves every chart, although their types differ.
     const Chart = component as unknown as FunctionComponent<typeof props>;

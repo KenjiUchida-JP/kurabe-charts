@@ -1,9 +1,12 @@
-import { invalidSetting } from './chart-options.js';
+import { assertContainer } from './chart-options.js';
 import { LABEL_FONT_SIZE, type ChartPlan, type ChartSize, type MeasureText } from './chart-plan.js';
 import { assignStyles, type SeriesStyle, type StyleAssignment } from './series-style.js';
 import type { Stops } from './stops.js';
 import { selfAndAncestors } from './surroundings.js';
+import { drawIn, type Attributes, type Draw } from './svg.js';
 import { createTooltip } from './tooltip.js';
+
+export type { Attributes, Draw };
 
 /** A chart on the page. */
 export interface Chart<Options> {
@@ -13,7 +16,6 @@ export interface Chart<Options> {
     readonly destroy: () => void;
 }
 
-const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 const FALLBACK_WIDTH = 640;
 const MIN_AUTOMATIC_WIDTH = 160;
 const DEFAULT_HEIGHT = 320;
@@ -34,33 +36,12 @@ const estimateWidth = (text: string): number => {
     return width;
 };
 
-const isElement = (value: unknown): value is Element =>
-    typeof value === 'object' && value !== null && 'nodeType' in value && value.nodeType === 1;
-
 const availableWidth = (container: Element): number => {
     const style = container.ownerDocument.defaultView?.getComputedStyle(container);
     const padding = (parseFloat(style?.paddingLeft ?? '') || 0) + (parseFloat(style?.paddingRight ?? '') || 0);
     const width = container.clientWidth - padding;
     return width > 0 ? Math.max(width, MIN_AUTOMATIC_WIDTH) : FALLBACK_WIDTH;
 };
-
-export type Attributes = Readonly<Record<string, string | number>>;
-
-/** Creates an element of the drawing. */
-export type Draw = <Name extends keyof SVGElementTagNameMap>(
-    name: Name,
-    attributes: Attributes,
-    text?: string,
-) => SVGElementTagNameMap[Name];
-
-const drawIn =
-    (document: Document): Draw =>
-    (name, attributes, text) => {
-        const element = document.createElementNS(SVG_NAMESPACE, name);
-        for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, String(value));
-        if (text !== undefined) element.textContent = text;
-        return element;
-    };
 
 interface MountOptions {
     readonly series: readonly { readonly id: string }[];
@@ -158,9 +139,7 @@ export const mountChart = <Options extends MountOptions, Plan extends ChartPlan<
     options: Options,
     kind: ChartKind<Options, Plan>,
 ): Chart<Options> => {
-    if (!isElement(container)) {
-        throw invalidSetting('container', 'an Element', container, 'Check that the element exists before drawing.');
-    }
+    assertContainer(container);
     const document = container.ownerDocument;
     const drawElement = drawIn(document);
     const svg = drawElement('svg', { role: 'img', 'font-size': LABEL_FONT_SIZE });

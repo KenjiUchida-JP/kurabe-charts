@@ -9,22 +9,13 @@ export type PropsOf<ChartOptions extends Options> = {
 };
 
 /**
- * Renders an empty `div` and lets core draw in it. It redraws the chart when one of the props is a new value,
+ * Renders an empty `div` and lets core draw in it. It redraws the chart when one of the dependencies is a new value,
  * and removes the chart with the component. `create` must be the same function at every render.
  */
-export const useChart = <ChartOptions extends Options>(
+export const useDrawing = <ChartOptions>(
     create: (container: Element, options: ChartOptions) => { update: (options: ChartOptions) => void; destroy: () => void },
-    {
-        series,
-        valueAxis,
-        rightValueAxis,
-        timeAxis,
-        observationInterval,
-        showPoints,
-        tooltip,
-        width,
-        height,
-    }: PropsOf<ChartOptions> & { readonly rightValueAxis?: ComboChartOptions['rightValueAxis'] | undefined; readonly showPoints?: boolean | undefined },
+    optionsOf: () => ChartOptions,
+    dependencies: readonly unknown[],
 ): ReactElement => {
     const containerRef = useRef<HTMLDivElement>(null);
     const chartRef = useRef<ReturnType<typeof create> | null>(null);
@@ -33,20 +24,10 @@ export const useChart = <ChartOptions extends Options>(
     useLayoutEffect(() => {
         const container = containerRef.current;
         if (container === null) return;
-        const options = {
-            series,
-            valueAxis,
-            ...(rightValueAxis !== undefined && { rightValueAxis }),
-            ...(timeAxis !== undefined && { timeAxis }),
-            ...(observationInterval !== undefined && { observationInterval }),
-            ...(showPoints !== undefined && { showPoints }),
-            ...(tooltip !== undefined && { tooltip }),
-            ...(width !== undefined && { width }),
-            ...(height !== undefined && { height }),
-        } as ChartOptions;
+        const options = optionsOf();
         if (chartRef.current === null) chartRef.current = create(container, options);
         else chartRef.current.update(options);
-    }, [create, series, valueAxis, rightValueAxis, timeAxis, observationInterval, showPoints, tooltip, width, height]);
+    }, dependencies);
 
     // Strict Mode and Offscreen run this cleanup and then draw again, so the chart is created by the effect above.
     useLayoutEffect(
@@ -59,3 +40,35 @@ export const useChart = <ChartOptions extends Options>(
 
     return createElement('div', { ref: containerRef });
 };
+
+/** Draws a chart with series and a value axis from its props, and redraws it when one of them is a new value. */
+export const useChart = <ChartOptions extends Options>(
+    create: Parameters<typeof useDrawing<ChartOptions>>[0],
+    {
+        series,
+        valueAxis,
+        rightValueAxis,
+        timeAxis,
+        observationInterval,
+        showPoints,
+        tooltip,
+        width,
+        height,
+    }: PropsOf<ChartOptions> & { readonly rightValueAxis?: ComboChartOptions['rightValueAxis'] | undefined; readonly showPoints?: boolean | undefined },
+): ReactElement =>
+    useDrawing(
+        create,
+        () =>
+            ({
+                series,
+                valueAxis,
+                ...(rightValueAxis !== undefined && { rightValueAxis }),
+                ...(timeAxis !== undefined && { timeAxis }),
+                ...(observationInterval !== undefined && { observationInterval }),
+                ...(showPoints !== undefined && { showPoints }),
+                ...(tooltip !== undefined && { tooltip }),
+                ...(width !== undefined && { width }),
+                ...(height !== undefined && { height }),
+            }) as ChartOptions,
+        [create, series, valueAxis, rightValueAxis, timeAxis, observationInterval, showPoints, tooltip, width, height],
+    );

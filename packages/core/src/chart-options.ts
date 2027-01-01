@@ -15,7 +15,7 @@ export interface TimeAxisOptions {
     readonly labelOrientation?: 'horizontal' | 'slanted';
 }
 
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+export const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
     typeof value === 'object' && value !== null;
 
 /** Unlike `instanceof`, this also accepts dates created in another window. */
@@ -37,14 +37,22 @@ const describeKind = (value: unknown): string => {
 export const invalidSetting = (setting: string, expected: string, received: unknown, fix: string): TypeError =>
     new TypeError(`${setting} must be ${expected}, but received ${describeKind(received)}. ${fix}`);
 
-const assertText = (setting: string, value: unknown, fix: string): void => {
+export const assertText = (setting: string, value: unknown, fix: string): void => {
     if (typeof value !== 'string' || value === '') throw invalidSetting(setting, 'a non-empty string', value, fix);
 };
 
-const assertLength = (setting: string, value: unknown): void => {
+export const assertLength = (setting: string, value: unknown): void => {
     if (value === undefined) return;
     if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
         throw invalidSetting(setting, 'a positive finite number', value, 'Pass a size in CSS pixels or omit it.');
+    }
+};
+
+const isElement = (value: unknown): value is Element => isRecord(value) && value.nodeType === 1;
+
+export const assertContainer = (container: unknown): void => {
+    if (!isElement(container)) {
+        throw invalidSetting('container', 'an Element', container, 'Check that the element exists before drawing.');
     }
 };
 
@@ -63,7 +71,7 @@ const assertTimeAxis = (timeAxis: unknown): void => {
 
 type Interval = Parameters<typeof periodNumber>[1];
 
-const assertData = (setting: string, data: unknown, interval: Interval | undefined): void => {
+export const assertData = (setting: string, data: unknown, interval: Interval | undefined): void => {
     if (!Array.isArray(data)) {
         throw invalidSetting(setting, 'an array', data, 'Pass an array of { time, value } objects, which may be empty.');
     }
@@ -97,7 +105,7 @@ const assertData = (setting: string, data: unknown, interval: Interval | undefin
     }
 };
 
-const assertColor = (setting: string, color: unknown): void => {
+export const assertColor = (setting: string, color: unknown): void => {
     if (color === undefined) return;
     const fix = 'Pass a CSS color such as "#1f77b4" or "var(--brand)", or omit it.';
     assertText(setting, color, fix);

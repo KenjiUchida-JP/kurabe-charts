@@ -4,7 +4,7 @@
 
 値を読み違えずに比べるための、TypeScript 製チャートライブラリです。汎用のライブラリを目標とし、財務や時系列の比較に使うグラフから作ります。
 
-> **現在の状況:** 開発の初期段階です。core パッケージと React パッケージで、7 系列までの折れ線、棒グラフ、棒と折れ線の複合グラフを表示できます。npm パッケージはまだありません。
+> **現在の状況:** 開発の初期段階です。core パッケージと React パッケージで、7 系列までの折れ線、棒グラフ、棒と折れ線の複合グラフと、スパークラインを表示できます。npm パッケージはまだありません。
 
 ## 対応予定の範囲
 
@@ -233,9 +233,79 @@ createComboChart(document.querySelector('#chart')!, {
 - 片方の軸の系列がすべて欠損の場合、その軸は単位だけを表示して数値を出さず、もう片方の軸は通常どおり読めます。
 - `id`、`name`、`color`、7 系列の上限、`timeAxis`、`width`、`height`、空の状態の扱いは、折れ線や棒グラフと同じです。積み上げ棒には対応していません。
 
+## スパークラインを表示する
+
+スパークラインは、軸のない小さな折れ線と、最新の値の組み合わせです。表の各行に置くなど、多くの項目をひと目で見比べるときに使います。
+
+![各行にスパークラインがある表](e2e/screenshots/sparklines-chromium.png)
+
+<!-- example: sparkline -->
+
+```ts
+import { createSparkline } from '@kurabe-charts/core';
+
+// コンテナには、スパークラインを入れる要素（表のセルなど）を渡します。
+const sparkline = createSparkline(document.querySelector('#sales-trend')!, {
+    name: 'Sales',
+    unit: 'million yen',
+    data: [
+        { time: new Date('2025-01-01'), value: 820 },
+        { time: new Date('2025-02-01'), value: null },
+        { time: new Date('2025-03-01'), value: 845 },
+        { time: new Date('2025-04-01'), value: 830 },
+    ],
+});
+
+// データを差し替えるときは、新しい設定を sparkline.update() に渡します。
+// ページから取り除くときは sparkline.destroy() を呼びます。
+```
+
+React では、同じ設定を `Sparkline` に渡します。
+
+<!-- example: sparkline-react -->
+
+```tsx
+import { Sparkline } from '@kurabe-charts/react';
+
+const data = [
+    { time: new Date('2025-01-01'), value: 820 },
+    { time: new Date('2025-02-01'), value: 845 },
+    { time: new Date('2025-03-01'), value: 830 },
+];
+
+export const SalesRow = () => (
+    <tr>
+        <th scope="row">Sales</th>
+        <td>
+            <Sparkline name="Sales" unit="million yen" data={data} />
+        </td>
+    </tr>
+);
+```
+
+- **目盛りの範囲は、スパークラインごとに異なります。** 高さはそのデータの最小値から最大値まで（0 を含みません）、幅は最初の行から最後の行までです。小さな変化も大きく見えるので、行の間では高さや傾きではなく形を比べてください。変化の大きさが重要な場合は、軸のある折れ線グラフを使ってください。
+- 最新の値は最後の行の値で、ツールチップと同じく、すべての桁を書きます。その値が `null` の場合は **missing** と表示し、前の値を代わりに表示することはありません。渡していない行のことは分からないので、値があるはずの期間に値がない場合は、`value: null` の行を渡してください。
+- `data: []` やすべて `null` のように値がない場合は、**no data** と表示します。
+- 欠損した値、行のない月、`breakBefore` の位置では、折れ線グラフと同じく線が切れ、前後がどちらも欠損した値は点で描きます。切れ目の両側の値の間隔が 8 px 未満の場合は、折れ線グラフより小さい 2 本の斜線（`//`）で示します。数年分の月次データで 1 か月おきに欠損するなど、切れ目が詰まって続く箇所では、斜線と点で途切れていることは分かりますが、何回切れているかは分かりません。
+- 線の幅は 96 px です。最新の値は線の横に置き、入らないときは下の行に送るので、表の同じ列の線は同じ幅になります。線が縮むのは、列そのものが 96 px より狭い場合だけです。数字は切り取らず、途中で折り返しません。幅を固定した列が数字より狭いと、数字が列からはみ出します。
+- ツールチップはなく、フォーカスもできないので、表に並べても Tab の移動先は増えません。読める値は最新の値だけです。ほかの値が必要な場合は、折れ線グラフや数値の表で示してください。
+- 支援技術には、名前、単位、最新の値とその日付を持つ 1 つの画像として伝わります。例: 「Sales (million yen): latest 830, 2025-04-01」
+
+| 設定 | 内容 |
+| --- | --- |
+| `name` | 必須。線の名前です。画面には表示せず、支援技術が読み上げます。 |
+| `unit` | 必須。値の単位です。最新の値の後に、小さい文字で表示します。 |
+| `data` | 必須。`{ time, value }` の行を、時刻の重複なしで古い順に渡します。 |
+| `breakBefore` | 線を切る位置の時刻です。[折れ線グラフ](#比べられない値の間で線を切る)と同じです。 |
+| `observationInterval` | `'month'` を指定すると、行のない月でも線が切れます。 |
+| `color` | 線の CSS の色です。初期値は、折れ線グラフの最初の色です。 |
+| `showUnit` | 初期値は `true` です。列の見出しに単位がある場合は `false` にします。支援技術には引き続き単位を伝えます。 |
+| `width` | 線の幅（CSS ピクセル）で、24 以上です。最新の値は、その横に値の幅で並びます。指定しない場合の幅は上の説明のとおりです。 |
+| `height` | 線の高さ（CSS ピクセル）で、12 以上です。初期値は 24 です。 |
+
 ## 正確な値を読む
 
-折れ線、棒、複合グラフには、選んだ時点の正確な値を示すツールチップがあります。時点（UTC）と、すべての系列の凡例の見本、名前、値、単位を表示します。選んだ場所は、期間の棒の背後の帯か、その時刻を通る線と値を囲む輪で示します。初期設定で有効です。無効にするには `tooltip: false`（React では `tooltip={false}`）を指定します。
+折れ線、棒、複合グラフには、選んだ時点の正確な値を示すツールチップがあります。スパークラインにはありません。時点（UTC）と、すべての系列の凡例の見本、名前、値、単位を表示します。選んだ場所は、期間の棒の背後の帯か、その時刻を通る線と値を囲む輪で示します。初期設定で有効です。無効にするには `tooltip: false`（React では `tooltip={false}`）を指定します。
 
 | 操作の手段 | 表示と移動 | 終了 |
 | --- | --- | --- |
@@ -257,7 +327,7 @@ createComboChart(document.querySelector('#chart')!, {
 
 ## React でグラフを表示する
 
-`@kurabe-charts/react` には、利用アプリ側の React 19 が必要です。`LineChart` には `createLineChart` と、`BarChart` には `createBarChart` と、`ComboChart` には `createComboChart` と同じ設定を渡します。props を変えるとグラフを描き直し、部品を取り除くとグラフも取り除かれます。サーバーでは空の `div` だけを出力し、ブラウザが最初の描画の後にグラフを描きます。こちらも npm では未公開です。
+`@kurabe-charts/react` には、利用アプリ側の React 19 が必要です。`LineChart` には `createLineChart` と、`BarChart` には `createBarChart` と、`ComboChart` には `createComboChart` と、`Sparkline` には [`createSparkline`](#スパークラインを表示する) と同じ設定を渡します。props を変えるとグラフを描き直し、部品を取り除くとグラフも取り除かれます。サーバーでは空の `div` だけを出力し、ブラウザが最初の描画の後にグラフを描きます。こちらも npm では未公開です。
 
 <!-- example: react -->
 
@@ -279,8 +349,8 @@ const series = [
 export const Revenue = () => <LineChart series={series} valueAxis={{ unit: 'million yen' }} />;
 ```
 
-- パッケージの入口は `'use client'` で始まるので、React Server Components に対応したフレームワークなどのサーバーコンポーネントから、`LineChart`、`BarChart`、`ComboChart` を直接 import できます。サーバーコンポーネントが渡す props は、React がブラウザへ送れる値に限ります。プレーンなオブジェクト、配列、文字列、数値、`null`、`Date` は渡せるので、`series`、`valueAxis`、`rightValueAxis`、`timeAxis` を渡せます。データベースのライブラリが返す行のようなクラスのインスタンスや、関数は渡せません。先にプレーンなオブジェクトへ変換してください。
-- `series`、`valueAxis`、`rightValueAxis`、`timeAxis` は、部品の外で定義するか `useMemo` で保持します。props のどれかが新しいオブジェクトになるたびに、グラフを描き直します。
+- パッケージの入口は `'use client'` で始まるので、React Server Components に対応したフレームワークなどのサーバーコンポーネントから、`LineChart`、`BarChart`、`ComboChart`、`Sparkline` を直接 import できます。サーバーコンポーネントが渡す props は、React がブラウザへ送れる値に限ります。プレーンなオブジェクト、配列、文字列、数値、`null`、`Date` は渡せるので、`series`、`valueAxis`、`rightValueAxis`、`timeAxis`、`data`、`breakBefore` を渡せます。データベースのライブラリが返す行のようなクラスのインスタンスや、関数は渡せません。先にプレーンなオブジェクトへ変換してください。
+- `series`、`valueAxis`、`rightValueAxis`、`timeAxis`、`data`、`breakBefore` は、部品の外で定義するか `useMemo` で保持します。props のどれかが新しいオブジェクトになるたびに、グラフを描き直します。
 - `NaN` の値などの不正な props を渡すと、React が描画を確定するときにエラーになります。メッセージを表示するには、グラフの上位にエラー境界を置きます。エラー境界は、リセットするまでメッセージを表示し続けるので、props が変わったときに（たとえば `key` を変えて）リセットしてください。すでに描いたグラフも、エラーとともに取り除かれます。
 
 ## 開発
@@ -294,7 +364,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-`pnpm dev` が表示する URL（通常は `http://localhost:5173/`）を開くと、月次の合成データの折れ線が表示されます。**Data** で別のデータを選ぶと、複数系列の折れ線や棒グラフを確認できます。React パッケージで描いた同じグラフは `/react.html` にあります。終了するには、端末で Ctrl+C を押します。
+`pnpm dev` が表示する URL（通常は `http://localhost:5173/`）を開くと、月次の合成データの折れ線が表示されます。**Data** で別のデータを選ぶと、複数系列の折れ線や棒グラフを確認できます。React パッケージで描いた同じグラフは `/react.html` に、スパークラインを並べた表は `/sparklines.html` と `/sparklines-react.html` にあります。終了するには、端末で Ctrl+C を押します。
 
 PR を作る前に、次のコマンドを実行してください。CI でも同じ検証が動きます。
 

@@ -4,7 +4,7 @@
 
 A TypeScript charting library for comparing values without misreading them. It aims to be general purpose, starting with charts for financial and time series comparisons.
 
-> **Status:** Early development. The core package and the React package can draw line charts, bar charts and combined charts of bars and lines with up to seven series. There is no npm package yet.
+> **Status:** Early development. The core package and the React package can draw line charts, bar charts and combined charts of bars and lines with up to seven series, and sparklines. There is no npm package yet.
 
 ## Planned scope
 
@@ -233,9 +233,79 @@ createComboChart(document.querySelector('#chart')!, {
 - When every series of one axis has no value, that axis shows its unit but no numbers, and the other one can be read as usual.
 - `id`, `name`, `color`, the limit of seven series, `timeAxis`, `width`, `height` and the empty state work as in the line and bar charts. Stacked bars are not supported.
 
+## Drawing a sparkline
+
+A sparkline is a small line without axes, followed by its latest value. Use it to compare many items at a glance, such as one in every row of a table.
+
+![A table with a sparkline in every row](e2e/screenshots/sparklines-chromium.png)
+
+<!-- example: sparkline -->
+
+```ts
+import { createSparkline } from '@kurabe-charts/core';
+
+// The container is the element that holds the sparkline, such as a table cell.
+const sparkline = createSparkline(document.querySelector('#sales-trend')!, {
+    name: 'Sales',
+    unit: 'million yen',
+    data: [
+        { time: new Date('2025-01-01'), value: 820 },
+        { time: new Date('2025-02-01'), value: null },
+        { time: new Date('2025-03-01'), value: 845 },
+        { time: new Date('2025-04-01'), value: 830 },
+    ],
+});
+
+// Call sparkline.update() with new options to replace the data.
+// Call sparkline.destroy() to remove the sparkline from the page.
+```
+
+In React, `Sparkline` takes the same settings.
+
+<!-- example: sparkline-react -->
+
+```tsx
+import { Sparkline } from '@kurabe-charts/react';
+
+const data = [
+    { time: new Date('2025-01-01'), value: 820 },
+    { time: new Date('2025-02-01'), value: 845 },
+    { time: new Date('2025-03-01'), value: 830 },
+];
+
+export const SalesRow = () => (
+    <tr>
+        <th scope="row">Sales</th>
+        <td>
+            <Sparkline name="Sales" unit="million yen" data={data} />
+        </td>
+    </tr>
+);
+```
+
+- **Each sparkline has its own scale.** Its height runs from its lowest to its highest value, without zero, and its width from its first to its last row. A small change can look large, so compare shapes between rows, not heights or slopes. When the size of the change matters, use a line chart with its axes.
+- The latest value is the value of the last row, written with all its digits as in the tooltip. When that value is `null`, the sparkline says **missing**. It never shows an earlier value in its place. The chart cannot know of rows that you do not pass: if a period should have a value and does not, pass a row with `value: null`.
+- Without any value, as with `data: []` or only `null`, it says **no data**.
+- Missing values, months without a row and `breakBefore` cut the line as in the line chart, and a value whose neighbours are both missing is drawn as a dot. Where the values on both sides of a cut are less than 8 px apart, two short slanted strokes (`//`) show it, smaller than in the line chart. Where many cuts follow each other closely, as when every other month of several years is missing, the strokes and dots show that the line is broken there but not how many times.
+- The line is 96 px wide. The latest value stands beside it, and moves below it when there is no room, so the lines of one table column have the same width. The line gets narrower only when the column itself is narrower than 96 px. A number is never cut off or broken, so in a column of a fixed width that is narrower than the number, the number reaches out of the column.
+- A sparkline has no tooltip and cannot be focused, so a table of them adds no Tab stops. Readers see only the latest value. Show the other values in a line chart or a table of numbers where they are needed.
+- Assistive technology reads it as one image: the name, the unit, and the latest value with its date, such as "Sales (million yen): latest 830, 2025-04-01".
+
+| Setting | Meaning |
+| --- | --- |
+| `name` | Required. Name of the line. It is not shown; assistive technology reads it. |
+| `unit` | Required. Unit of the values. It is written after the latest value in a smaller font. |
+| `data` | Required. `{ time, value }` rows from the oldest to the newest, without repeated times. |
+| `breakBefore` | Times before which the line is cut, as in the [line chart](#cutting-a-line-where-values-cannot-be-compared). |
+| `observationInterval` | `'month'` cuts the line also at a month without a row. |
+| `color` | CSS color of the line. Defaults to the first color of the line chart. |
+| `showUnit` | Defaults to `true`. Pass `false` when the heading of the column shows the unit. Assistive technology still reads the unit. |
+| `width` | Width of the line in CSS pixels, at least 24. The latest value takes its own width beside it. Without it, the width is decided as described above. |
+| `height` | Height of the line in CSS pixels, at least 12. Defaults to 24. |
+
 ## Reading exact values
 
-Line, bar and combined charts have a tooltip with the exact values of one time. It shows the time in UTC and, for every series, the sample from the legend, the name, the value and the unit. A band behind the bars of a period, or a line through a time with rings on the values, shows which place is selected. The tooltip is on by default. Pass `tooltip: false` (`tooltip={false}` in React) to turn it off.
+Line, bar and combined charts have a tooltip with the exact values of one time. Sparklines have none. It shows the time in UTC and, for every series, the sample from the legend, the name, the value and the unit. A band behind the bars of a period, or a line through a time with rings on the values, shows which place is selected. The tooltip is on by default. Pass `tooltip: false` (`tooltip={false}` in React) to turn it off.
 
 | Input | Show and move | Close |
 | --- | --- | --- |
@@ -257,7 +327,7 @@ Line, bar and combined charts have a tooltip with the exact values of one time. 
 
 ## Using the charts in React
 
-`@kurabe-charts/react` needs React 19, which your app provides. `LineChart` takes the same settings as `createLineChart`, `BarChart` as `createBarChart`, and `ComboChart` as `createComboChart`. Changing the props redraws the chart, and removing the component removes the chart. On the server they render an empty `div`, and the browser draws the chart after the first render. It is not published to npm yet either.
+`@kurabe-charts/react` needs React 19, which your app provides. `LineChart` takes the same settings as `createLineChart`, `BarChart` as `createBarChart`, `ComboChart` as `createComboChart`, and `Sparkline` as [`createSparkline`](#drawing-a-sparkline). Changing the props redraws the chart, and removing the component removes the chart. On the server they render an empty `div`, and the browser draws the chart after the first render. It is not published to npm yet either.
 
 <!-- example: react -->
 
@@ -279,8 +349,8 @@ const series = [
 export const Revenue = () => <LineChart series={series} valueAxis={{ unit: 'million yen' }} />;
 ```
 
-- The entry of the package starts with `'use client'`, so a Server Component, such as one in a framework that supports React Server Components, can import `LineChart`, `BarChart` and `ComboChart` directly. The props that a Server Component passes must be values that React can send to the browser: plain objects, arrays, strings, numbers, `null` and `Date` work, so `series`, `valueAxis`, `rightValueAxis` and `timeAxis` can be passed. Instances of classes, such as rows from some database libraries, and functions cannot. Convert them to plain objects first.
-- Define the `series`, `valueAxis`, `rightValueAxis` and `timeAxis` values outside the component, or keep them with `useMemo`. The chart is redrawn whenever one of the props is a new object.
+- The entry of the package starts with `'use client'`, so a Server Component, such as one in a framework that supports React Server Components, can import `LineChart`, `BarChart`, `ComboChart` and `Sparkline` directly. The props that a Server Component passes must be values that React can send to the browser: plain objects, arrays, strings, numbers, `null` and `Date` work, so `series`, `valueAxis`, `rightValueAxis`, `timeAxis`, `data` and `breakBefore` can be passed. Instances of classes, such as rows from some database libraries, and functions cannot. Convert them to plain objects first.
+- Define the `series`, `valueAxis`, `rightValueAxis`, `timeAxis`, `data` and `breakBefore` values outside the component, or keep them with `useMemo`. The chart is redrawn whenever one of the props is a new object.
 - Invalid props, such as a `NaN` value, throw an error when React commits the render. Put an error boundary above the chart to show a message. The boundary shows the message until it is reset, so reset it when the props change, for example by changing its `key`. A chart that was already drawn is removed with the error.
 
 ## Development
@@ -294,7 +364,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open the local URL that `pnpm dev` prints, usually `http://localhost:5173/`. The page shows a line chart with synthetic monthly data. Select another dataset under **Data** to see several series or bars. The same charts drawn with the React package are on `/react.html`. Press Ctrl+C in the terminal to stop it.
+Open the local URL that `pnpm dev` prints, usually `http://localhost:5173/`. The page shows a line chart with synthetic monthly data. Select another dataset under **Data** to see several series or bars. The same charts drawn with the React package are on `/react.html`, and tables of sparklines are on `/sparklines.html` and `/sparklines-react.html`. Press Ctrl+C in the terminal to stop it.
 
 Run these commands before opening a pull request. The same checks run in CI.
 
