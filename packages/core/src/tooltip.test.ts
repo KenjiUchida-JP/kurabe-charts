@@ -74,6 +74,14 @@ describe('tooltip', () => {
             expect(selection()).toHaveLength(1);
         });
 
+        it('keeps the size of the samples, whatever the page styles drawings with', () => {
+            createLineChart(container, sales());
+            focus();
+            const sample = tooltip()?.querySelector('svg');
+
+            expect([sample?.style.width, sample?.style.height]).toEqual(['54px', '12px']);
+        });
+
         it('moves with the arrows, Home, End and the page keys, and stops at both ends', () => {
             createLineChart(container, sales(Array.from({ length: 40 }, (_, index) => index)));
             focus();
@@ -99,7 +107,7 @@ describe('tooltip', () => {
             createLineChart(container, sales());
             focus();
 
-            for (const event of [press('ArrowLeft', { altKey: true }), press('ArrowUp'), press('a')]) {
+            for (const event of [press('ArrowLeft', { altKey: true }), press('ArrowLeft', { shiftKey: true }), press('ArrowUp'), press('a')]) {
                 expect(event.defaultPrevented).toBe(false);
             }
             expect(place()).toBe('2024-03');
@@ -122,6 +130,15 @@ describe('tooltip', () => {
 
             press('ArrowLeft');
             expect(place()).toBe('2024-02');
+        });
+
+        it('leaves the keys that scroll the page to the browser while it is closed', () => {
+            createLineChart(container, sales());
+            focus();
+            press('Escape');
+
+            for (const key of ['PageUp', 'PageDown', 'Home', 'End']) expect(press(key).defaultPrevented, key).toBe(false);
+            expect(tooltips()).toHaveLength(0);
         });
 
         it('closes when the focus leaves', () => {
@@ -176,6 +193,38 @@ describe('tooltip', () => {
         it('leaves vertical scrolling and zooming to the browser', () => {
             createLineChart(container, sales());
             expect(svg().style.touchAction).toBe('pan-y pinch-zoom');
+        });
+
+        it('gives sideways swipes back to the page when the room of a fixed width shrinks below it', () => {
+            let room = 800;
+            let report = (): void => {};
+            vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => room);
+            vi.stubGlobal(
+                'ResizeObserver',
+                class {
+                    constructor(callback: () => void) {
+                        report = callback;
+                    }
+                    observe() {}
+                    disconnect() {}
+                },
+            );
+            const frames: FrameRequestCallback[] = [];
+            vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => frames.push(callback));
+            const resizeTo = (width: number) => {
+                room = width;
+                report();
+                for (const callback of frames.splice(0)) callback(0);
+            };
+            createLineChart(container, sales());
+            expect(svg().style.touchAction).toBe('pan-y pinch-zoom');
+
+            resizeTo(360);
+            expect(svg().style.touchAction).toBe('');
+
+            resizeTo(800);
+            expect(svg().style.touchAction).toBe('pan-y pinch-zoom');
+            vi.unstubAllGlobals();
         });
 
         it('closes with Escape while the focus is elsewhere', () => {

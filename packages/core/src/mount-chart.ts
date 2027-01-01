@@ -207,15 +207,9 @@ export const mountChart = <Options extends MountOptions, Plan extends ChartPlan<
         svg.setAttribute('height', String(size.height));
         svg.setAttribute('aria-label', (kind.describe ?? describePlan)(plan));
         svg.replaceChildren(...drawPlan(drawElement, plan, kind));
-        tooltip.connect(
-            next.tooltip === false || plan.emptyMessage !== undefined
-                ? undefined
-                : {
-                      plan,
-                      stops: () => kind.stops(next, plan),
-                      isWider: plan.width > (canWiden ? size.width : measureContainer()),
-                  },
-        );
+        const hasTooltip = next.tooltip !== false && plan.emptyMessage === undefined;
+        tooltip.connect(hasTooltip ? { plan, stops: () => kind.stops(next, plan) } : undefined);
+        if (hasTooltip) tooltip.fit(canWiden ? size.width : measureContainer());
         current = next;
         styles = nextStyles;
         measuredWidth = canWiden ? size.width : undefined;
@@ -228,13 +222,16 @@ export const mountChart = <Options extends MountOptions, Plan extends ChartPlan<
     let frame: number | undefined;
     // Drawing never reports a new size by itself: the container is measured without the drawing,
     // and the chart is redrawn only when that width differs from the one it was drawn for.
+    // A chart of a fixed width is not redrawn, but what a swipe on it does depends on the width.
     const redrawIfResized = (): void => {
         frame = undefined;
-        if (destroyed || measuredWidth === undefined || measureContainer() === measuredWidth) return;
-        draw(current);
+        if (destroyed) return;
+        const room = measureContainer();
+        if (measuredWidth === undefined) tooltip.fit(room);
+        else if (room !== measuredWidth) draw(current);
     };
     const scheduleRedraw = (): void => {
-        if (view === null || frame !== undefined || measuredWidth === undefined) return;
+        if (view === null || frame !== undefined || (measuredWidth === undefined && current.tooltip === false)) return;
         frame = view.requestAnimationFrame(redrawIfResized);
     };
     const observer = typeof view?.ResizeObserver === 'function' ? new view.ResizeObserver(scheduleRedraw) : undefined;

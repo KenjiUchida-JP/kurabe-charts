@@ -22,6 +22,9 @@ for (const { name, data, width, scheme, grayscale, key } of cases) {
         if (grayscale) await chart.setGrayscale();
         await chart.isolate();
         await chart.svg.focus();
+        // After a click elsewhere, the focus alone does not open the tooltip, but an arrow does, at the same place.
+        // Moving an open one would leave the traces of another selection in the image.
+        if ((await page.locator('[data-kurabe-tooltip]').count()) === 0) await page.keyboard.press('ArrowLeft');
         await page.keyboard.press(key);
         await chart.settle();
 

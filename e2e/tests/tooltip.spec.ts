@@ -315,6 +315,47 @@ for (const variant of variants) {
             await expect(tooltipOf(page)).toHaveCount(0);
         });
 
+        test('the tooltip closes when a scrolling panel hides the chart', async ({ page }) => {
+            // The chart stays within the window, but the panel around it no longer shows it.
+            await page.addStyleTag({
+                content: 'main { padding-top: 120px; } #chart { height: 360px; overflow: auto; } #chart::after { content: ""; display: block; height: 900px; }',
+            });
+            // A scrolling panel can take a Tab stop of its own, so the chart is focused directly.
+            await drawingOf(page).focus();
+            await expect(tooltipOf(page)).toHaveCount(1);
+
+            await page.locator('#chart').evaluate((panel) => {
+                panel.scrollTop = 600;
+            });
+
+            await expect(tooltipOf(page)).toHaveCount(0);
+        });
+
+        test('the keyboard scrolls a wide chart to the selected period', async ({ page }) => {
+            // Seven series over ten years do not fit into 160 px, so the chart is wider than its container.
+            await chart.chooseData('bar-segments');
+            await chart.setContainerWidth(160);
+            await page.addStyleTag({ content: '#chart { overflow-x: auto; }' });
+            await drawingOf(page).focus();
+            const isShown = async () => {
+                const [band, panel] = await Promise.all([
+                    drawingOf(page).locator('[data-selected-band]').boundingBox(),
+                    page.locator('#chart').boundingBox(),
+                ]);
+                return (
+                    (band?.x ?? -1) >= (panel?.x ?? 0) - 1 &&
+                    (band?.x ?? 0) + (band?.width ?? 0) <= (panel?.x ?? 0) + (panel?.width ?? 0) + 1
+                );
+            };
+
+            for (const key of [undefined, 'Home', 'End']) {
+                if (key) await page.keyboard.press(key);
+                await chart.settle();
+                await expect(tooltipOf(page)).toHaveCount(1);
+                expect(await isShown(), key ?? 'focus').toBe(true);
+            }
+        });
+
         test('a page that forbids style attributes still gets a placed tooltip', async ({ page }) => {
             await page.route('**/*', async (route) => {
                 const response = await route.fetch();

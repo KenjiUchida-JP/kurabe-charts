@@ -241,7 +241,7 @@ Line, bar and combined charts have a tooltip with the exact values of one time. 
 | --- | --- | --- |
 | Mouse | Move the pointer over the chart. | Move the pointer away, or press Escape. |
 | Touch | Tap the chart, or drag sideways. A vertical swipe scrolls the page. | Touch the page outside the chart, or swipe up or down. |
-| Keyboard | Move to the chart with Tab. Left and Right go one time back or forward, Page Up and Page Down a tenth of the times, and Home and End to the first and the last. | Press Escape, or leave the chart with Tab. |
+| Keyboard | Move to the chart with Tab. Left and Right go one time back or forward, Page Up and Page Down a tenth of the times, and Home and End to the first and the last. A wide chart scrolls to the selected time. | Press Escape, or leave the chart with Tab. After Escape, Left or Right opens the tooltip again, and the other keys scroll the page. |
 
 - Values are written with all the digits that the number has, so `0.1 + 0.2` reads `0.30000000000000004`. Thousands are grouped with commas and negative values start with "−", as on the value axis. Very large numbers (from 1e21) and very small ones (below 0.000001) use the exponent form. Number formats cannot be set yet.
 - **missing** stands for a value that is `null`. In a chart with bars and `observationInterval`, it also stands for a period without a row.
@@ -250,7 +250,9 @@ Line, bar and combined charts have a tooltip with the exact values of one time. 
 - Names and units are always shown as text. HTML in them is not interpreted.
 - Each chart with a tooltip and a value can be focused, which adds one Tab stop per chart. On a page with many charts, such as one in every row of a table, turn the tooltip off where it is not needed.
 - The values are not announced to screen readers yet.
-- The tooltip stays inside the window, also from a container with `overflow: hidden`. In a chart that is wider than its container, a sideways swipe scrolls instead of moving the tooltip; a tap still selects.
+- The tooltip reads the `data` arrays again when it is used. Do not change them in place; pass new arrays to `update` (or new props).
+- The tooltip closes when scrolling hides the selected time.
+- The tooltip stays inside the window, also from a container with `overflow: hidden`. One that is taller than the window, as with many long names on a low screen, is cut off at the bottom. In a chart that is wider than its container, a sideways swipe scrolls instead of moving the tooltip; a tap still selects.
 - The tooltip uses the `Canvas` and `CanvasText` colors of the browser. If you set `--kurabe-chart-background`, it uses that background and the text color of the chart.
 
 ## Using the charts in React

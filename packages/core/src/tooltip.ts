@@ -6,8 +6,6 @@ import type { Stops } from './stops.js';
 export interface Drawing {
     readonly plan: ChartPlan<unknown> & { readonly rightUnit?: string };
     readonly stops: () => Stops;
-    /** The chart is wider than its room, so that a sideways swipe has to scroll to the rest of it. */
-    readonly isWider: boolean;
 }
 
 type Handlers = Readonly<Record<string, (event: never) => void>>;
@@ -71,30 +69,36 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
         return created;
     };
 
-    /** The part of the window where the box is not cut off. */
-    const visibleArea = (box: HTMLElement) => {
+    /** The part of the window that `first` and the elements around it do not cut off. */
+    const visibleArea = (first: Element | null) => {
         const visual = view?.visualViewport;
         let left = visual?.offsetLeft ?? 0;
         let top = visual?.offsetTop ?? 0;
         let right = left + (visual?.width ?? document.documentElement.clientWidth);
         let bottom = top + (visual?.height ?? document.documentElement.clientHeight);
-        // 固定配置の要素は、祖先が transform などで基準になる場合だけ、その祖先と外側の overflow で切れる。
-        for (let parent = box.offsetParent; parent && parent !== document.body; parent = parent.parentElement) {
-            if (view?.getComputedStyle(parent).overflow === 'visible') continue;
+        for (let parent = first; parent && parent !== document.body; parent = parent.parentElement) {
+            if (!/auto|scroll|hidden|clip/.test(view?.getComputedStyle(parent).overflow ?? '')) continue;
             const rect = parent.getBoundingClientRect();
             left = Math.max(left, rect.left);
             top = Math.max(top, rect.top);
             right = Math.min(right, rect.right);
             bottom = Math.min(bottom, rect.bottom);
         }
-        return { left: left + MARGIN, top: top + MARGIN, right: right - MARGIN, bottom: bottom - MARGIN };
+        return { left, top, right, bottom };
     };
 
+    /** Screen coordinate of the selected place. */
+    const selectedX = (chart: DOMRect, { plan }: Drawing, stops: Stops): number =>
+        chart.left + stops.x(index) * (chart.width / plan.width || 1);
+
     /** Puts the box beside the selected place, or above or below the plot when neither side has room. */
-    const place = (box: HTMLElement, { plan }: Drawing, stops: Stops): void => {
+    const place = (box: HTMLElement, shown: Drawing, stops: Stops): void => {
+        const { plan } = shown;
         const { style } = box;
         style.left = style.top = '0';
-        const area = visibleArea(box);
+        // 固定配置の要素は、祖先が transform などで基準になる場合だけ、その祖先と外側の overflow で切れる。
+        const visible = visibleArea(box.offsetParent);
+        const area = { left: visible.left + MARGIN, top: visible.top + MARGIN, right: visible.right - MARGIN, bottom: visible.bottom - MARGIN };
         style.maxWidth = `${String(Math.min(MAX_WIDTH, area.right - area.left))}px`;
         // 左上を 0 にしたときの位置が、固定配置の基準の位置である。
         const size = box.getBoundingClientRect();
@@ -102,7 +106,7 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
         const zoom = box.offsetWidth ? Math.round((size.width / box.offsetWidth) * 100) / 100 : 1;
         const chart = svg.getBoundingClientRect();
         const scale = chart.width / plan.width || 1;
-        const x = chart.left + stops.x(index) * scale;
+        const x = selectedX(chart, shown, stops);
         let left = x + OFFSET;
         let top = chart.top + plan.plot.top * scale;
         if (left + size.width > area.right) left = x - OFFSET - size.width;
@@ -156,6 +160,9 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
         const rows = plan.series.flatMap((series, item) => {
             const { value, mark } = stops.read(item, index);
             const sample = draw('svg', { width: series.textX, height: 12, 'aria-hidden': 'true' });
+            // アプリが `svg` に指定した大きさで、列が崩れないようにする。
+            sample.style.width = `${String(series.textX)}px`;
+            sample.style.height = '12px';
             sample.append(...drawSample(series));
             const name = element('span', series.name);
             name.setAttribute('data-name-of', series.id);
@@ -201,7 +208,8 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
         listen(view, viewHandlers, 'removeEventListener', true);
     };
 
-    const select = (next: number): void => {
+    /** `reveal` scrolls to the place, for the keyboard, which can select one that is out of view. */
+    const select = (next: number, reveal = false): void => {
         if (!drawing) return;
         const stops = stopsOf(drawing);
         const clamped = clamp(next, 0, stops.count - 1);
@@ -219,16 +227,21 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
         marks.append(placeMark(drawing.plan.plot, stops));
         box.replaceChildren(...contentOf(drawing, stops, marks));
         svg.append(marks);
+        // 滑らかなスクロールの途中では場所が見えないので、すぐに移動する。
+        if (reveal) marks.firstElementChild?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
         place(box, drawing, stops);
     };
 
     const reposition = (): void => {
         frame = undefined;
         if (!box || !drawing) return;
+        const stops = stopsOf(drawing);
         const chart = svg.getBoundingClientRect();
-        const area = visibleArea(box);
-        if (chart.bottom < area.top || chart.top > area.bottom || chart.right < area.left || chart.left > area.right) close();
-        else place(box, drawing, stopsOf(drawing));
+        const area = visibleArea(svg.parentElement);
+        const x = selectedX(chart, drawing, stops);
+        // 選んだ場所が隠れると、値がほかのグラフや内容のものに見える。端にある場所は、丸め誤差を許して残す。
+        if (chart.bottom < area.top || chart.top > area.bottom || x < area.left - 1 || x > area.right + 1) close();
+        else place(box, drawing, stops);
     };
 
     // scroll のイベントの中で位置を変えると、Firefox が警告を出すので、次のフレームで変える。
@@ -274,12 +287,12 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
         focus: () => {
             if (!drawing || box || !svg.matches(':focus-visible')) return;
             const stops = stopsOf(drawing);
-            select(indexOfSelected(stops) ?? stops.count - 1);
+            select(indexOfSelected(stops) ?? stops.count - 1, true);
         },
         blur: close,
         keydown: (event: KeyboardEvent) => {
-            const { key, altKey, ctrlKey, metaKey } = event;
-            if (!drawing || altKey || ctrlKey || metaKey) return;
+            const { key, altKey, ctrlKey, metaKey, shiftKey } = event;
+            if (!drawing || altKey || ctrlKey || metaKey || shiftKey) return;
             if (key === 'Escape') {
                 if (!box) return;
                 event.stopPropagation();
@@ -298,15 +311,22 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
                     End: last,
                 };
                 const to = moves[key];
-                if (to === undefined) return;
-                // 閉じた後の最初のキーは、動かさずに同じ場所を開く。
-                select(box || key === 'Home' || key === 'End' ? to : from);
+                // 閉じている間は、ページを動かすキーを横取りしない。左右の矢印は、動かさずに同じ場所を開く。
+                if (to === undefined || (!box && key !== 'ArrowLeft' && key !== 'ArrowRight')) return;
+                select(box ? to : from, true);
             }
             event.preventDefault();
         },
     };
 
     return {
+        /**
+         * Lets a sideways swipe scroll a chart that is wider than its room, and otherwise move the tooltip.
+         * The browser still scrolls the page up and down and zooms it.
+         */
+        fit: (room: number): void => {
+            if (drawing) svg.style.touchAction = drawing.plan.width > room ? '' : 'pan-y pinch-zoom';
+        },
         /** Follows a new drawing. Without one, the chart gets no tooltip. */
         connect: (next: Drawing | undefined): void => {
             const wasOpen = box !== undefined;
@@ -321,7 +341,6 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
             }
             listen(svg, chartHandlers, 'addEventListener');
             svg.setAttribute('tabindex', '0');
-            svg.style.touchAction = next.isWider ? '' : 'pan-y pinch-zoom';
             if (!wasOpen) return;
             const at = indexOfSelected(stopsOf(next));
             if (at !== undefined) select(at);
