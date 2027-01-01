@@ -11,12 +11,35 @@ import argparse
 import json
 import os
 import re
+import shlex
+import shutil
+import signal
+import subprocess
 import sys
+import time
+import unicodedata
+from datetime import datetime, timezone
+from pathlib import Path
 
 from worktree_state import FAILURES, output, worktrees
 
+RECENT = 3
+# 本来の作業の前に置かれることが多く、ほかのコマンドがあればそちらを表示する。
+PREPARATION = ("echo", "fnm", "sleep")
+SHELL_PREFIX = re.compile(r"\w+=|(do|then|else|if|while|time|!|{)$")
+# 記録は大きくなるため、更新が新しいものの末尾だけを読む。
+LOG_FILES = 20
+TAIL_BYTES = 512 * 1024
 
-def sessions():
+
+def live_sessions():
+    rows = json.loads(output("claude", "agents", "--json", "--cwd", os.getcwd()))
+    if not isinstance(rows, list):
+        raise TypeError
+    return rows
+
+
+def sessions(rows):
     states = {
         "busy": "処理中",
         "waiting": "応答待ち",
@@ -34,9 +57,6 @@ def sessions():
         "worker request": "Worker の要求",
         "dialog open": "ダイアログ",
     }
-    rows = json.loads(output("claude", "agents", "--json", "--cwd", os.getcwd()))
-    if not isinstance(rows, list):
-        raise TypeError
     for row in rows:
         # セッション名には依頼の内容が含まれるため表示しない。
         if row["kind"] == "background":
@@ -51,25 +71,163 @@ def sessions():
         yield f"{label}  {state}" + (f"（{prompt}）" if prompt else "")
 
 
-def issues():
-    for number, head, changes in worktrees():
-        yield f"#{number}  {head[:8] if head else '初回コミット前'}  変更 {changes} 件"
+def clean(text):
+    """端末の表示を崩す文字を取り除く。"""
+    text = re.sub(r"[\x00-\x1f\x7f-\x9f]+", " ", text)
+    return text.encode("utf-8", "replace").decode()
 
 
-def main():
-    argparse.ArgumentParser(
-        description="プロジェクトの Claude Code セッションと Issue の作業ツリーを表示する。"
-    ).parse_args()
+def log_lines(rows):
+    """起動中のセッションとその担当の記録を、末尾だけ読む。"""
+    config = os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude"
+    files = []
+    for row in rows:
+        session = str(row.get("sessionId"))
+        if re.fullmatch(r"[a-zA-Z0-9-]+", session):
+            for pattern in (f"{session}.jsonl", f"{session}/subagents/agent-*.jsonl"):
+                for path in Path(config, "projects").glob(f"*/{pattern}"):
+                    files.append((path.stat().st_mtime, path))
+    for _, path in sorted(files, reverse=True)[:LOG_FILES]:
+        with path.open("rb") as log:
+            start = max(0, log.seek(0, os.SEEK_END) - TAIL_BYTES)
+            log.seek(start)
+            yield from log.read().splitlines()[1 if start else 0 :]
+
+
+def command_name(command, cwd):
+    """準備を除き、最初に実行するコマンドの名前を返す。分からなければ空文字を返す。"""
+    if not isinstance(command, str):
+        raise TypeError
+    words = shlex.shlex(command, posix=True, punctuation_chars=";&|()<>\n")
+    words.whitespace = " \t\r"
+    words.whitespace_split = True
+    leading, preparation = True, ""
+    try:
+        for word in words:
+            if set(word) <= set(";&|()\n"):
+                leading = True
+            elif leading and not SHELL_PREFIX.match(word):
+                leading = False
+                # 値や文章の一部を誤って表示しないように、実在するコマンドに限る。
+                path = os.path.join(cwd, word) if "/" in word else word
+                if word == "cd" or not shutil.which(path):
+                    continue
+                if word not in PREPARATION:
+                    return Path(word).name
+                preparation = preparation or word
+    except ValueError:
+        # 引用符が閉じていないなど、読み解けないコマンド。
+        pass
+    return preparation
+
+
+def operation(item, cwd):
+    """ツール名と、対象のファイル名、コマンド名、短い説明だけを返す。"""
+    # コマンドの引数や編集の内容は、秘密情報を含みうるため表示しない。
+    data = item["input"]
+    path = data.get("file_path") or data.get("notebook_path")
+    if path:
+        try:
+            target = str(Path(path).relative_to(cwd))
+        except ValueError:
+            target = Path(path).name
+    else:
+        # ほかのツールでは、説明の欄に Issue の本文などが入ることがある。
+        described = item["name"] in ("Bash", "Agent", "Task")
+        target = (data.get("description") or "") if described else ""
+        if item["name"] == "Bash":
+            target = f"{command_name(data['command'], cwd)}  {target}".strip()
+    return f"{clean(item['name']):<6}  {clean(target)}".rstrip()
+
+
+def activity(rows):
+    """Issue ごとの最後の動きの時刻と直近の操作、記録を読み取れたかを返す。"""
+    last, recent = {}, {}
+    found = seen = operated = failed = False
+    for line in log_lines(rows):
+        found = True
+        try:
+            record = json.loads(line)
+        except ValueError:
+            # 書きかけの行は次の更新で読める。
+            continue
+        if not isinstance(record, dict) or record.get("type") not in (
+            "assistant",
+            "user",
+        ):
+            continue
+        try:
+            # Python 3.9 の fromisoformat は末尾の Z を読めない。
+            moment = datetime.fromisoformat(record["timestamp"].replace("Z", "+00:00"))
+            moment = moment.astimezone()
+            used = []
+            if record["type"] == "assistant":
+                used = [
+                    (moment, operation(item, record["cwd"]))
+                    for item in record["message"]["content"]
+                    if item["type"] == "tool_use"
+                ]
+            branch = re.fullmatch(r"issue-([0-9]+)", record["gitBranch"])
+        except (AttributeError, KeyError, TypeError, ValueError):
+            failed = True
+            continue
+        seen = True
+        operated = operated or bool(used)
+        if branch:
+            number = int(branch[1])
+            last[number] = max(moment, last.get(number, moment))
+            recent.setdefault(number, []).extend(used)
+    for number, used in recent.items():
+        recent[number] = sorted(used, key=lambda pair: pair[0])[: -RECENT - 1 : -1]
+    return last, recent, not found or operated or (seen and not failed)
+
+
+def elapsed(moment):
+    seconds = max(0, int((datetime.now(timezone.utc) - moment).total_seconds()))
+    if seconds < 60:
+        return f"{seconds}秒前"
+    if seconds < 3600:
+        return f"{seconds // 60}分前"
+    return f"{seconds // 3600}時間前"
+
+
+def issues(rows):
+    try:
+        last, recent, readable = activity(rows)
+    except (AttributeError, OSError, TypeError):
+        last, recent, readable = {}, {}, False
+    trees = sorted(
+        worktrees(),
+        key=lambda tree: (-last[tree[0]].timestamp() if tree[0] in last else 0, tree),
+    )
+    for number, head, changes in trees:
+        line = f"#{number}  {head[:8] if head else '初回コミット前'}  変更 {changes} 件"
+        if number in last:
+            line += f"  最後の動き {elapsed(last[number])}"
+        yield line
+        for moment, text in recent.get(number, ()):
+            yield f"  {moment:%H:%M:%S}  {text}"
+    if trees and not readable:
+        yield "直近の操作を読み取れません。Claude Code の記録の形式が変わった可能性があります。"
+
+
+def show():
     failed = False
+    rows = []
+
+    def read_sessions():
+        rows.extend(live_sessions())
+        return sessions(rows)
+
     for title, read, hint in [
         (
             "Claude Code（Worker の詳細は親セッションの /tasks）",
-            sessions,
+            read_sessions,
             "claude agents --json の対応状況",
         ),
         (
             "issue-<番号> の作業ツリー（実行中とは限りません）",
-            issues,
+            lambda: issues(rows),
             "Git リポジトリと作業ツリー",
         ),
     ]:
@@ -81,6 +239,76 @@ def main():
             print(f"  取得失敗。{hint}を確認してください。")
             failed = True
     return int(failed)
+
+
+def fit(line, width):
+    """全角を 2 桁と数え、端末の幅に収まらない部分を省く。"""
+    sizes = [2 if unicodedata.east_asian_width(char) in "WF" else 1 for char in line]
+    if sum(sizes) <= width:
+        return line
+    while line and sum(sizes) > width - 1:
+        line = line[:-1]
+        sizes.pop()
+    return line + "…"
+
+
+def watch(seconds):
+    # 別画面に切り替えてカーソルを隠し、終了時に戻す。
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(128 + signal.SIGTERM))
+    sys.stdout.write("\033[?1049h\033[?25l")
+    try:
+        while True:
+            # ハーネスの更新後も古いコードで描き続けないように、毎回起動し直す。
+            result = subprocess.run(
+                [sys.executable, "-B", __file__],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            size = shutil.get_terminal_size()
+            lines = [f"{datetime.now():%H:%M:%S} 更新（Ctrl+C で終了）"]
+            lines += result.stdout.splitlines() or [
+                "表示に失敗しました。次の更新で再試行します。"
+            ]
+            if len(lines) > size.lines:
+                hidden = len(lines) - size.lines + 1
+                lines[size.lines - 1 :] = [f"… ほか {hidden} 行"]
+            body = "\n".join(fit(line, size.columns) + "\033[K" for line in lines)
+            sys.stdout.write("\033[H" + body + "\033[J")
+            sys.stdout.flush()
+            time.sleep(seconds)
+    except KeyboardInterrupt:
+        return 0
+    finally:
+        sys.stdout.write("\033[?25h\033[?1049l")
+        sys.stdout.flush()
+
+
+def interval(text):
+    seconds = float(text)
+    if not 1 <= seconds <= 3600:
+        raise ValueError
+    return seconds
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Claude Code のセッションと、Issue ごとの作業ツリー・直近の操作を表示する。"
+    )
+    parser.add_argument(
+        "--watch",
+        nargs="?",
+        type=interval,
+        const=2,
+        metavar="秒",
+        help="指定した間隔（1〜3600 秒、省略時は 2 秒）で表示を更新する",
+    )
+    args = parser.parse_args()
+    if args.watch is None:
+        return show()
+    if not sys.stdout.isatty():
+        parser.error("--watch は端末で実行してください")
+    return watch(args.watch)
 
 
 if __name__ == "__main__":
