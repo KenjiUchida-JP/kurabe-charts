@@ -31,6 +31,17 @@ const drawSymbol = (draw: Draw, { color, symbol }: SeriesStyle, x: number, y: nu
         : draw('path', { ...paint, d: `M${String(x)},${String(y)}${symbol}` });
 };
 
+/** Draws two short slanted strokes across the line at each place. */
+const drawCutMarks = (draw: Draw, marks: LinePlan['series'][number]['cutMarks'], attributes: Attributes) =>
+    draw('path', {
+        ...attributes,
+        d: marks.map(({ x, y }) => `M${String(x - 3.75)},${String(y + 6)}l4,-12m-0.5,12l4,-12`).join(''),
+        fill: 'none',
+        // 系列の色にすると値の急な変化に見えるので、文字の色にする。
+        stroke: 'currentColor',
+        'stroke-width': 1,
+    });
+
 const LINE_CHART: ChartKind<LineChartOptions, LinePlan> = {
     assertOptions: assertLineChartOptions,
     plan: planLineChart,
@@ -38,6 +49,9 @@ const LINE_CHART: ChartKind<LineChartOptions, LinePlan> = {
         ...series.map(({ id, path, style }) => drawPath(draw, style, path, { 'data-series-id': id })),
         ...series.flatMap(({ id, points, style }) =>
             points.map(({ x, y }) => drawSymbol(draw, style, x, y, { 'data-point-of': id })),
+        ),
+        ...series.flatMap(({ id, cutMarks }) =>
+            cutMarks.length > 0 ? [drawCutMarks(draw, cutMarks, { 'data-cut-of': id })] : [],
         ),
         // 孤立した値は線で位置を読み取れないので、ほかの系列の線や印に隠れないように、最後に描く。
         ...series.flatMap(({ id, isolated, style }) =>

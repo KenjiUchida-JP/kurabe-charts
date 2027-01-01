@@ -48,6 +48,9 @@ const scenarios: readonly Scenario[] = [
     { image: 'mixed-320', data: 'mixed', width: { container: 320 }, via: { container: null } },
     // Breaks in one of two series, one of which leaves a value alone, in a narrow container.
     { image: 'breaks-320', data: 'breaks', width: { container: 320 }, via: { container: null } },
+    // Ten years of months on the width of a phone, where the cuts need a mark to be seen.
+    { image: 'decade-320', data: 'decade', width: { container: 320 }, via: { container: null } },
+    { image: 'decade-regions-gray-320', data: 'decade-regions', width: { container: 320 }, via: { container: 480 }, look: 'grayscale' },
 ];
 
 const apply = async (chart: ChartPage, width: Width): Promise<void> => {

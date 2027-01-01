@@ -22,7 +22,7 @@ export { expect };
 
 export type DataKey = 'revenue' | 'margin' | 'gaps' | 'irregular' | 'large' | 'empty';
 /** Datasets with several series. */
-export type SeriesDataKey = 'regions' | 'mixed' | 'breaks';
+export type SeriesDataKey = 'regions' | 'mixed' | 'breaks' | 'decade' | 'decade-regions';
 /** Datasets drawn as bars. */
 export type BarDataKey = 'bar-profit' | 'bar-orders' | 'bar-plan' | 'bar-segments' | 'bar-changed' | 'bar-empty';
 export type Arrangement = 'all' | 'reversed' | 'without-first';
