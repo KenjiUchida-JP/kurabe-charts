@@ -15,10 +15,12 @@ export interface SeriesStyle {
     readonly texture: string | undefined;
 }
 
+export const FIRST_COLOR = '#3987e5';
+
 // 色は、白と濃い灰色の背景のどちらでも 3:1 以上の明暗差を持ち、色覚の特性によらず隣どうしを区別できる値と順序にしている。
 // 破線のすき間はすべて 3 px にそろえる。それより広い途切れは欠損だと分かるようにするためである。
 export const SERIES_STYLES: readonly SeriesStyle[] = [
-    { color: '#3987e5', dashes: undefined, symbol: undefined, texture: undefined },
+    { color: FIRST_COLOR, dashes: undefined, symbol: undefined, texture: undefined },
     { color: '#d95926', dashes: '12 3', symbol: 'm-3.5-3.5h7v7h-7z', texture: '' },
     { color: '#199e70', dashes: '2 3', symbol: 'm0-5l4.5 8h-9z', texture: '/' },
     { color: '#c98500', dashes: '9 3 2 3', symbol: 'm0-5l5 5l-5 5l-5-5z', texture: '-' },

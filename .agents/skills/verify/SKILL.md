@@ -24,7 +24,7 @@ pnpm install --frozen-lockfile
 
 | 確かめること | コマンド |
 |---|---|
-| 起動 | `pnpm dev`。表示された URL を開く。5173 番が使用中なら別のポートで起動する。core と react の変更も画面に反映される。core 版は `/`、React 版（Strict Mode）は `/react.html` |
+| 起動 | `pnpm dev`。表示された URL を開く。5173 番が使用中なら別のポートで起動する。core と react の変更も画面に反映される。core 版は `/`、React 版（Strict Mode）は `/react.html`。スパークラインを並べた表は `/sparklines.html` と `/sparklines-react.html` |
 | テスト | `pnpm test`。対象を絞る場合は `pnpm exec vitest run <パスの一部>` |
 | lint と型 | `pnpm lint` と `pnpm typecheck`。どちらも先に `packages/` の配布物（core、react の順）をビルドする |
 | ビルド | `pnpm build`。react は、`dist/index.js` が `'use client'` で始まることも確かめ、なければ失敗する（`packages/react/scripts/check-dist.ts`）。playground は core と react のビルド結果を参照するため、公開する入口の誤りも見つかる |
@@ -58,6 +58,7 @@ pnpm install --frozen-lockfile
 | `bar-screenshots.spec.ts` | 棒の 7 つの場面の画像（白黒と暗い背景を含む）。core と React は同じ画像と比べる。別の幅を経由した後と、解除して再表示した後も同じ画像になること |
 | `combo-geometry.spec.ts` | 複合グラフの 4 つのデータ（月末の比率と月初の金額、負と 0 と欠損の金額と 0 から離れた比率、棒と線が 2 系列ずつの 10 年、単位の違う折れ線だけ）× 4 つの幅 × x 軸の文字の向き × core と React で、線の点が棒の期間の中央にあること、値が割り当てた側の軸の目盛りどおりであること、左右の目盛りと 0 の高さがそろうこと、単位が数値より小さいこと、凡例が軸を示すこと、両側の文字がプロットの外にあることを確かめる。片側がすべて欠損のデータ、狭い切れ目の印と各点の印、グラフの種類の切り替えも含む |
 | `combo-screenshots.spec.ts` | 複合グラフの 7 つの場面の画像（白黒、暗い背景、狭い幅を含む）。core と React は同じ画像と比べる |
+| `sparkline.spec.ts` | スパークラインを並べた表で、`table-layout` の `auto` と `fixed`、flex、grid の 4 つの配置 × 4 つの幅 × core と React で、セルからはみ出さず、描き直しが繰り返されず、広げると元に戻ること、同じ列の線の幅がそろうこと、欠損、孤立した値、最新値の欠損、空の状態、単位の大きさ、Tab の移動先とツールチップがないこと、横のスクロール位置が保たれること、解除で監視と要素が残らないこと。2 つの場面の画像を含む |
 | `chart-lifecycle.spec.ts` | 解除と再表示を 20 回繰り返しても、要素、イベント、サイズの監視、予約した描画が増えないこと |
 
 - 画像は `e2e/screenshots/<名前>-<ブラウザ>.png` にある。許容差は 0 で、1 ピクセルでも違えば失敗する。不安定さを許容差で隠さない。同じ条件で繰り返して安定していることを確かめる。
@@ -228,6 +229,7 @@ playground で、次の操作の結果をブラウザで確かめる。単体テ
 - 「Remove chart」を押すと、`#chart` の中が空になる。「Show chart」で再び表示される。
 - 幅 375 px 程度で表示しても、ラベルが重ならず、端で切れない。
 - 「Container width」を 160 px、480 px、「Fill the page」に切り替える、またはウィンドウの幅を変えると、グラフの幅が追従する。160 px でも線と軸が読める。
+- `/sparklines.html` と `/sparklines-react.html` では、「Layout」と「Container width」を切り替えても表の行からはみ出さず、切れ目、孤立した点、「missing」、「no data」を読み分けられる。
 - `/react.html`（Strict Mode）でも同じ操作を行う。同じデータと幅なら、core 版と同じ折れ線になる。「Pass an invalid value」を入れるとエラーのメッセージが出て、外すとグラフが戻る。
 - 開発者ツールのコンソールにエラーや警告が出ない。意図して不正な値を渡したときの React のエラーは除く。
 

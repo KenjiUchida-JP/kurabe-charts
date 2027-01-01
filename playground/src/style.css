@@ -24,3 +24,43 @@ label {
 .grayscale {
     filter: grayscale(1);
 }
+
+/* Rows with a sparkline each. A layout that does not fit scrolls sideways. */
+.rows {
+    overflow-x: auto;
+}
+
+.rows table {
+    border-collapse: collapse;
+}
+
+.rows .row > * {
+    padding: 0.25rem 0.5rem;
+    border-block-end: 1px solid #8884;
+    text-align: start;
+    font-weight: normal;
+}
+
+.rows .table-fixed {
+    table-layout: fixed;
+    width: 100%;
+}
+
+.rows .flex .row {
+    display: flex;
+    align-items: center;
+}
+
+.rows .flex .name {
+    flex: 0 0 7rem;
+}
+
+.rows .grid {
+    display: grid;
+    grid-template-columns: max-content auto max-content;
+    align-items: center;
+}
+
+.rows .grid .row {
+    display: contents;
+}
