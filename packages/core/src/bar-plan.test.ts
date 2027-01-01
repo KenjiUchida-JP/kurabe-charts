@@ -274,8 +274,9 @@ describe('periods of the bars', () => {
         ['the last day at midnight in Japan', inMonths((month) => hoursLater(at(2024, month, lastDay(month)), -9))],
         ['the 30th at midnight in Japan', inMonths((month) => hoursLater(at(2024, month, Math.min(30, lastDay(month))), -9))],
         ['the last day at midnight in New York', inMonths((month) => hoursLater(at(2024, month, lastDay(month)), 5))],
-        ['the first day at midnight with summer time', inMonths((month) => withSummerTime(at(2024, month, 1)))],
         ['the last day at midnight with summer time', inMonths((month) => withSummerTime(at(2024, month, lastDay(month))))],
+        ['every seventh day', rowsAt(Array.from({ length: 24 }, (_, index) => at(2024, 0, 1 + index * 7)))],
+        ['every 28th day', rowsAt(Array.from({ length: 24 }, (_, index) => at(2024, 0, 1 + index * 28)))],
         ['the last day of every quarter', rowsAt(Array.from({ length: 24 }, (_, index) => at(2020, index * 3 + 3, 0)))],
         ['31 March of every year', rowsAt(Array.from({ length: 24 }, (_, index) => at(2000 + index, 2, 31)))],
         ['the last day of February of every year', rowsAt(Array.from({ length: 24 }, (_, index) => at(2000 + index, 2, 0)))],
@@ -293,6 +294,9 @@ describe('periods of the bars', () => {
         ['the 30th, also of longer months, after a row on the 31st', inMonths((month) => at(2024, month, month === 0 ? 31 : Math.min(30, lastDay(month))))],
         ['the last day, but one day earlier once', inMonths((month) => at(2024, month, lastDay(month) - (month === 6 ? 1 : 0)))],
         ['the last day, without one of the months', inMonths((month) => at(2024, month + (month < 7 ? 1 : 2), 0))],
+        ['the first day at midnight with summer time, which is in the month before in UTC', inMonths((month) => withSummerTime(at(2024, month, 1)))],
+        ['every 30th day', rowsAt(Array.from({ length: 24 }, (_, index) => at(2025, 0, 31 + index * 30)))],
+        ['every 91st day', rowsAt(Array.from({ length: 24 }, (_, index) => at(2025, 0, 31 + index * 91)))],
         ['the last day of a year whose closing month changes', rowsAt(Array.from({ length: 24 }, (_, index) => at(2000 + index, index < 9 ? 3 : 12, 0)))],
     ])('labels every bar for rows on %s', (_, rows) => {
         expect(labelsOf(planOf([rows], {}, 300, true))).toHaveLength(24);

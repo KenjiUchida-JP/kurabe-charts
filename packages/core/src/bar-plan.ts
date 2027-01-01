@@ -53,7 +53,7 @@ interface Periods {
     readonly indexOf: (time: Date) => number;
     /** Ways to write the periods, from the most to the least preferred. */
     readonly forms: readonly (readonly string[])[];
-    /** Whether the periods follow each other at one distance, so that a period between two labels can be counted. */
+    /** Whether the period of a bar between two labels can be counted from them, so that labels may be left out. */
     readonly isEven: boolean;
     /** Periods in a year, or `undefined` if that is not a whole number above one. */
     readonly perYear: number | undefined;
@@ -63,24 +63,17 @@ const sameDistance = (numbers: readonly number[]): boolean =>
     numbers.every((number, index) => index < 2 || number - (numbers[index - 1] ?? 0) === (numbers[1] ?? 0) - (numbers[0] ?? 0));
 
 const HOUR = 60 * 60 * 1000;
+const SHORTEST_MONTH = 28 * 24 * HOUR;
 const isLastDay = (date: Date): boolean => new Date(date.getTime() + 24 * HOUR).getUTCDate() === 1;
 
-/**
- * Number of months from each time to the next, if it never changes and all times are on the same day of the month, or on
- * the last day of a month that is too short for it. Otherwise `undefined`.
- */
-const monthsApart = (times: readonly Date[]): number | undefined => {
+/** Whether all times are on the same day of the month, or on the last day of a month that is too short for it. */
+const areOnOneDay = (times: readonly Date[]): boolean =>
     // 現地の 0 時で作った日付は、UTC より東では前の日になる。最も早い UTC+14 までの現地の日付でも調べる。
-    for (const offset of [0, 14]) {
+    [0, 14].some((offset) => {
         const dates = times.map((time) => new Date(time.getTime() + offset * HOUR));
-        const months = dates.map(monthNumber);
-        const distance = (months[1] ?? 0) - (months[0] ?? 0);
         const day = dates.reduce((latest, date) => Math.max(latest, date.getUTCDate()), 0);
-        const isOnDay = (date: Date) => date.getUTCDate() === day || isLastDay(date);
-        if (distance > 0 && sameDistance(months) && dates.every(isOnDay)) return distance;
-    }
-    return undefined;
-};
+        return dates.every((date) => date.getUTCDate() === day || isLastDay(date));
+    });
 
 const toMonthLabel = (time: Date): string => time.toISOString().slice(0, -17);
 
@@ -116,13 +109,18 @@ const periodsOf = (series: readonly BarSeries[], interval: BarChartOptions['obse
     const exact = formatTimes(dates);
     // 1 つの時刻を年や月だけで書くと、その期間全体の値に見える。
     if (dates.length === 1 && (exact[0]?.length ?? 0) < 10) exact[0] = dates[0]?.toISOString().slice(0, 10) ?? '';
-    const hasOwnMonths = dates.length > 1 && new Set(dates.map(monthNumber)).size === dates.length;
-    const distance = monthsApart(dates);
-    const perYear = 12 / (distance ?? 12);
+    const months = dates.map(monthNumber);
+    const hasOwnMonths = dates.length > 1 && new Set(months).size === dates.length;
+    // 文字は UTC の日付なので、月を数えられるのは、UTC の月が等しい間隔で並ぶときだけである。
+    const hasEvenMonths = hasOwnMonths && sameDistance(months);
+    const isCalendar = hasEvenMonths && areOnOneDay(dates);
+    const perYear = isCalendar ? 12 / ((months[1] ?? 0) - (months[0] ?? 0)) : 1;
+    // 30 日おきのような行は、月を飛ばしたり同じ月に重なったりするのに、毎月の行に見える。最も短い月までの間隔なら、月を飛ばさない。
+    const isShort = (instants[1] ?? 0) - (instants[0] ?? 0) <= SHORTEST_MONTH;
     return {
         indexOf: (time) => indexes.get(time.getTime()) ?? 0,
         forms: hasOwnMonths && (exact[0]?.length ?? 0) > 7 ? [exact, dates.map(toMonthLabel)] : [exact],
-        isEven: distance !== undefined || sameDistance(instants),
+        isEven: isCalendar || (sameDistance(instants) && (hasEvenMonths || isShort)),
         perYear: perYear > 1 && Number.isInteger(perYear) ? perYear : undefined,
     };
 };
@@ -139,7 +137,7 @@ function* listPeriodLabels({ forms, isEven, perYear }: Periods): Generator<TimeL
     const anchor = Math.max(0, (forms.at(-1) ?? []).findIndex((text) => /-01$|^\d+0$/.test(text)));
 
     for (let step = 1; step < Math.max(2, count); step += 1) {
-        // 間隔がそろっていないと、目盛りのない棒がいつの値か分からないので、すべての棒に文字を付ける。
+        // 前後の文字から数えられないと、文字のない棒がいつの値か分からないので、すべての棒に文字を付ける。
         if (step > 1 && !isEven) return;
         const isCalendarStep = perYear === undefined ? /^[125]0*$/.test(String(step)) : perYear % step === 0 || step % perYear === 0;
         if (!isCalendarStep || (isEven && count / step > MAX_TIME_TICKS)) continue;
