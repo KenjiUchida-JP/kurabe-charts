@@ -1,5 +1,7 @@
 import { assertLineChartOptions, invalidSetting, type LineChartOptions } from './line-options.js';
+import { LEGEND_LINE_LENGTH, LEGEND_SYMBOL_X, LEGEND_TEXT_X } from './line-legend.js';
 import { LABEL_FONT_SIZE, planLineChart, type LinePlan, type MeasureText } from './line-plan.js';
+import { assignStyles, type LineStyle, type StyleAssignment } from './line-style.js';
 
 export interface LineChart {
     /** Redraws the chart with new options. If they are invalid, it throws and keeps the current drawing. */
@@ -12,11 +14,16 @@ const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 const FALLBACK_WIDTH = 640;
 const MIN_AUTOMATIC_WIDTH = 160;
 const DEFAULT_HEIGHT = 320;
-const LINE_COLOR = '#3987e5';
 const POINT_RADIUS = 4;
 const TITLE_FONT = { 'font-size': 14, 'font-weight': 600 };
 const UNIT_FONT = { 'font-size': 11 };
 const FONTS = { label: {}, title: TITLE_FONT, unit: UNIT_FONT };
+
+/**
+ * The styles of the chart that was last removed from each container. A chart drawn there again keeps the colors of its
+ * series. React draws a chart again in the same container, for example when it shows a hidden part of the page.
+ */
+const releasedStyles = new WeakMap<Element, StyleAssignment>();
 
 /** Used while the chart is hidden and the browser cannot measure text. */
 const estimateWidth = (text: string): number => {
@@ -63,9 +70,40 @@ const drawPlan = (document: Document, plan: LinePlan): SVGElement[] => {
             x1, y1, x2, y2, stroke: 'currentColor', 'stroke-opacity': opacity,
         });
 
+    // 色を `color` で渡すと、`url()` のような色以外の値は使われず、解決できない色は文字の色になって線が消えない。
+    const drawPath = ({ color, dashes }: LineStyle, d: string, attributes: Attributes = {}) =>
+        createSvgElement(document, 'path', {
+            ...attributes,
+            d,
+            fill: 'none',
+            color,
+            stroke: 'currentColor',
+            'stroke-width': 2,
+            'stroke-linejoin': 'round',
+            ...(dashes === undefined ? { 'stroke-linecap': 'round' } : { 'stroke-dasharray': dashes }),
+        });
+    const drawSymbol = ({ color, symbol }: LineStyle, x: number, y: number, attributes: Attributes = {}) => {
+        const paint = { ...attributes, color, fill: 'currentColor' };
+        return symbol === undefined
+            ? createSvgElement(document, 'circle', { ...paint, cx: x, cy: y, r: POINT_RADIUS })
+            : createSvgElement(document, 'path', { ...paint, d: `M${String(x)},${String(y)}${symbol}` });
+    };
+    const drawName = ({ id, name, label, labelAt: { x, y }, style }: LinePlan['lines'][number]) => {
+        if (!plan.hasLegend) return heading({ x, y, ...TITLE_FONT }, label, name);
+        const entry = createSvgElement(document, 'g', { 'data-legend-of': id });
+        const middle = y - LABEL_FONT_SIZE / 3;
+        entry.append(
+            // 丸い線端が左端で切れないように、1 px 内側から描く。
+            drawPath(style, `M${String(x + 1)},${String(middle)}h${String(LEGEND_LINE_LENGTH)}`),
+            drawSymbol(style, x + LEGEND_SYMBOL_X, middle),
+            heading({ x: x + LEGEND_TEXT_X, y }, label, label.startsWith(name) ? label : name),
+        );
+        return entry;
+    };
+
     const headings = [
-        ...plan.lines.map(({ name, label }) => heading({ x: 0, y: 16, ...TITLE_FONT }, label, name)),
-        heading({ x: 0, y: 38, ...UNIT_FONT }, plan.unitLabel, `(${plan.unit})`),
+        ...plan.lines.map(drawName),
+        heading({ x: 0, y: plan.unitY, ...UNIT_FONT }, plan.unitLabel, `(${plan.unit})`),
     ];
     if (plan.emptyMessage !== undefined) {
         const message = text(
@@ -93,21 +131,19 @@ const drawPlan = (document: Document, plan: LinePlan): SVGElement[] => {
                 text({ x: position, y, ...placement }, label),
             ];
         }),
-        ...plan.lines.flatMap(({ id, path, isolated }) => [
-            createSvgElement(document, 'path', {
-                'data-series-id': id,
-                d: path,
-                fill: 'none',
-                stroke: LINE_COLOR,
-                'stroke-width': 2,
-                'stroke-linecap': 'round',
-                'stroke-linejoin': 'round',
-            }),
-            ...isolated.map(({ x, y }) =>
-                createSvgElement(document, 'circle', { 'data-isolated-of': id, cx: x, cy: y, r: POINT_RADIUS, fill: LINE_COLOR }),
-            ),
-        ]),
+        ...plan.lines.map(({ id, path, style }) => drawPath(style, path, { 'data-series-id': id })),
+        // 孤立した値は、ほかの系列の線に隠れないように、すべての線の上に描く。
+        ...plan.lines.flatMap(({ id, isolated, style }) =>
+            isolated.map(({ x, y }) => drawSymbol(style, x, y, { 'data-isolated-of': id })),
+        ),
     ];
+};
+
+/** Names every series, its unit, and what has no data, for readers who cannot see the drawing. */
+const describePlan = ({ lines, unit, emptyMessage }: LinePlan): string => {
+    const isEmpty = emptyMessage !== undefined;
+    const names = lines.map(({ name, hasValue }) => (hasValue || isEmpty ? name : `${name} (no data)`));
+    return `${names.join(', ')} (${unit})${isEmpty ? ': no data' : ''}`;
 };
 
 /**
@@ -124,6 +160,7 @@ export const createLineChart = (container: Element, options: LineChartOptions): 
     svg.style.display = 'block';
     let destroyed = false;
     let current = options;
+    let styles = releasedStyles.get(container) ?? new Map<string, number>();
     /** Width of the container at the last drawing, or `undefined` while a fixed width is used. */
     let measuredWidth: number | undefined;
 
@@ -150,24 +187,26 @@ export const createLineChart = (container: Element, options: LineChartOptions): 
         if (!attached) container.append(svg);
         const canWiden = next.width === undefined;
         const size = { width: next.width ?? measureContainer(), height: next.height ?? DEFAULT_HEIGHT, canWiden };
+        const nextStyles = assignStyles(next.series, styles);
         let plan: LinePlan;
         try {
-            plan = planLineChart(next, size, measureText);
+            plan = planLineChart(next, size, measureText, nextStyles);
         } catch (error) {
             if (!attached) svg.remove();
             throw error;
         }
-        const [{ name }] = next.series;
 
         svg.setAttribute('width', String(plan.width));
         svg.setAttribute('height', String(size.height));
-        svg.setAttribute('aria-label', `${name} (${plan.unit})${plan.emptyMessage === undefined ? '' : ': no data'}`);
+        svg.setAttribute('aria-label', describePlan(plan));
         svg.replaceChildren(...drawPlan(document, plan));
         current = next;
+        styles = nextStyles;
         measuredWidth = canWiden ? size.width : undefined;
     };
 
     draw(options);
+    releasedStyles.delete(container);
 
     const view = document.defaultView;
     let frame: number | undefined;
@@ -191,7 +230,9 @@ export const createLineChart = (container: Element, options: LineChartOptions): 
             draw(next);
         },
         destroy: () => {
+            if (destroyed) return;
             destroyed = true;
+            releasedStyles.set(container, styles);
             observer?.disconnect();
             if (view !== null && frame !== undefined) view.cancelAnimationFrame(frame);
             frame = undefined;

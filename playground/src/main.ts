@@ -1,5 +1,5 @@
 import { createLineChart, type LineChart } from '@kurabe-charts/core';
-import { chartOptions, datasets, type DatasetKey, type LabelOrientation } from './data.js';
+import { chartOptions, firstSeries, type Arrangement, type DatasetKey, type LabelOrientation } from './data.js';
 
 const find = <T extends Element>(selector: string, type: new () => T): T => {
     const element = document.querySelector(selector);
@@ -10,25 +10,48 @@ const find = <T extends Element>(selector: string, type: new () => T): T => {
 const container = find('#chart', HTMLDivElement);
 const dataSelect = find('select[name="data"]', HTMLSelectElement);
 const nameInput = find('input[name="name"]', HTMLInputElement);
+const colorInput = find('input[name="color"]', HTMLInputElement);
+const arrangementSelect = find('select[name="arrangement"]', HTMLSelectElement);
+const grayscaleInput = find('input[name="grayscale"]', HTMLInputElement);
+const message = find('#message', HTMLParagraphElement);
 const toggle = find('#toggle', HTMLButtonElement);
 const labelsSelect = find('select[name="labels"]', HTMLSelectElement);
 const widthSelect = find('select[name="width"]', HTMLSelectElement);
 
-const currentDataset = () => datasets[dataSelect.value as DatasetKey];
-
 const currentOptions = () =>
-    chartOptions(dataSelect.value as DatasetKey, nameInput.value, labelsSelect.value as LabelOrientation);
+    chartOptions({
+        key: dataSelect.value as DatasetKey,
+        name: nameInput.value,
+        color: colorInput.value,
+        arrangement: arrangementSelect.value as Arrangement,
+        labelOrientation: labelsSelect.value as LabelOrientation,
+    });
 
 let chart: LineChart | undefined = createLineChart(container, currentOptions());
 
+/** The chart keeps its drawing when the new options are invalid, for example while a color is being typed. */
+const update = () => {
+    message.textContent = '';
+    try {
+        chart?.update(currentOptions());
+    } catch (error) {
+        message.textContent = `The chart was not updated: ${error instanceof Error ? error.message : String(error)}`;
+    }
+};
+
 dataSelect.addEventListener('change', () => {
-    nameInput.value = currentDataset().name;
-    chart?.update(currentOptions());
+    const { name, color } = firstSeries(dataSelect.value as DatasetKey);
+    nameInput.value = name;
+    colorInput.value = color;
+    update();
 });
 
-nameInput.addEventListener('input', () => chart?.update(currentOptions()));
+for (const input of [nameInput, colorInput]) input.addEventListener('input', update);
+for (const select of [arrangementSelect, labelsSelect]) select.addEventListener('change', update);
 
-labelsSelect.addEventListener('change', () => chart?.update(currentOptions()));
+grayscaleInput.addEventListener('change', () => {
+    container.classList.toggle('grayscale', grayscaleInput.checked);
+});
 
 widthSelect.addEventListener('change', () => {
     container.style.width = widthSelect.value ? `${widthSelect.value}px` : '';

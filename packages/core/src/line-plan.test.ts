@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { LineChartOptions } from './line-options.js';
+import type { LineChartOptions, LineSeries } from './line-options.js';
 import { planLineChart } from './line-plan.js';
 
 const measureText = (text: string) => text.length * 7;
@@ -343,7 +343,7 @@ describe('planLineChart', () => {
 
     it('shortens a name that does not fit and keeps the full name', () => {
         const name = 'A very long series name that cannot fit in a narrow chart';
-        const { series: [series], valueAxis } = monthly([1, 2]);
+        const { series: [series], valueAxis } = monthly([1, 2]) as { series: [LineSeries]; valueAxis: LineChartOptions['valueAxis'] };
         const options: LineChartOptions = { series: [{ ...series, name }], valueAxis };
         const [line] = planLineChart(options, { ...size, width: 200 }, measureText).lines;
 
@@ -355,7 +355,7 @@ describe('planLineChart', () => {
 
     it('does not split a joined emoji when it shortens a name', () => {
         const family = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}';
-        const { series: [series], valueAxis } = monthly([1, 2]);
+        const { series: [series], valueAxis } = monthly([1, 2]) as { series: [LineSeries]; valueAxis: LineChartOptions['valueAxis'] };
         const options: LineChartOptions = { series: [{ ...series, name: family.repeat(20) }], valueAxis };
         const label = planLineChart(options, { ...size, width: 200 }, measureText).lines[0]?.label ?? '';
 

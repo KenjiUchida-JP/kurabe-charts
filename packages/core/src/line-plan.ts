@@ -1,9 +1,15 @@
 import { scaleLinear, scaleUtc } from 'd3-scale';
 import { line } from 'd3-shape';
-import type { LineChartOptions } from './line-options.js';
+import { layoutLegend, LEGEND_ROW_HEIGHT } from './line-legend.js';
+import type { LineChartOptions, LineSeries } from './line-options.js';
 import { splitIntoStretches, type PresentPoint } from './line-segments.js';
+import { assignStyles, LINE_STYLES, type LineStyle, type StyleAssignment } from './line-style.js';
+import { shorten } from './shorten.js';
 
-/** Returns the width of a text in CSS pixels. Titles are drawn in a larger font than labels, and units in a smaller one. */
+/**
+ * Returns the width of a text in CSS pixels. The title is drawn in a larger font than labels, and units in a smaller one.
+ * The names in a legend are drawn in the font of the labels.
+ */
 export type MeasureText = (text: string, font: 'label' | 'title' | 'unit') => number;
 
 export interface AxisTick {
@@ -14,7 +20,7 @@ export interface AxisTick {
 export interface ChartSize {
     readonly width: number;
     readonly height: number;
-    /** Allows a wider chart when the axis labels leave no room for the line. */
+    /** Allows a wider chart when the axis labels or the legend leave no room for the line. */
     readonly canWiden?: boolean;
 }
 
@@ -33,11 +39,19 @@ export interface LinePlan {
     readonly unit: string;
     /** Unit to draw, shortened when it does not fit. */
     readonly unitLabel: string;
+    /** Baseline of the unit, below the title or the legend. */
+    readonly unitY: number;
+    /** Whether the names are the entries of a legend. A single series has its name as the title instead. */
+    readonly hasLegend: boolean;
     readonly lines: readonly {
         readonly id: string;
         readonly name: string;
-        /** Name to draw, shortened when it does not fit. */
+        /** Name to draw, shortened when it does not fit. In a legend, it says when the series has no value. */
         readonly label: string;
+        /** Start of the title or of the entry in the legend, and the baseline of its text. */
+        readonly labelAt: { readonly x: number; readonly y: number };
+        readonly hasValue: boolean;
+        readonly style: LineStyle;
         /** Stretches of two or more values, each starting with `M`. A cut in the line starts a new stretch. */
         readonly path: string;
         /** Values with no neighbour on either side. They are drawn as points because a stretch would have no length. */
@@ -49,7 +63,10 @@ export interface LinePlan {
 
 /** Font size of the tick labels. */
 export const LABEL_FONT_SIZE = 12;
+/** Height above the plot for a title or a single row of the legend, and the unit. */
 const HEADER_HEIGHT = 52;
+const NAME_BASELINE = 16;
+const UNIT_BASELINE = 38;
 const FOOTER_HEIGHT = 28;
 const LABEL_GAP = 8;
 const VALUE_TICK_SPACING = 48;
@@ -99,20 +116,6 @@ const SLANTED_LABELS: TimeLabelStyle = {
     spacing: () => LINE_HEIGHT / SLANT,
 };
 
-const shorten = (text: string, maxWidth: number, measure: (text: string) => number): string => {
-    if (measure(text) <= maxWidth) return text;
-    const characters = Array.from(new Intl.Segmenter().segment(text), ({ segment }) => segment);
-    const keep = (length: number) => `${characters.slice(0, length).join('')}…`;
-    let shortest = 0;
-    let longest = characters.length - 1;
-    while (shortest < longest) {
-        const middle = Math.ceil((shortest + longest) / 2);
-        if (measure(keep(middle)) <= maxWidth) shortest = middle;
-        else longest = middle - 1;
-    }
-    return keep(shortest);
-};
-
 /** Uses the shortest ISO 8601 form that still tells every tick apart. */
 const formatTimes = (times: readonly Date[]): string[] => {
     const texts = times.map((time) => time.toISOString());
@@ -129,9 +132,11 @@ const formatTimes = (times: readonly Date[]): string[] => {
 const valueExtent = (stretches: readonly (readonly PresentPoint[])[]): [number, number] => {
     let minimum = Infinity;
     let maximum = -Infinity;
-    for (const { value } of stretches.flat()) {
-        minimum = Math.min(minimum, value);
-        maximum = Math.max(maximum, value);
+    for (const stretch of stretches) {
+        for (const { value } of stretch) {
+            minimum = Math.min(minimum, value);
+            maximum = Math.max(maximum, value);
+        }
     }
     if (minimum === maximum) {
         const padding = Math.abs(minimum) * 0.1 || 1;
@@ -151,7 +156,7 @@ const planValueAxis = (extent: [number, number], top: number, bottom: number) =>
 
 const tooSmall = (setting: 'width' | 'height', missing: number): RangeError =>
     new RangeError(
-        `${setting} is too small to draw the line next to its axis labels. Pass at least ${String(Math.ceil(missing))} more pixels.`,
+        `${setting} is too small to draw the line next to its labels. Pass at least ${String(Math.ceil(missing))} more pixels.`,
     );
 
 /** Labels both ends in shorter forms that keep the date and still tell the ends apart. */
@@ -167,24 +172,55 @@ const shortenEnds = (start: Date, end: Date): string[][] => {
         .map((length) => [first.slice(0, length).replace('T', ' '), last.slice(11, length)]);
 };
 
+/** What the time axis needs to know about the rows of all series. */
+interface Period {
+    readonly start: Date;
+    readonly end: Date;
+    /** Number of different times, counted up to the largest number of labels. */
+    readonly times: number;
+    /** Shortest time between two rows of the same series. Infinite when no series has two rows. */
+    readonly shortestInterval: number;
+}
+
+const periodOf = (series: readonly LineSeries[]): Period => {
+    let start = Infinity;
+    let end = -Infinity;
+    let shortestInterval = Infinity;
+    const times = new Set<number>();
+    for (const { data } of series) {
+        let previous = -Infinity;
+        for (const point of data) {
+            const time = point.time.getTime();
+            shortestInterval = Math.min(shortestInterval, time - previous);
+            previous = time;
+            if (times.size < MAX_TIME_TICKS) times.add(time);
+        }
+        if (data[0]) {
+            start = Math.min(start, data[0].time.getTime());
+            end = Math.max(end, previous);
+        }
+    }
+    return { start: new Date(start), end: new Date(end), times: times.size, shortestInterval };
+};
+
 /** Lists ways to label the time axis, from the most to the least preferred. */
-function* listTimeLabels(times: readonly Date[]): Generator<{ tickTimes: readonly Date[]; labels: readonly string[] }> {
-    const [start, end] = [times[0], times.at(-1)] as [Date, Date];
-    if (times.length === 1) {
+function* listTimeLabels({
+    start,
+    end,
+    times,
+    shortestInterval,
+}: Period): Generator<{ tickTimes: readonly Date[]; labels: readonly string[] }> {
+    if (times === 1) {
         // 年や月だけでは、1 点の日付が期間全体に見える。
         const [label = ''] = formatTimes([start]);
         yield { tickTimes: [start], labels: [label.length < 10 ? start.toISOString().slice(0, 10) : label] };
         return;
     }
 
-    const shortestInterval = times.reduce((shortest, time, index) => {
-        const previous = times[index - 1];
-        return previous ? Math.min(shortest, time.getTime() - previous.getTime()) : shortest;
-    }, Infinity);
     // 暦の月や年は長さがそろわない（月は 28〜31 日）ので、月以上の観測間隔では、1 割までの短さを同じ間隔とみなす。
     const closestTicks = shortestInterval >= SHORTEST_MONTH ? shortestInterval * 0.9 : shortestInterval;
     let previousTicks = '';
-    for (let count = Math.min(MAX_TIME_TICKS, times.length); count > 0; count -= 1) {
+    for (let count = times; count > 0; count -= 1) {
         const tickTimes = scaleUtc([start, end], [0, 1]).ticks(count);
         const [first, second] = tickTimes;
         // 目盛りが 1 つでは期間を読み取れない。
@@ -205,15 +241,17 @@ function* listTimeLabels(times: readonly Date[]): Generator<{ tickTimes: readonl
     for (const labels of shortenEnds(start, end)) yield { tickTimes: ends, labels };
 }
 
+/** Returns the number of missing pixels instead when the height leaves no room for the line. */
 const planTimeAxis = (
-    times: readonly Date[],
+    period: Period,
+    top: number,
     planValues: (bottom: number) => ReturnType<typeof planValueAxis>,
     style: TimeLabelStyle,
     { width: requestedWidth, height, canWiden = false }: ChartSize,
     measureLabel: (text: string) => number,
 ) => {
-    const domain = [times[0], times.at(-1)] as [Date, Date];
-    const duration = domain[1].getTime() - domain[0].getTime();
+    const domain = [period.start, period.end];
+    const duration = period.end.getTime() - period.start.getTime();
 
     const measure = (
         { tickTimes, labels }: { tickTimes: readonly Date[]; labels: readonly string[] },
@@ -241,11 +279,11 @@ const planTimeAxis = (
 
     let narrowest: ReturnType<typeof measure> | undefined;
     let missingHeight = Infinity;
-    for (const candidate of listTimeLabels(times)) {
+    for (const candidate of listTimeLabels(period)) {
         const labelWidths = candidate.labels.map(measureLabel);
         const bottom = height - style.footer(Math.max(...labelWidths));
         // 描画できる高さがないと、変化する値が平らな線に見える。斜めの文字は長いほど下に伸びるので、短い書き方を探す。
-        const missing = MIN_PLOT_SIZE - (bottom - HEADER_HEIGHT);
+        const missing = MIN_PLOT_SIZE - (bottom - top);
         if (missing > 0) {
             missingHeight = Math.min(missingHeight, missing);
             continue;
@@ -254,7 +292,7 @@ const planTimeAxis = (
         if (measured.neededWidth <= requestedWidth) return place(measured, requestedWidth);
         if (!narrowest || measured.neededWidth < narrowest.neededWidth) narrowest = measured;
     }
-    if (!narrowest) throw tooSmall('height', missingHeight);
+    if (!narrowest) return missingHeight;
     if (!canWiden) throw tooSmall('width', narrowest.neededWidth - requestedWidth);
     return place(narrowest, narrowest.neededWidth);
 };
@@ -271,74 +309,124 @@ const remember = <Argument, Result>(compute: (argument: Argument) => Result): ((
     };
 };
 
+/** Finds the smallest whole width at which the legend takes fewer rows than it does at this width. */
+const widthForFewerRows = (width: number, rowsAt: (width: number) => number): number | undefined => {
+    const rows = rowsAt(width);
+    if (rows === 1) return undefined;
+    let tooNarrow = Math.floor(width);
+    let step = 1;
+    while (rowsAt(tooNarrow + step) >= rows) step *= 2;
+    while (step > 1) {
+        step /= 2;
+        if (rowsAt(tooNarrow + step) >= rows) tooNarrow += step;
+    }
+    return tooNarrow + 1;
+};
+
 /** Decides every position and label of the chart. It does not touch the DOM. */
 export const planLineChart = (
     options: LineChartOptions,
     size: ChartSize,
     measureText: MeasureText,
+    styles: StyleAssignment = assignStyles(options.series, new Map()),
 ): LinePlan => {
-    const [series] = options.series;
+    const { series, valueAxis, timeAxis, observationInterval } = options;
     const measureLabel = remember((text: string) => measureText(text, 'label'));
-    const measureTitle = (text: string) => measureText(text, 'title');
-    const measureUnit = (text: string) => measureText(text, 'unit');
-    const style = options.timeAxis?.labelOrientation === 'slanted' ? SLANTED_LABELS : HORIZONTAL_LABELS;
-    const top = HEADER_HEIGHT;
+    const style = timeAxis?.labelOrientation === 'slanted' ? SLANTED_LABELS : HORIZONTAL_LABELS;
 
-    const stretches = splitIntoStretches(series.data, options.observationInterval);
-    const describe = (width: number) => ({
-        unit: options.valueAxis.unit,
-        unitLabel: shorten(`(${options.valueAxis.unit})`, width, measureUnit),
-        line: { id: series.id, name: series.name, label: shorten(series.name, width, measureTitle) },
-    });
+    const stretchesOf = series.map(({ data }) => splitIntoStretches(data, observationInterval));
+    const allStretches = stretchesOf.flat();
+    const isEmpty = allStretches.length === 0;
 
-    if (stretches.length === 0) {
-        const bottom = size.height - FOOTER_HEIGHT;
-        if (bottom - top < MIN_PLOT_SIZE) throw tooSmall('height', MIN_PLOT_SIZE - (bottom - top));
-        const { line: heading, ...unit } = describe(size.width);
-        return {
-            width: size.width,
-            plot: { left: LABEL_GAP, right: size.width - LABEL_GAP, top, bottom },
-            timeTicks: [],
-            timeLabel: { y: bottom + style.baseline, angle: style.angle },
-            valueTicks: [],
-            ...unit,
-            lines: [{ ...heading, path: '', isolated: [] }],
-            emptyMessage: shorten(EMPTY_MESSAGE, size.width, measureLabel),
+    const hasLegend = series.length > 1;
+    const legendAt = (width: number) =>
+        layoutLegend(
+            series.map(({ name }, index) => ({ name, showNoData: !isEmpty && stretchesOf[index]?.length === 0 })),
+            width,
+            measureLabel,
+        );
+
+    const planAt = (width: number): LinePlan | number => {
+        const legend = hasLegend ? legendAt(width) : undefined;
+        const addedHeight = ((legend?.rows ?? 1) - 1) * LEGEND_ROW_HEIGHT;
+        const top = HEADER_HEIGHT + addedHeight;
+        const describe = (finalWidth: number) => ({
+            width: finalWidth,
+            unit: valueAxis.unit,
+            unitLabel: shorten(`(${valueAxis.unit})`, finalWidth, (text) => measureText(text, 'unit')),
+            unitY: UNIT_BASELINE + addedHeight,
+            hasLegend,
+        });
+        const describeLine = ({ id, name, color }: LineSeries, index: number, finalWidth: number) => {
+            const item = legend?.items[index];
+            const defaults = LINE_STYLES[styles.get(id) ?? index] as LineStyle;
+            return {
+                id,
+                name,
+                label: item?.label ?? shorten(name, finalWidth, (text) => measureText(text, 'title')),
+                labelAt: { x: item?.x ?? 0, y: NAME_BASELINE + (item?.row ?? 0) * LEGEND_ROW_HEIGHT },
+                hasValue: stretchesOf[index]?.length !== 0,
+                style: { ...defaults, color: color ?? defaults.color },
+            };
         };
-    }
 
-    const extent = valueExtent(stretches);
-    const time = planTimeAxis(
-        series.data.map((point) => point.time),
-        remember((bottom: number) => planValueAxis(extent, top, bottom)),
-        style,
-        size,
-        measureLabel,
-    );
-    const { bottom, value } = time;
+        if (isEmpty) {
+            const bottom = size.height - FOOTER_HEIGHT;
+            if (bottom - top < MIN_PLOT_SIZE) return MIN_PLOT_SIZE - (bottom - top);
+            return {
+                ...describe(width),
+                plot: { left: LABEL_GAP, right: width - LABEL_GAP, top, bottom },
+                timeTicks: [],
+                timeLabel: { y: bottom + style.baseline, angle: style.angle },
+                valueTicks: [],
+                lines: series.map((item, index) => ({ ...describeLine(item, index, width), path: '', isolated: [] })),
+                emptyMessage: shorten(EMPTY_MESSAGE, width, measureLabel),
+            };
+        }
 
-    const place = (point: PresentPoint) => ({ x: time.scale(point.time), y: value.scale(point.value) });
-    const drawLine = line<PresentPoint>()
-        .x((point) => time.scale(point.time))
-        .y((point) => value.scale(point.value));
-    const { line: heading, ...unit } = describe(time.width);
+        const extent = valueExtent(allStretches);
+        const time = planTimeAxis(
+            periodOf(series),
+            top,
+            remember((bottom: number) => planValueAxis(extent, top, bottom)),
+            style,
+            { ...size, width },
+            measureLabel,
+        );
+        if (typeof time === 'number') return time;
+        const { bottom, value } = time;
 
-    return {
-        width: time.width,
-        plot: { left: time.left, right: time.right, top, bottom },
-        timeTicks: time.ticks,
-        timeLabel: { y: bottom + style.baseline, angle: style.angle },
-        valueTicks: value.ticks,
-        ...unit,
-        lines: [
-            {
-                ...heading,
-                path: stretches
-                    .filter((stretch) => stretch.length > 1)
-                    .map((stretch) => drawLine(stretch) ?? '')
-                    .join(''),
-                isolated: stretches.filter((stretch) => stretch.length === 1).map(([only]) => place(only as PresentPoint)),
-            },
-        ],
+        const place = (point: PresentPoint) => ({ x: time.scale(point.time), y: value.scale(point.value) });
+        const drawLine = line<PresentPoint>()
+            .x((point) => time.scale(point.time))
+            .y((point) => value.scale(point.value));
+
+        return {
+            ...describe(time.width),
+            plot: { left: time.left, right: time.right, top, bottom },
+            timeTicks: time.ticks,
+            timeLabel: { y: bottom + style.baseline, angle: style.angle },
+            valueTicks: value.ticks,
+            lines: series.map((item, index) => {
+                const stretches = stretchesOf[index] ?? [];
+                return {
+                    ...describeLine(item, index, time.width),
+                    path: stretches
+                        .filter((stretch) => stretch.length > 1)
+                        .map((stretch) => drawLine(stretch) ?? '')
+                        .join(''),
+                    isolated: stretches.filter((stretch) => stretch.length === 1).map(([only]) => place(only as PresentPoint)),
+                };
+            }),
+        };
     };
+
+    // 幅が狭いほど凡例の行が増えるので、高さが足りなければ、幅を広げて行を減らせるかを調べる。
+    for (let width: number | undefined = size.width; ; ) {
+        const plan = planAt(width);
+        if (typeof plan !== 'number') return plan;
+        const wider: number | undefined = hasLegend && size.canWiden ? widthForFewerRows(width, (at) => legendAt(at).rows) : undefined;
+        if (wider === undefined) throw tooSmall('height', plan);
+        width = wider;
+    }
 };

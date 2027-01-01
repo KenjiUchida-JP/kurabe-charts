@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { createLineChart, type LineChartOptions } from '@kurabe-charts/core';
-import { Component, createElement, StrictMode, act, type ReactNode } from 'react';
+import { Activity, Component, createElement, StrictMode, act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LineChart, type LineChartProps } from './index.js';
@@ -17,6 +17,12 @@ const props = (values: readonly (number | null)[], overrides: Partial<LineChartP
     ],
     valueAxis: { unit: 'million yen' },
     ...overrides,
+});
+
+const seriesOf = (id: string, values: readonly (number | null)[] = [1, 2, 3]) => ({
+    id,
+    name: id,
+    data: values.map((value, month) => ({ time: new Date(Date.UTC(2024, month, 1)), value })),
 });
 
 class FakeResizeObserver {
@@ -124,6 +130,16 @@ describe('LineChart', () => {
         ['a fixed size', props([-3, 2, 5, 4], { width: 420, height: 240 })],
         ['slanted time labels', props([1, 2, 3], { timeAxis: { labelOrientation: 'slanted' } })],
         ['only missing values', props([null, null])],
+        [
+            'several series, one with a color and one without a value',
+            props([], {
+                series: [
+                    ...props([1, null, 3, 4]).series,
+                    { ...seriesOf('costs', [2, 5, null, 1]), color: 'teal' },
+                    seriesOf('profit', [null]),
+                ],
+            }),
+        ],
     ])('draws exactly what core draws for %s', (_, chart) => {
         const reference = document.createElement('div');
         host.after(reference);
@@ -133,6 +149,25 @@ describe('LineChart', () => {
 
         expect(host.innerHTML).toBe(`<div>${reference.innerHTML}</div>`);
         reference.remove();
+    });
+
+    it('keeps the colors of the remaining series when the props change and when the chart is hidden and shown again', () => {
+        const [a, b, c] = [seriesOf('a'), seriesOf('b'), seriesOf('c')] as const;
+        const colorsOf = (ids: string) =>
+            Array.from(ids, (id) => host.querySelector(`[data-series-id="${id}"]`)?.getAttribute('color') ?? null);
+        const show = (series: LineChartProps['series'], mode: 'visible' | 'hidden' = 'visible') => {
+            render(createElement(StrictMode, null, createElement(Activity, { mode, children: createElement(LineChart, props([], { series })) })));
+        };
+        show([a, b, c]);
+        const [, colorB, colorC] = colorsOf('abc');
+        expect(new Set(colorsOf('abc')).size).toBe(3);
+
+        show([c, b]);
+        expect(colorsOf('bc')).toEqual([colorB, colorC]);
+        show([c, b], 'hidden');
+        expect(svgs()).toHaveLength(0);
+        show([c, b]);
+        expect(colorsOf('bc')).toEqual([colorB, colorC]);
     });
 
     it('passes the interval, width and height to core', () => {

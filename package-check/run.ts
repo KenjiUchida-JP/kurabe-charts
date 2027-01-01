@@ -238,10 +238,14 @@ function execute(): void {
     // ---- apps
     const readme = readFileSync(join(root, 'README.md'), 'utf8');
     const japanese = readFileSync(join(root, 'README.ja.md'), 'utf8');
-    const examples = { core: extractExample(readme, 'core'), react: extractExample(readme, 'react') };
+    const examples = {
+        core: extractExample(readme, 'core'),
+        react: extractExample(readme, 'react'),
+        'several-series': extractExample(readme, 'several-series'),
+    };
     stage('The examples of both READMEs are the same code');
     report('README examples', [
-        ...(['core', 'react'] as const).flatMap((key) =>
+        ...(['core', 'react', 'several-series'] as const).flatMap((key) =>
             codeWithoutComments(extractExample(japanese, key)) === codeWithoutComments(examples[key])
                 ? []
                 : [`The ${key} example of README.ja.md differs from README.md.`],
@@ -290,6 +294,8 @@ function execute(): void {
         stage(`The ${key} app: install only the packed files`);
         cpSync(join(root, 'package-check', 'apps', app.template), folder, { recursive: true });
         writeFileSync(join(folder, app.example), examples[key]);
+        // This example is only type-checked. Nothing in the app imports it.
+        if (key === 'core') writeFileSync(join(folder, 'src/several-series.ts'), examples['several-series']);
         writeJson(join(folder, 'package.json'), {
             name: `kurabe-charts-package-check-${key}`,
             private: true,

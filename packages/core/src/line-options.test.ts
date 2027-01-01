@@ -1,5 +1,5 @@
 import { runInNewContext } from 'node:vm';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { assertLineChartOptions } from './line-options.js';
 
 const point = (month: number, value: unknown = month) => ({
@@ -13,7 +13,35 @@ const optionsWith = (series: object = {}, rest: object = {}) => ({
     ...rest,
 });
 
+const seriesWithIds = (ids: string) => ({
+    ...optionsWith(),
+    series: Array.from(ids, (id) => ({ id, name: 'Sales', data: [point(0)] })),
+});
+
 describe('assertLineChartOptions', () => {
+    it('accepts up to seven series', () => {
+        expect(() => { assertLineChartOptions(seriesWithIds('abcdefg')); }).not.toThrow();
+    });
+
+    it('accepts series with the same name, because only the id identifies them', () => {
+        expect(() => { assertLineChartOptions(seriesWithIds('ab')); }).not.toThrow();
+    });
+
+    it('checks the color where the browser can, and accepts any text elsewhere', () => {
+        const options = optionsWith({ color: 'secret-color' });
+        expect(() => { assertLineChartOptions(options); }).not.toThrow();
+
+        vi.stubGlobal('CSS', { supports: (_property: string, value: string) => value === 'teal' });
+        try {
+            expect(() => { assertLineChartOptions(optionsWith({ color: 'teal' })); }).not.toThrow();
+            expect(() => { assertLineChartOptions(options); }).toThrow(
+                /^series\[0\]\.color must be a CSS color, but received a string\. Pass a CSS color(?!.*secret-color)/,
+            );
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
     it('accepts valid options', () => {
         expect(() => { assertLineChartOptions(optionsWith({}, { width: 600, height: 300 })); }).not.toThrow();
     });
@@ -83,7 +111,14 @@ describe('assertLineChartOptions', () => {
 
     it.each([
         ['missing options', undefined, 'options must be an object, but received undefined'],
-        ['no series', { ...optionsWith(), series: [] }, 'series must be an array with exactly one series, but received an array of length 0'],
+        ['no series', { ...optionsWith(), series: [] }, 'series must be an array of 1 to 7 series, but received an array of length 0'],
+        ['series that are not an array', { ...optionsWith(), series: {} }, 'series must be an array of 1 to 7 series, but received an object'],
+        ['more series than can be told apart', seriesWithIds('abcdefgh'), 'series must be an array of 1 to 7 series, but received an array of length 8. More lines cannot be told apart. Show fewer series, or split them into several charts.'],
+        ['a series of another type', { ...optionsWith(), series: [...optionsWith().series, null] }, 'series[1] must be an object, but received null'],
+        ['a repeated id', seriesWithIds('abca'), 'series[3].id must be unique, but series[0] has the same id. Give each series its own id, and keep it the same across updates.'],
+        ['an invalid value in a later series', { ...optionsWith(), series: [...optionsWith().series, { id: 'b', name: 'B', data: [point(0, NaN)] }] }, 'series[1].data[0].value must be a finite number or null, but received NaN'],
+        ['a color of another type', optionsWith({ color: 255 }), 'series[0].color must be a non-empty string, but received a number'],
+        ['an empty color', optionsWith({ color: '' }), 'series[0].color must be a non-empty string, but received an empty string'],
         ['an empty id', optionsWith({ id: '' }), 'series[0].id must be a non-empty string, but received an empty string'],
         ['a name of another type', optionsWith({ name: 1 }), 'series[0].name must be a non-empty string, but received a number'],
         ['data that is not an array', optionsWith({ data: {} }), 'series[0].data must be an array, but received an object'],

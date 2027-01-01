@@ -22,11 +22,25 @@
                         <option value="irregular">Irregular observations, connected</option>
                         <option value="large">Large values, 12 digits</option>
                         <option value="empty">Only missing values</option>
+                        <option value="regions">Seven regions, 24 months</option>
+                        <option value="mixed">Four series, observed at different times</option>
                     </select>
                 </label>
                 <label>
-                    Series name
+                    Name of the first series
                     <input name="name" value="Revenue" required />
+                </label>
+                <label>
+                    Color of the first series
+                    <input name="color" placeholder="Automatic" />
+                </label>
+                <label>
+                    Series
+                    <select name="arrangement">
+                        <option value="all">All</option>
+                        <option value="reversed">All, in reverse order</option>
+                        <option value="without-first">Without the first</option>
+                    </select>
                 </label>
                 <label>
                     Time labels
@@ -44,8 +58,12 @@
                         <option value="160">160 px</option>
                     </select>
                 </label>
+                <label>
+                    <span><input type="checkbox" name="grayscale" /> Show in grayscale</span>
+                </label>
                 <button type="button" id="toggle">Remove chart</button>
             </form>
+            <p id="message" role="alert"></p>
             <div id="chart"></div>
         </main>
     </body>

@@ -1,4 +1,5 @@
 import { monthNumber } from './line-segments.js';
+import { MAX_SERIES } from './line-style.js';
 
 /** One observation on a line. */
 export interface LinePoint {
@@ -16,13 +17,21 @@ export type ObservationInterval = 'month';
 
 /** A line and the text that identifies it to readers. */
 export interface LineSeries {
-    /** Stable identifier. It must not change when the name or the data changes. */
+    /**
+     * Stable identifier, different from the other series of the chart. It must not change when the name or the data changes.
+     * The chart uses it to keep the color, the dashes and the symbol of the series across updates.
+     */
     readonly id: string;
     /** Name shown in the chart. It is always drawn as plain text. */
     readonly name: string;
     /**
+     * CSS color of the line, such as `"#1f77b4"` or `"var(--brand)"`. Without it, the chart picks one that is
+     * readable on light and dark backgrounds.
+     */
+    readonly color?: string;
+    /**
      * Observations from the oldest to the newest, without repeated times. It may be empty.
-     * The chart shows an empty state when it has no row or no value.
+     * A series without a value is marked in the legend, and the chart shows an empty state when no series has a value.
      */
     readonly data: readonly LinePoint[];
 }
@@ -42,19 +51,19 @@ export interface TimeAxisOptions {
 }
 
 export interface LineChartOptions {
-    /** Series to draw. This version accepts exactly one. */
-    readonly series: readonly [LineSeries];
+    /** One to seven series with the same unit. Two or more get a legend. */
+    readonly series: readonly LineSeries[];
     readonly valueAxis: ValueAxisOptions;
     readonly timeAxis?: TimeAxisOptions;
     /**
-     * How often observations are expected. With `"month"`, the line is cut wherever a month has no row.
+     * How often observations of every series are expected. With `"month"`, a line is cut wherever a month has no row.
      * Without it, rows are connected however far apart they are, and only `null` values cut the line.
      */
     readonly observationInterval?: ObservationInterval;
     /**
      * Width in CSS pixels. It throws when the line and its axis labels do not fit.
      * Without it, the chart takes the width of the container and follows it until the chart is destroyed.
-     * It becomes wider than the container if the chart needs more room.
+     * It becomes wider than the container if the axis labels or the legend need more room.
      */
     readonly width?: number;
     /** Height in CSS pixels. It throws when there is no room for the line. Defaults to 320. */
@@ -146,20 +155,46 @@ const assertData = (setting: string, data: unknown, interval: ObservationInterva
     }
 };
 
+const assertColor = (setting: string, color: unknown): void => {
+    if (color === undefined) return;
+    const fix = 'Pass a CSS color such as "#1f77b4" or "var(--brand)", or omit it.';
+    assertText(setting, color, fix);
+    // サーバーなど、ブラウザ以外の環境には CSS がない。
+    if (typeof CSS !== 'undefined' && !CSS.supports('color', color as string)) throw invalidSetting(setting, 'a CSS color', color, fix);
+};
+
+const assertSeries = (series: unknown, interval: ObservationInterval | undefined): void => {
+    const expected = `an array of 1 to ${String(MAX_SERIES)} series`;
+    if (!Array.isArray(series) || series.length === 0) {
+        throw invalidSetting('series', expected, series, 'Pass [{ id, name, data }].');
+    }
+    if (series.length > MAX_SERIES) {
+        throw invalidSetting('series', expected, series, 'More lines cannot be told apart. Show fewer series, or split them into several charts.');
+    }
+    const firstIndex = new Map<unknown, number>();
+    for (const [index, item] of (series as readonly unknown[]).entries()) {
+        const name = `series[${String(index)}]`;
+        if (!isRecord(item)) throw invalidSetting(name, 'an object', item, 'Pass { id, name, data }.');
+        assertText(`${name}.id`, item.id, 'Pass an identifier that stays the same across updates.');
+        const earlier = firstIndex.get(item.id);
+        if (earlier !== undefined) {
+            throw new RangeError(
+                `${name}.id must be unique, but series[${String(earlier)}] has the same id. Give each series its own id, and keep it the same across updates.`,
+            );
+        }
+        firstIndex.set(item.id, index);
+        assertText(`${name}.name`, item.name, 'Pass the name to show in the chart.');
+        assertColor(`${name}.color`, item.color);
+        assertData(`${name}.data`, item.data, interval);
+    }
+};
+
 /** Checks values that may come from outside TypeScript, before anything is drawn. */
 export function assertLineChartOptions(options: unknown): asserts options is LineChartOptions {
     if (!isRecord(options)) throw invalidSetting('options', 'an object', options, 'Pass { series, valueAxis }.');
     const { series, valueAxis, timeAxis, observationInterval, width, height } = options;
     assertInterval(observationInterval);
-
-    if (!Array.isArray(series) || series.length !== 1) {
-        throw invalidSetting('series', 'an array with exactly one series', series, 'Create one chart per series.');
-    }
-    const [first] = series as readonly unknown[];
-    if (!isRecord(first)) throw invalidSetting('series[0]', 'an object', first, 'Pass { id, name, data }.');
-    assertText('series[0].id', first.id, 'Pass an identifier that stays the same across updates.');
-    assertText('series[0].name', first.name, 'Pass the name to show in the chart.');
-    assertData('series[0].data', first.data, observationInterval);
+    assertSeries(series, observationInterval);
 
     if (!isRecord(valueAxis)) throw invalidSetting('valueAxis', 'an object', valueAxis, 'Pass { unit }.');
     assertText('valueAxis.unit', valueAxis.unit, 'Pass the unit of the values, such as "%".');
