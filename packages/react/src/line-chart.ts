@@ -10,6 +10,7 @@ import { createElement, useLayoutEffect, useRef, type ReactElement } from 'react
 export interface LineChartProps {
     readonly series: LineChartOptions['series'];
     readonly valueAxis: LineChartOptions['valueAxis'];
+    readonly timeAxis?: LineChartOptions['timeAxis'] | undefined;
     readonly observationInterval?: ObservationInterval | undefined;
     /** Omit it to follow the width of the parent element. */
     readonly width?: number | undefined;
@@ -23,7 +24,14 @@ export interface LineChartProps {
  * Invalid props throw an error during the commit, so an error boundary above the chart can catch it.
  * To recover, render the chart again with valid props, for example by changing the `key` of the boundary.
  */
-export function LineChart({ series, valueAxis, observationInterval, width, height }: LineChartProps): ReactElement {
+export function LineChart({
+    series,
+    valueAxis,
+    timeAxis,
+    observationInterval,
+    width,
+    height,
+}: LineChartProps): ReactElement {
     const containerRef = useRef<HTMLDivElement>(null);
     const chartRef = useRef<CoreLineChart | null>(null);
 
@@ -34,13 +42,14 @@ export function LineChart({ series, valueAxis, observationInterval, width, heigh
         const options: LineChartOptions = {
             series,
             valueAxis,
+            ...(timeAxis !== undefined && { timeAxis }),
             ...(observationInterval !== undefined && { observationInterval }),
             ...(width !== undefined && { width }),
             ...(height !== undefined && { height }),
         };
         if (chartRef.current === null) chartRef.current = createLineChart(container, options);
         else chartRef.current.update(options);
-    }, [series, valueAxis, observationInterval, width, height]);
+    }, [series, valueAxis, timeAxis, observationInterval, width, height]);
 
     // Strict Mode and Offscreen run this cleanup and then draw again, so the chart is created by the effect above.
     useLayoutEffect(

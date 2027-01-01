@@ -1,4 +1,4 @@
-import type { LineChartOptions, LinePoint, ObservationInterval } from '@kurabe-charts/core';
+import type { LineChartOptions, LinePoint, ObservationInterval, TimeAxisOptions } from '@kurabe-charts/core';
 
 const monthly = (startYear: number, values: readonly (number | null)[]): LinePoint[] =>
     values.map((value, month) => ({ time: new Date(Date.UTC(startYear, month, 1)), value }));
@@ -61,11 +61,18 @@ export const datasets: Readonly<Record<'revenue' | 'margin' | 'gaps' | 'irregula
 
 export type DatasetKey = keyof typeof datasets;
 
-export const chartOptions = (key: DatasetKey, seriesName: string): LineChartOptions => {
+export type LabelOrientation = NonNullable<TimeAxisOptions['labelOrientation']>;
+
+export const chartOptions = (
+    key: DatasetKey,
+    seriesName: string,
+    labelOrientation: LabelOrientation,
+): LineChartOptions => {
     const { name, unit, data, observationInterval } = datasets[key];
     return {
         series: [{ id: key, name: seriesName || name, data }],
         valueAxis: { unit },
+        ...(labelOrientation === 'slanted' && { timeAxis: { labelOrientation } }),
         ...(observationInterval && { observationInterval }),
     };
 };

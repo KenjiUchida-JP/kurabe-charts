@@ -32,10 +32,20 @@ export interface ValueAxisOptions {
     readonly unit: string;
 }
 
+export interface TimeAxisOptions {
+    /**
+     * Direction of the labels.
+     * - `"horizontal"` (default)
+     * - `"slanted"`: turned by 45 degrees, so that more labels fit into the same width. It needs more room below the line.
+     */
+    readonly labelOrientation?: 'horizontal' | 'slanted';
+}
+
 export interface LineChartOptions {
     /** Series to draw. This version accepts exactly one. */
     readonly series: readonly [LineSeries];
     readonly valueAxis: ValueAxisOptions;
+    readonly timeAxis?: TimeAxisOptions;
     /**
      * How often observations are expected. With `"month"`, the line is cut wherever a month has no row.
      * Without it, rows are connected however far apart they are, and only `null` values cut the line.
@@ -89,6 +99,19 @@ function assertInterval(value: unknown): asserts value is ObservationInterval | 
     throw invalidSetting('observationInterval', '"month"', value, 'Pass "month", or omit it to connect rows at any spacing.');
 }
 
+const assertTimeAxis = (timeAxis: unknown): void => {
+    if (timeAxis === undefined) return;
+    if (!isRecord(timeAxis)) throw invalidSetting('timeAxis', 'an object', timeAxis, 'Pass { labelOrientation }, or omit it.');
+    const { labelOrientation } = timeAxis;
+    if (labelOrientation === undefined || labelOrientation === 'horizontal' || labelOrientation === 'slanted') return;
+    throw invalidSetting(
+        'timeAxis.labelOrientation',
+        '"horizontal" or "slanted"',
+        labelOrientation,
+        'Pass "slanted", or omit it to keep the labels horizontal.',
+    );
+};
+
 const assertData = (setting: string, data: unknown, interval: ObservationInterval | undefined): void => {
     if (!Array.isArray(data)) {
         throw invalidSetting(setting, 'an array', data, 'Pass an array of { time, value } objects, which may be empty.');
@@ -126,7 +149,7 @@ const assertData = (setting: string, data: unknown, interval: ObservationInterva
 /** Checks values that may come from outside TypeScript, before anything is drawn. */
 export function assertLineChartOptions(options: unknown): asserts options is LineChartOptions {
     if (!isRecord(options)) throw invalidSetting('options', 'an object', options, 'Pass { series, valueAxis }.');
-    const { series, valueAxis, observationInterval, width, height } = options;
+    const { series, valueAxis, timeAxis, observationInterval, width, height } = options;
     assertInterval(observationInterval);
 
     if (!Array.isArray(series) || series.length !== 1) {
@@ -140,6 +163,7 @@ export function assertLineChartOptions(options: unknown): asserts options is Lin
 
     if (!isRecord(valueAxis)) throw invalidSetting('valueAxis', 'an object', valueAxis, 'Pass { unit }.');
     assertText('valueAxis.unit', valueAxis.unit, 'Pass the unit of the values, such as "%".');
+    assertTimeAxis(timeAxis);
     assertLength('width', width);
     assertLength('height', height);
 }

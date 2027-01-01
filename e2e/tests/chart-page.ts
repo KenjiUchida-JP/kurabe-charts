@@ -23,6 +23,8 @@ export { expect };
 export type DataKey = 'revenue' | 'margin' | 'gaps' | 'irregular' | 'large' | 'empty';
 /** The widths offered by the playground. `null` fills the page. */
 export type ContainerWidth = 480 | 320 | 160 | null;
+export const labelOrientations = ['horizontal', 'slanted'] as const;
+export type LabelOrientation = (typeof labelOrientations)[number];
 
 interface TextBox {
     readonly text: string;
@@ -40,6 +42,8 @@ interface TextBox {
     readonly right: number;
     readonly top: number;
     readonly bottom: number;
+    /** Corners of the text, clockwise. They are not parallel to the edges of the drawing when the text is turned. */
+    readonly corners: readonly Point[];
 }
 
 interface Point {
@@ -74,6 +78,11 @@ export class ChartPage {
 
     async chooseData(key: DataKey): Promise<void> {
         await this.page.locator('select[name="data"]').selectOption(key);
+        await this.settle();
+    }
+
+    async chooseLabels(orientation: LabelOrientation): Promise<void> {
+        await this.page.locator('select[name="labels"]').selectOption(orientation);
         await this.settle();
     }
 
@@ -125,27 +134,47 @@ export class ChartPage {
             const origin = svg.getBoundingClientRect();
             const number = (element: Element, name: string) => Number(element.getAttribute(name));
             const kindOf = (text: Element): TextBox['kind'] => {
+                if (text.hasAttribute('transform')) return 'time';
                 const anchor = text.getAttribute('text-anchor');
                 if (anchor === 'end') return 'value';
                 if (anchor === 'middle') return text.hasAttribute('dominant-baseline') ? 'message' : 'time';
                 return 'heading';
             };
-            const texts = [...svg.querySelectorAll('text')].map((text): TextBox => {
+            const texts = [...svg.querySelectorAll<SVGTextElement>('text')].map((text): TextBox => {
                 const box = text.getBoundingClientRect();
                 const fontSize = Number(text.getAttribute('font-size') ?? svg.getAttribute('font-size'));
                 const y = number(text, 'y');
                 // Digits and capitals are about 0.72 of the font size above the baseline, and descenders about 0.2 below it.
                 const [above, below] = text.hasAttribute('dominant-baseline') ? [0.36, 0.36] : [0.72, 0.2];
+                const x = number(text, 'x');
+                const turn = /^rotate\((-?[\d.]+) /.exec(text.getAttribute('transform') ?? '');
+                // The box of a turned text on the screen includes empty space, so its own box is turned instead.
+                const flat = turn
+                    ? { left: text.getBBox().x, right: text.getBBox().x + text.getBBox().width }
+                    : { left: box.left - origin.left, right: box.right - origin.left };
+                const angle = (Number(turn?.[1] ?? 0) * Math.PI) / 180;
+                const corners = (
+                    [
+                        [flat.left, y - above * fontSize],
+                        [flat.right, y - above * fontSize],
+                        [flat.right, y + below * fontSize],
+                        [flat.left, y + below * fontSize],
+                    ] as const
+                ).map(([cornerX, cornerY]) => ({
+                    x: x + (cornerX - x) * Math.cos(angle) - (cornerY - y) * Math.sin(angle),
+                    y: y + (cornerX - x) * Math.sin(angle) + (cornerY - y) * Math.cos(angle),
+                }));
                 return {
                     // The shortened form of a text keeps the full text in a title, which is not on the screen.
                     text: [...text.childNodes].filter((node) => node.nodeType === 3).map((node) => node.textContent).join(''),
                     kind: kindOf(text),
-                    x: number(text, 'x'),
+                    x,
                     y,
-                    left: box.left - origin.left,
-                    right: box.right - origin.left,
-                    top: y - above * fontSize,
-                    bottom: y + below * fontSize,
+                    left: Math.min(...corners.map((corner) => corner.x)),
+                    right: Math.max(...corners.map((corner) => corner.x)),
+                    top: Math.min(...corners.map((corner) => corner.y)),
+                    bottom: Math.max(...corners.map((corner) => corner.y)),
+                    corners,
                 };
             });
 

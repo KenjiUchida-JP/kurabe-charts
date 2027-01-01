@@ -122,6 +122,7 @@ describe('LineChart', () => {
         ['values', props([100, 120, 140])],
         ['a cut and a lone value, monthly', props([1, null, 3, null, null, 6, 7], { observationInterval: 'month' })],
         ['a fixed size', props([-3, 2, 5, 4], { width: 420, height: 240 })],
+        ['slanted time labels', props([1, 2, 3], { timeAxis: { labelOrientation: 'slanted' } })],
         ['only missing values', props([null, null])],
     ])('draws exactly what core draws for %s', (_, chart) => {
         const reference = document.createElement('div');
@@ -160,6 +161,19 @@ describe('LineChart', () => {
         expect(texts()).toContain('2024-04');
         expect(texts()).not.toContain('140');
         expect(svgs()).toHaveLength(1);
+    });
+
+    it('turns the time labels when the time axis changes', () => {
+        const same = props([1, 2, 3]);
+        const turned = () => host.querySelectorAll('text[transform]').length;
+        render(createElement(LineChart, same));
+        expect(turned()).toBe(0);
+
+        render(createElement(LineChart, { ...same, timeAxis: { labelOrientation: 'slanted' } }));
+        expect(turned()).toBe(3);
+
+        render(createElement(LineChart, same));
+        expect(turned()).toBe(0);
     });
 
     it('settles on the last props after a series of changes', () => {

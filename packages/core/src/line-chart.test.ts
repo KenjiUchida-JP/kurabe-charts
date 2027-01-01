@@ -48,6 +48,31 @@ describe('createLineChart', () => {
         expect(container.querySelector('svg')?.getAttribute('aria-label')).toBe('Sales (million yen)');
     });
 
+    it('draws the unit smaller than the numbers of the value axis', () => {
+        createLineChart(container, monthly([100, 120]));
+        const sizeOf = (content: string) => {
+            const text = [...container.querySelectorAll('text')].find(({ textContent }) => textContent === content);
+            return Number(text?.getAttribute('font-size') ?? container.querySelector('svg')?.getAttribute('font-size'));
+        };
+
+        expect(sizeOf('(million yen)')).toBeLessThan(sizeOf('100'));
+    });
+
+    it('turns only the time labels around their ends when they are slanted', () => {
+        const chart = createLineChart(container, { ...monthly([100, 120, 140]), timeAxis: { labelOrientation: 'slanted' } });
+        const turned = () => [...container.querySelectorAll('text[transform]')];
+
+        expect(turned().map(({ textContent }) => textContent)).toEqual(['2024-01', '2024-02', '2024-03']);
+        for (const label of turned()) {
+            const [x, y] = [label.getAttribute('x'), label.getAttribute('y')];
+            expect(label.getAttribute('transform')).toBe(`rotate(-45 ${String(x)} ${String(y)})`);
+            expect(label.getAttribute('text-anchor')).toBe('end');
+        }
+
+        chart.update(monthly([100, 120, 140]));
+        expect(turned()).toHaveLength(0);
+    });
+
     it('updates the line and both axes when the data is replaced', () => {
         const chart = createLineChart(container, monthly([100, 120, 140]));
         const before = linePath(container);

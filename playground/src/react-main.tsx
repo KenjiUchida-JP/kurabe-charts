@@ -1,7 +1,7 @@
 import { LineChart } from '@kurabe-charts/react';
 import { Component, StrictMode, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { chartOptions, datasets, type DatasetKey } from './data.js';
+import { chartOptions, datasets, type DatasetKey, type LabelOrientation } from './data.js';
 
 /** Shows the error, and tries again when `resetKey` changes, which is when the props of the chart have changed. */
 class ErrorBoundary extends Component<{ resetKey: string; children: ReactNode }, { error: Error | null }> {
@@ -27,10 +27,11 @@ function App() {
     const [key, setKey] = useState<DatasetKey>('revenue');
     const [name, setName] = useState(datasets.revenue.name);
     const [width, setWidth] = useState('');
+    const [labels, setLabels] = useState<LabelOrientation>('horizontal');
     const [shown, setShown] = useState(true);
     const [broken, setBroken] = useState(false);
 
-    const options = chartOptions(key, name);
+    const options = chartOptions(key, name, labels);
     const [series] = options.series;
     // A NaN value is what an application would pass after a failed calculation.
     const props = broken
@@ -73,6 +74,19 @@ function App() {
                     />
                 </label>
                 <label>
+                    Time labels
+                    <select
+                        name="labels"
+                        value={labels}
+                        onChange={(event) => {
+                            setLabels(event.target.value as LabelOrientation);
+                        }}
+                    >
+                        <option value="horizontal">Horizontal</option>
+                        <option value="slanted">Slanted</option>
+                    </select>
+                </label>
+                <label>
                     Container width
                     <select
                         name="width"
@@ -112,7 +126,7 @@ function App() {
             </form>
             <div id="chart" style={width ? { width: `${width}px` } : undefined}>
                 {shown && (
-                    <ErrorBoundary resetKey={`${key}|${name}|${String(broken)}`}>
+                    <ErrorBoundary resetKey={`${key}|${name}|${labels}|${String(broken)}`}>
                         <LineChart {...props} />
                     </ErrorBoundary>
                 )}

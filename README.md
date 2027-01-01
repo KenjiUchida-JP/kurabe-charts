@@ -49,6 +49,8 @@ const chart = createLineChart(container, {
 - Time labels are shown in UTC, and so are the months described below. `new Date('2025-01-01')` is midnight in UTC, while `new Date(2025, 0, 1)` is midnight in the local time zone and may be drawn on the previous day.
 - Write a missing value as `value: null`. The line is cut there, and the value is never drawn as zero or filled in. A value whose neighbours are both missing is drawn as a point.
 - Set `observationInterval: 'month'` to cut the line also at a month that has no row. Each month may have at most one row, and two rows in the same month throw an error. Without it, rows are connected however far apart they are, and only `null` cuts the line.
+- Time labels are horizontal. Pass `timeAxis: { labelOrientation: 'slanted' }` to draw them at a fixed angle of 45 degrees (the default is `'horizontal'`). Slanted labels can stand closer together, so more of them fit into the same width, but they need more room below the line. If `height` is too small for them, the chart throws an error that says how many pixels to add.
+- The time axis shows as many labels as fit, up to 24, in calendar steps such as days, months, quarters or years. It does not step finer than the shortest interval between observations.
 - When there is no row or no value, the chart shows "No data to show" instead of axes.
 - Unless you pass `width`, the chart follows the width of its container until you call `chart.destroy()`. It needs at least 160 px and becomes wider than the container below that. Pass `width` to fix it. The width of the container must not depend on the chart: use a block element, or give a flex item `flex: 1` and `min-width: 0`. In a container that shrinks to fit its content, such as an inline-block element or a flex item without `flex: 1`, the chart is drawn at 640 px and does not follow.
 - Multiple series are not supported yet. Invalid values, such as `NaN`, throw an error instead of being drawn.
@@ -78,7 +80,7 @@ export const Revenue = () => <LineChart series={series} valueAxis={{ unit: 'mill
 ```
 
 - The entry of the package starts with `'use client'`, so a Server Component, such as one in a framework that supports React Server Components, can import `LineChart` directly. The props that a Server Component passes must be values that React can send to the browser: plain objects, arrays, strings, numbers, `null` and `Date` work, so `series` and `valueAxis` can be passed. Instances of classes, such as rows from some database libraries, and functions cannot. Convert them to plain objects first.
-- Define the `series` and `valueAxis` values outside the component, or keep them with `useMemo`. The chart is redrawn whenever one of the props is a new object.
+- Define the `series`, `valueAxis` and `timeAxis` values outside the component, or keep them with `useMemo`. The chart is redrawn whenever one of the props is a new object.
 - Invalid props, such as a `NaN` value, throw an error when React commits the render. Put an error boundary above the chart to show a message. The boundary shows the message until it is reset, so reset it when the props change, for example by changing its `key`. A chart that was already drawn is removed with the error.
 
 ## Development

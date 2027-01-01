@@ -1,5 +1,5 @@
 import { assertLineChartOptions, invalidSetting, type LineChartOptions } from './line-options.js';
-import { planLineChart, type LinePlan, type MeasureText } from './line-plan.js';
+import { LABEL_FONT_SIZE, planLineChart, type LinePlan, type MeasureText } from './line-plan.js';
 
 export interface LineChart {
     /** Redraws the chart with new options. If they are invalid, it throws and keeps the current drawing. */
@@ -15,6 +15,8 @@ const DEFAULT_HEIGHT = 320;
 const LINE_COLOR = '#3987e5';
 const POINT_RADIUS = 4;
 const TITLE_FONT = { 'font-size': 14, 'font-weight': 600 };
+const UNIT_FONT = { 'font-size': 11 };
+const FONTS = { label: {}, title: TITLE_FONT, unit: UNIT_FONT };
 
 /** Used while the chart is hidden and the browser cannot measure text. */
 const estimateWidth = (text: string): number => {
@@ -63,7 +65,7 @@ const drawPlan = (document: Document, plan: LinePlan): SVGElement[] => {
 
     const headings = [
         ...plan.lines.map(({ name, label }) => heading({ x: 0, y: 16, ...TITLE_FONT }, label, name)),
-        heading({ x: 0, y: 38 }, plan.unitLabel, `(${plan.unit})`),
+        heading({ x: 0, y: 38, ...UNIT_FONT }, plan.unitLabel, `(${plan.unit})`),
     ];
     if (plan.emptyMessage !== undefined) {
         const message = text(
@@ -80,10 +82,17 @@ const drawPlan = (document: Document, plan: LinePlan): SVGElement[] => {
             text({ x: plot.left - 8, y: position, 'text-anchor': 'end', 'dominant-baseline': 'middle' }, label),
         ]),
         rule(plot.left, plot.bottom, plot.right, plot.bottom, 0.6),
-        ...plan.timeTicks.flatMap(({ position, label }) => [
-            rule(position, plot.bottom, position, plot.bottom + 5, 0.6),
-            text({ x: position, y: plot.bottom + 20, 'text-anchor': 'middle' }, label),
-        ]),
+        ...plan.timeTicks.flatMap(({ position, label }) => {
+            const { y, angle } = plan.timeLabel;
+            const placement =
+                angle === 0
+                    ? { 'text-anchor': 'middle' }
+                    : { 'text-anchor': 'end', transform: `rotate(${String(angle)} ${String(position)} ${String(y)})` };
+            return [
+                rule(position, plot.bottom, position, plot.bottom + 5, 0.6),
+                text({ x: position, y, ...placement }, label),
+            ];
+        }),
         ...plan.lines.flatMap(({ id, path, isolated }) => [
             createSvgElement(document, 'path', {
                 'data-series-id': id,
@@ -111,7 +120,7 @@ export const createLineChart = (container: Element, options: LineChartOptions): 
         throw invalidSetting('container', 'an Element', container, 'Check that the element exists before drawing.');
     }
     const document = container.ownerDocument;
-    const svg = createSvgElement(document, 'svg', { role: 'img', 'font-size': 12 });
+    const svg = createSvgElement(document, 'svg', { role: 'img', 'font-size': LABEL_FONT_SIZE });
     svg.style.display = 'block';
     let destroyed = false;
     let current = options;
@@ -119,7 +128,7 @@ export const createLineChart = (container: Element, options: LineChartOptions): 
     let measuredWidth: number | undefined;
 
     const measureText: MeasureText = (text, font) => {
-        const probe = createSvgElement(document, 'text', font === 'title' ? TITLE_FONT : {}, text);
+        const probe = createSvgElement(document, 'text', FONTS[font], text);
         svg.append(probe);
         const width = probe.getComputedTextLength();
         probe.remove();
