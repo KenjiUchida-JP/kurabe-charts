@@ -239,6 +239,7 @@ for (const variant of variants) {
             ['a parent that hides its overflow', 'overflow: hidden;'],
             // A transform makes the parent the base of fixed positions, so that it also cuts off the tooltip.
             ['a moved parent that hides its overflow', 'overflow: hidden; transform: translateZ(0);'],
+            ['a parent that will be moved and hides its overflow', 'overflow: hidden; will-change: translate;'],
         ] as const) {
             test(`the tooltip stays whole at the edges of the chart, the window and ${name}`, async ({ page }) => {
                 await chart.chooseData('regions');

@@ -2,6 +2,7 @@ import { invalidSetting } from './chart-options.js';
 import { LABEL_FONT_SIZE, type ChartPlan, type ChartSize, type MeasureText } from './chart-plan.js';
 import { assignStyles, type SeriesStyle, type StyleAssignment } from './series-style.js';
 import type { Stops } from './stops.js';
+import { selfAndAncestors } from './surroundings.js';
 import { createTooltip } from './tooltip.js';
 
 /** A chart on the page. */
@@ -182,10 +183,26 @@ export const mountChart = <Options extends MountOptions, Plan extends ChartPlan<
     /** Measures the container without the current drawing, which could hold it open. */
     const measureContainer = (): number => {
         const previousWidth = svg.getAttribute('width');
+        // Scrolling areas shrink without the drawing, and the browser does not move their positions back.
+        // Nothing was drawn before the first measurement, so there is nothing to keep then.
+        const scrolled = (previousWidth === null ? [] : selfAndAncestors(container))
+            .filter((element) => element.scrollLeft || element.scrollTop)
+            .map((element) => ({ element, left: element.scrollLeft, top: element.scrollTop }));
         svg.setAttribute('width', '0');
         const width = availableWidth(container);
         if (previousWidth !== null) svg.setAttribute('width', previousWidth);
+        for (const { element, left, top } of scrolled) {
+            if (element.scrollLeft !== left || element.scrollTop !== top) element.scrollTo({ left, top, behavior: 'instant' });
+        }
         return width;
+    };
+
+    /** The room for a fixed width, and the width that the container had with the drawing when it was found. */
+    let fixedRoom: { readonly room: number; readonly seen: number } | undefined;
+    // It is found again only when the container has another width, because measuring can move what is around it.
+    const roomOfFixedWidth = (): number => {
+        if (fixedRoom?.seen !== availableWidth(container)) fixedRoom = { room: measureContainer(), seen: availableWidth(container) };
+        return fixedRoom.room;
     };
 
     const draw = (next: Options): void => {
@@ -209,7 +226,7 @@ export const mountChart = <Options extends MountOptions, Plan extends ChartPlan<
         svg.replaceChildren(...drawPlan(drawElement, plan, kind));
         const hasTooltip = next.tooltip !== false && plan.emptyMessage === undefined;
         tooltip.connect(hasTooltip ? { plan, stops: () => kind.stops(next, plan) } : undefined);
-        if (hasTooltip) tooltip.fit(canWiden ? size.width : measureContainer());
+        if (hasTooltip) tooltip.fit(canWiden ? size.width : roomOfFixedWidth());
         current = next;
         styles = nextStyles;
         measuredWidth = canWiden ? size.width : undefined;
@@ -226,9 +243,12 @@ export const mountChart = <Options extends MountOptions, Plan extends ChartPlan<
     const redrawIfResized = (): void => {
         frame = undefined;
         if (destroyed) return;
-        const room = measureContainer();
-        if (measuredWidth === undefined) tooltip.fit(room);
-        else if (room !== measuredWidth) draw(current);
+        if (measuredWidth === undefined) tooltip.fit(roomOfFixedWidth());
+        else if (measureContainer() !== measuredWidth) {
+            draw(current);
+            return;
+        }
+        tooltip.follow();
     };
     const scheduleRedraw = (): void => {
         if (view === null || frame !== undefined || (measuredWidth === undefined && current.tooltip === false)) return;

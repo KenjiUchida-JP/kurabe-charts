@@ -391,6 +391,24 @@ describe('tooltip', () => {
             expect(cancel).toHaveBeenCalledWith(7);
         });
 
+        it('stops listening to the shadow tree of the chart, where scrolling inside it is reported', () => {
+            const host = document.createElement('div');
+            container.append(host);
+            const root = host.attachShadow({ mode: 'open' });
+            const inside = document.createElement('div');
+            root.append(inside);
+            const added = vi.spyOn(root, 'addEventListener');
+            const removed = vi.spyOn(root, 'removeEventListener');
+            const chart = createLineChart(inside, sales());
+            inside.querySelector('svg')?.dispatchEvent(new PointerEvent('pointermove', { clientY: 150, pointerType: 'mouse' }));
+            const listened = added.mock.calls.filter(([type]) => type === 'scroll');
+            expect(listened).toHaveLength(1);
+
+            chart.destroy();
+
+            expect(removed.mock.calls.filter(([type]) => type === 'scroll')).toEqual(listened);
+        });
+
         it('removes everything that it added, when the chart is destroyed', () => {
             const listeners = new Set<string>();
             const targets: EventTarget[] = [window, document];

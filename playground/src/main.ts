@@ -19,6 +19,7 @@ const message = find('#message', HTMLParagraphElement);
 const toggle = find('#toggle', HTMLButtonElement);
 const labelsSelect = find('select[name="labels"]', HTMLSelectElement);
 const widthSelect = find('select[name="width"]', HTMLSelectElement);
+const chartWidthSelect = find('select[name="chart-width"]', HTMLSelectElement);
 
 const currentChoice = () =>
     chooseChart({
@@ -29,6 +30,7 @@ const currentChoice = () =>
         labelOrientation: labelsSelect.value as LabelOrientation,
         showPoints: pointsInput.checked,
         tooltip: tooltipInput.checked,
+        ...(chartWidthSelect.value && { chartWidth: Number(chartWidthSelect.value) }),
     });
 
 type Shown =
@@ -80,7 +82,7 @@ dataSelect.addEventListener('change', () => {
 });
 
 for (const input of [nameInput, colorInput]) input.addEventListener('input', update);
-for (const control of [arrangementSelect, labelsSelect, pointsInput, tooltipInput]) control.addEventListener('change', update);
+for (const control of [arrangementSelect, labelsSelect, chartWidthSelect, pointsInput, tooltipInput]) control.addEventListener('change', update);
 
 grayscaleInput.addEventListener('change', () => {
     container.classList.toggle('grayscale', grayscaleInput.checked);

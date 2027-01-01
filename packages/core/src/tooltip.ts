@@ -1,6 +1,7 @@
 import type { ChartPlan, SeriesPlan } from './chart-plan.js';
 import type { Draw } from './mount-chart.js';
 import type { Stops } from './stops.js';
+import { selfAndAncestors, visibleArea } from './surroundings.js';
 
 /** A drawing whose places can be selected. */
 export interface Drawing {
@@ -14,7 +15,7 @@ const MARGIN = 4;
 const OFFSET = 12;
 const MAX_WIDTH = 320;
 
-const listen = (target: EventTarget | null, handlers: Handlers, method: 'addEventListener' | 'removeEventListener', capture = false): void => {
+const listen = (target: EventTarget | null | undefined, handlers: Handlers, method: 'addEventListener' | 'removeEventListener', capture = false): void => {
     for (const [type, handler] of Object.entries(handlers)) target?.[method](type, handler as EventListener, capture);
 };
 
@@ -54,6 +55,10 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
     /** Key of the last selected place. It stays when the tooltip is closed and when the chart is drawn again. */
     let selected: number | undefined;
     let frame: number | undefined;
+    /** What reports scrolling while the tooltip is open. Scrolling inside a shadow tree is reported only there. */
+    let watched: (EventTarget | null | undefined)[] = [];
+    /** Whether the place that the keyboard selected last cannot be seen, so that the keys still move from it. */
+    let unseen = false;
 
     const stopsOf = (shown: Drawing): Stops => (found ??= shown.stops());
 
@@ -69,35 +74,30 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
         return created;
     };
 
-    /** The part of the window that `first` and the elements around it do not cut off. */
-    const visibleArea = (first: Element | null) => {
-        const visual = view?.visualViewport;
-        let left = visual?.offsetLeft ?? 0;
-        let top = visual?.offsetTop ?? 0;
-        let right = left + (visual?.width ?? document.documentElement.clientWidth);
-        let bottom = top + (visual?.height ?? document.documentElement.clientHeight);
-        for (let parent = first; parent && parent !== document.body; parent = parent.parentElement) {
-            if (!/auto|scroll|hidden|clip/.test(view?.getComputedStyle(parent).overflow ?? '')) continue;
-            const rect = parent.getBoundingClientRect();
-            left = Math.max(left, rect.left);
-            top = Math.max(top, rect.top);
-            right = Math.min(right, rect.right);
-            bottom = Math.min(bottom, rect.bottom);
-        }
-        return { left, top, right, bottom };
+    /**
+     * Whether a part of the selected place in the plot can be seen. A place at a side edge stays despite rounding.
+     * A chart that is not rendered hides the tooltip beside it too.
+     */
+    const isSeen = ({ plan }: Drawing, stops: Stops): boolean => {
+        const chart = svg.getBoundingClientRect();
+        const parent = svg.parentElement;
+        if (!chart.width || !parent) return true;
+        const scale = chart.width / plan.width;
+        const area = visibleArea(parent, view?.getComputedStyle(svg).position ?? '');
+        const middle = chart.left + stops.x(index) * scale;
+        const half = ((stops.width ?? 0) * scale) / 2;
+        return (
+            Math.min(middle + half, area.right) - Math.max(middle - half, area.left) >= -1 &&
+            Math.min(chart.top + plan.plot.bottom * scale, area.bottom) - Math.max(chart.top + plan.plot.top * scale, area.top) >= 1
+        );
     };
-
-    /** Screen coordinate of the selected place. */
-    const selectedX = (chart: DOMRect, { plan }: Drawing, stops: Stops): number =>
-        chart.left + stops.x(index) * (chart.width / plan.width || 1);
 
     /** Puts the box beside the selected place, or above or below the plot when neither side has room. */
     const place = (box: HTMLElement, shown: Drawing, stops: Stops): void => {
         const { plan } = shown;
         const { style } = box;
         style.left = style.top = '0';
-        // 固定配置の要素は、祖先が transform などで基準になる場合だけ、その祖先と外側の overflow で切れる。
-        const visible = visibleArea(box.offsetParent);
+        const visible = visibleArea(box.parentElement as Element, 'fixed');
         const area = { left: visible.left + MARGIN, top: visible.top + MARGIN, right: visible.right - MARGIN, bottom: visible.bottom - MARGIN };
         style.maxWidth = `${String(Math.min(MAX_WIDTH, area.right - area.left))}px`;
         // 左上を 0 にしたときの位置が、固定配置の基準の位置である。
@@ -106,7 +106,7 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
         const zoom = box.offsetWidth ? Math.round((size.width / box.offsetWidth) * 100) / 100 : 1;
         const chart = svg.getBoundingClientRect();
         const scale = chart.width / plan.width || 1;
-        const x = selectedX(chart, shown, stops);
+        const x = chart.left + stops.x(index) * scale;
         let left = x + OFFSET;
         let top = chart.top + plan.plot.top * scale;
         if (left + size.width > area.right) left = x - OFFSET - size.width;
@@ -198,14 +198,25 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
     };
 
     const close = (): void => {
-        if (!box) return;
-        box.remove();
+        box?.remove();
         marks?.remove();
         box = marks = undefined;
+        unseen = false;
         if (frame !== undefined) view?.cancelAnimationFrame(frame);
         frame = undefined;
         listen(document, documentHandlers, 'removeEventListener', true);
-        listen(view, viewHandlers, 'removeEventListener', true);
+        for (const target of watched) listen(target, viewHandlers, 'removeEventListener', true);
+        watched = [];
+    };
+
+    const open = (): HTMLDivElement => {
+        const created = createBox();
+        svg.after(created);
+        listen(document, documentHandlers, 'addEventListener', true);
+        const roots = selfAndAncestors(svg).map((element) => element.getRootNode()).filter((root) => root !== document);
+        watched = [view, view?.visualViewport, ...new Set(roots)];
+        for (const target of watched) listen(target, viewHandlers, 'addEventListener', true);
+        return created;
     };
 
     /** `reveal` scrolls to the place, for the keyboard, which can select one that is out of view. */
@@ -216,19 +227,20 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
         if (box && clamped === index) return;
         index = clamped;
         selected = stops.keyAt(index);
-        if (!box) {
-            box = createBox();
-            svg.after(box);
-            listen(document, documentHandlers, 'addEventListener', true);
-            listen(view, viewHandlers, 'addEventListener', true);
-        }
         marks?.remove();
         marks = draw('g', { fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'pointer-events': 'none' });
         marks.append(placeMark(drawing.plan.plot, stops));
-        box.replaceChildren(...contentOf(drawing, stops, marks));
         svg.append(marks);
         // 滑らかなスクロールの途中では場所が見えないので、すぐに移動する。
         if (reveal) marks.firstElementChild?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+        if (!isSeen(drawing, stops)) {
+            close();
+            unseen = reveal;
+            return;
+        }
+        unseen = false;
+        box ??= open();
+        box.replaceChildren(...contentOf(drawing, stops, marks));
         place(box, drawing, stops);
     };
 
@@ -236,17 +248,14 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
         frame = undefined;
         if (!box || !drawing) return;
         const stops = stopsOf(drawing);
-        const chart = svg.getBoundingClientRect();
-        const area = visibleArea(svg.parentElement);
-        const x = selectedX(chart, drawing, stops);
-        // 選んだ場所が隠れると、値がほかのグラフや内容のものに見える。端にある場所は、丸め誤差を許して残す。
-        if (chart.bottom < area.top || chart.top > area.bottom || x < area.left - 1 || x > area.right + 1) close();
-        else place(box, drawing, stops);
+        // 選んだ場所が隠れると、値がほかのグラフや内容のものに見える。
+        if (isSeen(drawing, stops)) place(box, drawing, stops);
+        else close();
     };
 
     // scroll のイベントの中で位置を変えると、Firefox が警告を出すので、次のフレームで変える。
     const follow = (): void => {
-        if (view && frame === undefined) frame = view.requestAnimationFrame(reposition);
+        if (box && view && frame === undefined) frame = view.requestAnimationFrame(reposition);
     };
 
     // Shadow DOM の中では `target` が外側の要素に置き換わるので、経路の最初で調べる。
@@ -302,6 +311,7 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
                 const last = stops.count - 1;
                 const page = Math.ceil(last / 10);
                 const from = box ? index : (indexOfSelected(stops) ?? last);
+                const moving = box !== undefined || unseen;
                 const moves: Readonly<Record<string, number>> = {
                     ArrowLeft: from - 1,
                     ArrowRight: from + 1,
@@ -312,8 +322,8 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
                 };
                 const to = moves[key];
                 // 閉じている間は、ページを動かすキーを横取りしない。左右の矢印は、動かさずに同じ場所を開く。
-                if (to === undefined || (!box && key !== 'ArrowLeft' && key !== 'ArrowRight')) return;
-                select(box ? to : from, true);
+                if (to === undefined || (!moving && key !== 'ArrowLeft' && key !== 'ArrowRight')) return;
+                select(moving ? to : from, true);
             }
             event.preventDefault();
         },
@@ -327,6 +337,8 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
         fit: (room: number): void => {
             if (drawing) svg.style.touchAction = drawing.plan.width > room ? '' : 'pan-y pinch-zoom';
         },
+        /** Moves or closes the open tooltip in the next frame, after the page changed around the chart. */
+        follow,
         /** Follows a new drawing. Without one, the chart gets no tooltip. */
         connect: (next: Drawing | undefined): void => {
             const wasOpen = box !== undefined;

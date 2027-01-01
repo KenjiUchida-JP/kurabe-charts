@@ -251,7 +251,7 @@ Line, bar and combined charts have a tooltip with the exact values of one time. 
 - Each chart with a tooltip and a value can be focused, which adds one Tab stop per chart. On a page with many charts, such as one in every row of a table, turn the tooltip off where it is not needed.
 - The values are not announced to screen readers yet.
 - The tooltip reads the `data` arrays again when it is used. Do not change them in place; pass new arrays to `update` (or new props).
-- The tooltip closes when scrolling hides the selected time.
+- The tooltip is shown only while a part of the selected time can be seen inside the plot. It closes, or does not open, when scrolling or a container cuts that place off, even if the legend or the time axis is still in view. Elements drawn on top of the chart, such as a sticky header, are not taken into account, and neither are `clip-path` or the inside of a closed shadow root that the chart is slotted into.
 - The tooltip stays inside the window, also from a container with `overflow: hidden`. One that is taller than the window, as with many long names on a low screen, is cut off at the bottom. In a chart that is wider than its container, a sideways swipe scrolls instead of moving the tooltip; a tap still selects.
 - The tooltip uses the `Canvas` and `CanvasText` colors of the browser. If you set `--kurabe-chart-background`, it uses that background and the text color of the chart.
 
