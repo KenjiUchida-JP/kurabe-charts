@@ -59,9 +59,15 @@ jobs:
               run: pnpm size
 
     # 版を固定した Playwright のイメージで、Chromium、Firefox、WebKit の表示を確かめる。手元の `pnpm e2e` と同じ手順である。
+    # 時間を抑えるため、全部のテストを分割して同時に動かす。分割の数は matrix の要素の数で決まり、どのテストもいずれか 1 つで動く。
     browser:
         runs-on: ubuntu-24.04
         timeout-minutes: 10
+        strategy:
+            # 1 つの分割が失敗しても、残りの結果を確かめられるようにする。
+            fail-fast: false
+            matrix:
+                shard: [1, 2, 3]
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
@@ -84,7 +90,7 @@ jobs:
                   cache: true
             - name: ブラウザテスト
               if: steps.changes.outputs.code == 'true'
-              run: pnpm e2e
+              run: pnpm e2e --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
     # 利用者が導入するもの、つまり pack した配布物だけで、core 単体と React の折れ線が動くかを確かめる。手元の `pnpm package-check` と同じ手順である。
     # 配布物の検査、リポジトリの外のアプリへの導入、型チェック、ビルド、ブラウザでの表示までを行い、依存の取得にだけ通信を使う。
@@ -123,6 +129,7 @@ jobs:
 
     # 必須チェックは、このジョブの結果だけで決まる。ブラウザテストと配布物の検証を含むすべてのジョブが成功した場合に限り成功とする。
     # 先行のジョブが失敗、取り消し、省略のいずれでも、このジョブは省略されずに失敗する。
+    # 分割した `browser` の結果は、すべての分割が成功したときだけ `success` になる。
     check:
         needs: [lint-and-test, browser, package]
         if: ${{ always() }}
