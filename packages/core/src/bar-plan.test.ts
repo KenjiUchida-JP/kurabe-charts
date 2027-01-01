@@ -258,14 +258,44 @@ describe('periods of the bars', () => {
         expect(plan.periodTicks).toHaveLength(rows.length);
     });
 
-    it('labels every bar when each month has one row on an irregular day, and not when the days are regular', () => {
-        const rowsOn = (dayOf: (month: number) => number) =>
-            Array.from({ length: 12 }, (_, month) => ({ time: at(2025, month, dayOf(month)), value: 1 }));
+    const rowsAt = (times: readonly Date[]) => times.map((time) => ({ time, value: 1 }));
+    const inMonths = (timeOf: (month: number) => Date) => rowsAt(Array.from({ length: 24 }, (_, month) => timeOf(month)));
+    const lastDay = (month: number) => at(2024, month + 1, 0).getUTCDate();
+    const hoursLater = (time: Date, hours: number) => new Date(time.getTime() + hours * 60 * 60 * 1000);
+    /** Midnight in a place that is one hour ahead of UTC from April to October only. */
+    const withSummerTime = (time: Date) => hoursLater(time, time.getUTCMonth() >= 3 && time.getUTCMonth() <= 9 ? -1 : 0);
 
-        expect(labelsOf(planOf([rowsOn((month) => 3 + ((month * 7) % 20))], {}, 300, true))).toHaveLength(12);
-        expect(labelsOf(planOf([rowsOn(() => 15)], {}, 300, true)).length).toBeLessThan(12);
-        const monthEnd = (month: number) => at(2025, month + 1, 0).getUTCDate();
-        expect(labelsOf(planOf([rowsOn(monthEnd)], {}, 300, true)).length).toBeLessThan(12);
+    it.each([
+        ['the 15th', inMonths((month) => at(2024, month, 15))],
+        ['the last day', inMonths((month) => at(2024, month, lastDay(month)))],
+        ['the 30th, or the last day of February', inMonths((month) => at(2024, month, Math.min(30, lastDay(month))))],
+        ['the 29th, or the last day of February', inMonths((month) => at(2025, month, Math.min(29, at(2025, month + 1, 0).getUTCDate())))],
+        ['the first day at midnight in Japan', inMonths((month) => hoursLater(at(2024, month, 1), -9))],
+        ['the last day at midnight in Japan', inMonths((month) => hoursLater(at(2024, month, lastDay(month)), -9))],
+        ['the 30th at midnight in Japan', inMonths((month) => hoursLater(at(2024, month, Math.min(30, lastDay(month))), -9))],
+        ['the last day at midnight in New York', inMonths((month) => hoursLater(at(2024, month, lastDay(month)), 5))],
+        ['the first day at midnight with summer time', inMonths((month) => withSummerTime(at(2024, month, 1)))],
+        ['the last day at midnight with summer time', inMonths((month) => withSummerTime(at(2024, month, lastDay(month))))],
+        ['the last day of every quarter', rowsAt(Array.from({ length: 24 }, (_, index) => at(2020, index * 3 + 3, 0)))],
+        ['31 March of every year', rowsAt(Array.from({ length: 24 }, (_, index) => at(2000 + index, 2, 31)))],
+        ['the last day of February of every year', rowsAt(Array.from({ length: 24 }, (_, index) => at(2000 + index, 2, 0)))],
+    ])('leaves out labels that do not fit for rows on %s', (_, rows) => {
+        const plan = planOf([rows], {}, 300);
+
+        expect(labelsOf(plan).length).toBeGreaterThanOrEqual(2);
+        expect(labelsOf(plan).length).toBeLessThan(24);
+        expect(plan.periodTicks).toHaveLength(24);
+    });
+
+    it.each([
+        ['scattered days', inMonths((month) => at(2024, month, 3 + ((month * 7) % 20)))],
+        ['days that differ by one or two', inMonths((month) => at(2024, month, 10 + (month % 3)))],
+        ['the 30th, also of longer months, after a row on the 31st', inMonths((month) => at(2024, month, month === 0 ? 31 : Math.min(30, lastDay(month))))],
+        ['the last day, but one day earlier once', inMonths((month) => at(2024, month, lastDay(month) - (month === 6 ? 1 : 0)))],
+        ['the last day, without one of the months', inMonths((month) => at(2024, month + (month < 7 ? 1 : 2), 0))],
+        ['the last day of a year whose closing month changes', rowsAt(Array.from({ length: 24 }, (_, index) => at(2000 + index, index < 9 ? 3 : 12, 0)))],
+    ])('labels every bar for rows on %s', (_, rows) => {
+        expect(labelsOf(planOf([rows], {}, 300, true))).toHaveLength(24);
     });
 
     it('labels the same months for dates at the end of the month as for the first day', () => {
@@ -284,13 +314,17 @@ describe('periods of the bars', () => {
         expect(barsOf(planOf([rows], {}, 600))).toHaveLength(1);
     });
 
-    it('plans the longest span that it accepts without a noticeable wait', () => {
-        const rows = [{ time: at(2025), value: 1 }, { time: at(2025, 4999), value: 1 }];
-        const start = performance.now();
-        const plan = planOf([rows], { observationInterval: 'month' }, 600, true);
+    it('accepts a span of 5000 periods, and measures few of their labels', () => {
+        const spanning = (months: number) => [{ time: at(2025), value: 1 }, { time: at(2025, months - 1), value: 1 }];
+        const measured: string[] = [];
+        const plan = planBarChart(chartOf([spanning(5000)], { observationInterval: 'month' }), { ...size, canWiden: true }, (text) => {
+            measured.push(text);
+            return measureText(text);
+        });
 
         expect(plan.periodTicks).toHaveLength(5000);
-        expect(performance.now() - start).toBeLessThan(1000);
+        expect(measured.length).toBeLessThan(500);
+        expect(() => planOf([spanning(5001)], { observationInterval: 'month' }, 600, true)).toThrow('but they span 5001');
     });
 
     it('never labels more than 24 periods of even data', () => {
@@ -317,6 +351,13 @@ describe('periods of the bars', () => {
 });
 
 describe('bars without values', () => {
+    it.each(['month', 'year'] as const)('shows the empty state for missing values that are far apart when the interval is a %s', (observationInterval) => {
+        const plan = planOf([[{ time: at(2025), value: null }, { time: at(9999, 11, 31), value: null }], []], { observationInterval });
+
+        expect(plan.emptyMessage).toBe('No data to show');
+        expect(plan.periodTicks).toEqual([]);
+    });
+
     it.each([
         ['no rows', []],
         ['only missing values', monthly([null, null])],

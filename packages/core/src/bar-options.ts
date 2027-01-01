@@ -41,7 +41,8 @@ export interface BarChartOptions {
     readonly timeAxis?: TimeAxisOptions;
     /**
      * The calendar period, in UTC, that each row stands for. Every month or year between the first and the last row then
-     * has a place of the same width, and one without a row stays empty. Each series has at most one row per period.
+     * has a place of the same width, and one without a row stays empty. Each series has at most one row per period,
+     * and the rows span at most 5,000 periods unless every value is missing. Otherwise it throws.
      * Without it, every different time has a place, and nothing shows that a row is absent.
      */
     readonly observationInterval?: ObservationInterval | 'year';
