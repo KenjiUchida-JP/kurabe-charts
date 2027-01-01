@@ -151,14 +151,19 @@ const fit = (ticks: readonly { readonly at: number; readonly position: number }[
     return positionOf;
 };
 
+const valueTexts = ({ texts }: Inspection) => texts.filter(({ kind }) => kind === 'value');
+
+/** Turns a value into a coordinate, as the labels of the value axis show it. */
+export const readValueScale = (inspection: Inspection) => fit(valueTexts(inspection).map(({ text, y }) => ({ at: valueOf(text), position: y })));
+
 export const readScales = (inspection: Inspection) => {
     const times = inspection.texts.filter(({ kind }) => kind === 'time');
-    const values = inspection.texts.filter(({ kind }) => kind === 'value');
+    const values = valueTexts(inspection);
     return {
         times,
         values,
         x: fit(times.map(({ text, x }) => ({ at: timeOf(text), position: x }))),
-        y: fit(values.map(({ text, y }) => ({ at: valueOf(text), position: y }))),
+        y: readValueScale(inspection),
         timeOf,
     };
 };

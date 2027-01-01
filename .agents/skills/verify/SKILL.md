@@ -29,7 +29,7 @@ pnpm install --frozen-lockfile
 | lint と型 | `pnpm lint` と `pnpm typecheck`。どちらも先に `packages/` の配布物（core、react の順）をビルドする |
 | ビルド | `pnpm build`。react は、`dist/index.js` が `'use client'` で始まることも確かめ、なければ失敗する（`packages/react/scripts/check-dist.ts`）。playground は core と react のビルド結果を参照するため、公開する入口の誤りも見つかる |
 | 依存の向き | `pnpm lint`。`packages/core/src` と `packages/react/src` から許可していないものを参照すると失敗する。規則自体は各パッケージの `boundaries.test.ts` で確かめる |
-| サーバー側の描画 | `pnpm exec vitest run packages/react/src/line-chart.server`。DOM のない Node.js の環境で `renderToString` を実行する。ビルド後は、`playground` フォルダで `node --input-type=module -e` から `@kurabe-charts/react` を読み込んでも確かめられる |
+| サーバー側の描画 | `pnpm exec vitest run packages/react/src/charts.server`。DOM のない Node.js の環境で `renderToString` を実行する。ビルド後は、`playground` フォルダで `node --input-type=module -e` から `@kurabe-charts/react` を読み込んでも確かめられる |
 | ブラウザテスト | `pnpm e2e`。Docker が要る。playground をビルドし、版を固定した Playwright のイメージで Chromium、Firefox、WebKit のテストを実行する。対象を絞る場合は `pnpm e2e --project chromium` や `pnpm e2e --grep gaps`。結果は下の「ブラウザテスト」を参照 |
 | 配布物 | `pnpm package-check`。Docker とネットワーク（依存の取得）が要る。2 つのパッケージを一から build して `pnpm pack` し、中身の検査、publint、リポジトリの外のアプリへの導入、型チェック、ビルド、ブラウザでの表示までを行う。詳細は下の「配布物の検証」を参照 |
 | 配布サイズの上限 | `pnpm size`。core と react がアプリに加える量（gzip）が `e2e/perf-budget.ts` の上限（25 KiB）を超えるか、測れないと失敗する。上限ちょうどは合格。Docker は要らず、数秒で終わる。CI の `lint-and-test` でも実行する。`packages/*/dist` に書き込むので、ビルド系のコマンドと同時に実行しない |
@@ -52,7 +52,9 @@ pnpm install --frozen-lockfile
 | `line-geometry.spec.ts` | 6 つのデータ × 4 つの幅 × x 軸の文字の向き（横向きと斜め）× core と React で、文字が端で切れず重ならないこと、時間軸の始点と終点、線と点の位置が目盛りの示す値と時刻に一致すること（欠損、孤立した値、データの行がない月、負数、空の状態を含む）。24 か月の月次データでは、斜めの方が目盛りが多いこと、広い画面で毎月表示されること、単位が数値より小さいことも確かめる |
 | `line-series.spec.ts` | 複数系列の 2 つのデータ（7 系列と、観測時刻や欠損が系列ごとに違う 4 系列）で、凡例の線種・色・記号が線と一致すること、凡例が文字、線、軸に重ならないこと、系列ごとの値の位置、並べ替え・名前の変更・追加・削除をしても見た目が変わらないこと、色の指定と、色ではない値のエラーを確かめる |
 | `line-screenshots.spec.ts` | 12 の場面の画像（うち 2 つは斜めの文字、4 つは複数系列で、白黒と暗い背景を含む）。core と React は同じ画像と比べる。幅を変えた後、別の幅を経由した後、解除して再表示した後のどれも同じ画像になること。意図的に崩した描画を画像の比較が検出すること |
-| `line-lifecycle.spec.ts` | 解除と再表示を 20 回繰り返しても、要素、イベント、サイズの監視、予約した描画が増えないこと |
+| `bar-geometry.spec.ts` | 棒の 5 つのデータ（月次、四半期、10 年 × 7 系列、決算期の変更）× 4 つの幅 × x 軸の文字の向き × core と React で、棒が期間の場所にあること、0 から値までの長さと向きが目盛りと一致すること、0 と欠損の描き分け、両端の棒が切れないこと、凡例と棒の色、空の状態を確かめる |
+| `bar-screenshots.spec.ts` | 棒の 7 つの場面の画像（白黒と暗い背景を含む）。core と React は同じ画像と比べる。別の幅を経由した後と、解除して再表示した後も同じ画像になること |
+| `chart-lifecycle.spec.ts` | 解除と再表示を 20 回繰り返しても、要素、イベント、サイズの監視、予約した描画が増えないこと |
 
 - 画像は `e2e/screenshots/<名前>-<ブラウザ>.png` にある。許容差は 0 で、1 ピクセルでも違えば失敗する。不安定さを許容差で隠さない。同じ条件で繰り返して安定していることを確かめる。
 - 画像が失敗したら、`e2e/test-results/output/` の `*-actual.png`、`*-expected.png`、`*-diff.png` を見る。意図しない変化なら直す。
@@ -89,7 +91,7 @@ pnpm install --frozen-lockfile
 | 中身の検査（`inspect.ts`） | `exports` の入口と型定義が実在する、`type: module`、配布するのは `package.json`・`LICENSE`・`dist` の `.js` と `.d.ts` だけ（テスト、デモ、ソース、source map を含まない）、`dist` の import がすべて配布物の中か宣言した依存を指す、端末固有のパス（ホームや一時フォルダ、pnpm のストア）を含まない、`workspace:` や `link:` を含まない、`LICENSE` がリポジトリのものと同じで著作権表示を含む、他のプロジェクトの表示（`/*!`、`@license`、`Copyright`）がない（依存を同梱した場合に必要になる表示が欠けないようにする）、react の入口が `'use client'` で始まる、react が同じ版の core に依存する |
 | 検査が誤りを見つけられること | 実際の tarball に、上の各項目を壊す変更（`mutations.ts`）を 1 つずつ加え、すべて見つかることを確かめる。見逃すと失敗する |
 | publint | 2 つの tarball を `--strict` で検査する |
-| README の例 | `README.md` の `<!-- example: core -->`、`<!-- example: react -->`、`<!-- example: several-series -->` の直後のコードブロックを取り出し、アプリにそのまま置く（最後の 1 つは core のアプリに置き、型だけを確かめる）。`README.ja.md` の例と、コメントを除いて同じである |
+| README の例 | `README.md` の `<!-- example: core -->`、`<!-- example: react -->`、`<!-- example: several-series -->`、`<!-- example: bars -->` の直後のコードブロックを取り出し、アプリにそのまま置く（最後の 2 つは core のアプリに置き、型だけを確かめる）。`README.ja.md` の例と、コメントを除いて同じである |
 | 導入 | 一時フォルダに core 用と react 用のアプリを作り、tarball だけを導入する（`pnpm install --ignore-scripts`）。React、Vite、TypeScript の版はこのリポジトリと同じ。react アプリでは、react が依存する core も、同じ変更の tarball に差し替える（`pnpm-workspace.yaml` の `overrides`。npm にある同名のものを取得しないためでもある） |
 | 導入物の確認 | ロックファイルが tarball のハッシュを持ち、`workspace:` や `link:`、リポジトリのパスを含まない。導入された `node_modules` の中身が tarball と同じ内容で、react が読み込む core も同じ tarball の内容である |
 | 型チェック | 各アプリで `tsc --noEmit`（`skipLibCheck: false`、strict）。読み込んだファイルがすべてアプリの中にある。型定義が効いていることは、間違った引数を渡す `@ts-expect-error` で確かめる |
@@ -215,6 +217,7 @@ playground で、次の操作の結果をブラウザで確かめる。単体テ
 - 「Name of the first series」に HTML を入力しても、文字のまま表示される。
 - 「Data」で「Seven regions」を選び、「Series」で並べ替えや 1 系列目の削除をしても、残った線の色と線種が変わらない。「Show in grayscale」でも線と孤立した値を凡例と対応づけられる。
 - 「Color of the first series」に色を入力すると線と凡例の色が変わる。core 版では、色でない文字の間は前の描画が残り、理由が表示される。
+- 「Data」で「Bars」から始まるデータを選ぶと、棒グラフになる。0 の期間には薄い印があり、欠損の期間は空く。負の棒は 0 から下に伸びる。「Seven segments」は「Show in grayscale」でも模様と並び順で凡例と対応づけられる。
 - 「Remove chart」を押すと、`#chart` の中が空になる。「Show chart」で再び表示される。
 - 幅 375 px 程度で表示しても、ラベルが重ならず、端で切れない。
 - 「Container width」を 160 px、480 px、「Fill the page」に切り替える、またはウィンドウの幅を変えると、グラフの幅が追従する。160 px でも線と軸が読める。

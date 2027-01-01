@@ -59,7 +59,7 @@ describe('codeWithoutComments', () => {
 });
 
 describe('the examples in the READMEs', () => {
-    it.each(['core', 'react', 'several-series'])('are the same code in English and Japanese for %s', (kind) => {
+    it.each(['core', 'react', 'several-series', 'bars'])('are the same code in English and Japanese for %s', (kind) => {
         const english = extractExample(read('README.md'), kind);
         const japanese = extractExample(read('README.ja.md'), kind);
 
@@ -68,7 +68,7 @@ describe('the examples in the READMEs', () => {
 
     it('import only the packages of this project and React', () => {
         for (const file of ['README.md', 'README.ja.md']) {
-            for (const kind of ['core', 'react', 'several-series']) {
+            for (const kind of ['core', 'react', 'several-series', 'bars']) {
                 const specifiers = [...extractExample(read(file), kind).matchAll(/from '([^']+)'/g)].map(([, name]) => name);
                 expect(specifiers.length).toBeGreaterThan(0);
                 for (const name of specifiers) expect(['@kurabe-charts/core', '@kurabe-charts/react']).toContain(name);

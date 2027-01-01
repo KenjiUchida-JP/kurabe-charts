@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LineChartOptions, LinePoint, LineSeries } from './line-options.js';
 import { planLineChart, type LinePlan } from './line-plan.js';
-import { assignStyles, LINE_STYLES, MAX_SERIES } from './line-style.js';
+import { assignStyles, SERIES_STYLES, MAX_SERIES } from './series-style.js';
 
 const measureText = (text: string) => text.length * 7;
 const size = { width: 600, height: 320 };
@@ -20,7 +20,7 @@ const manySeries = (count: number) => Array.from({ length: count }, (_, index) =
 const vertices = (path: string) =>
     [...path.matchAll(/[ML]([-\d.]+),([-\d.]+)/g)].map(([, x, y]) => ({ x: Number(x), y: Number(y) }));
 const lineOf = (plan: LinePlan, id: string) => {
-    const line = plan.lines.find((candidate) => candidate.id === id);
+    const line = plan.series.find((candidate) => candidate.id === id);
     if (!line) throw new Error(`${id} was not planned`);
     return line;
 };
@@ -52,7 +52,7 @@ describe('styles of the series', () => {
     it('has as many different colors, dash patterns and symbols as series it accepts', () => {
         expect(MAX_SERIES).toBe(7);
         for (const key of ['color', 'dashes', 'symbol'] as const) {
-            expect(new Set(LINE_STYLES.map((style) => style[key])).size, key).toBe(MAX_SERIES);
+            expect(new Set(SERIES_STYLES.map((style) => style[key])).size, key).toBe(MAX_SERIES);
         }
     });
 
@@ -66,7 +66,7 @@ describe('styles of the series', () => {
         };
         const contrast = (first: number, second: number) => (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
 
-        for (const { color } of LINE_STYLES) {
+        for (const { color } of SERIES_STYLES) {
             for (const background of ['#ffffff', '#1e1e1e', '#000000']) {
                 expect(contrast(luminance(color), luminance(background)), `${color} on ${background}`).toBeGreaterThanOrEqual(3);
             }
@@ -113,15 +113,15 @@ describe('several series in one chart', () => {
     it('draws each series in its order with a style of its own', () => {
         const plan = planLineChart(chartOf(manySeries(7)), size, measureText);
 
-        expect(plan.lines.map(({ id }) => id)).toEqual(['s0', 's1', 's2', 's3', 's4', 's5', 's6']);
-        expect(plan.lines.map(({ style }) => style)).toEqual(LINE_STYLES);
+        expect(plan.series.map(({ id }) => id)).toEqual(['s0', 's1', 's2', 's3', 's4', 's5', 's6']);
+        expect(plan.series.map(({ style }) => style)).toEqual(SERIES_STYLES);
     });
 
     it('uses the given color and keeps the dash pattern and the symbol that tell the line apart without color', () => {
         const [first, second] = manySeries(2) as [LineSeries, LineSeries];
         const plan = planLineChart(chartOf([first, { ...second, color: 'var(--brand)' }]), size, measureText);
 
-        expect(plan.lines[1]?.style).toEqual({ ...LINE_STYLES[1], color: 'var(--brand)' });
+        expect(plan.series[1]?.style).toEqual({ ...SERIES_STYLES[1], color: 'var(--brand)' });
     });
 
     it('places every series on the same axes, also when their times and missing values differ', () => {
@@ -159,7 +159,7 @@ describe('several series in one chart', () => {
         const series = [seriesOf('a', monthly([5, 6, 7])), seriesOf('b', monthly([null, 90, 3, 2])), seriesOf('c', monthly([1]))];
         const [forward, backward] = [series, [...series].reverse()].map((order) => planLineChart(chartOf(order), size, measureText));
 
-        for (const { id, path, isolated } of forward?.lines ?? []) expect(lineOf(backward as LinePlan, id)).toMatchObject({ path, isolated });
+        for (const { id, path, isolated } of forward?.series ?? []) expect(lineOf(backward as LinePlan, id)).toMatchObject({ path, isolated });
     });
 
     it('cuts each series at its own absent months when the interval is monthly', () => {
@@ -189,7 +189,7 @@ describe('several series in one chart', () => {
         );
 
         expect(plan.timeTicks.map(({ label }) => label)).toEqual(['2024-01', '2024-05']);
-        expect(plan.lines.map(({ isolated }) => isolated.length)).toEqual([1, 1]);
+        expect(plan.series.map(({ isolated }) => isolated.length)).toEqual([1, 1]);
     });
 
     it('labels the date when the only rows of all series are at the same time', () => {
@@ -205,7 +205,7 @@ describe('several series in one chart', () => {
         const plan = planLineChart(chartOf([seriesOf('a', data, 'Empty'), seriesOf('b', monthly([1, 2, 3]), 'Full')]), size, measureText);
 
         expect(plan.emptyMessage).toBeUndefined();
-        expect(plan.lines.map(({ label, hasValue }) => [label, hasValue])).toEqual([['Empty (no data)', false], ['Full', true]]);
+        expect(plan.series.map(({ label, hasValue }) => [label, hasValue])).toEqual([['Empty (no data)', false], ['Full', true]]);
         expect(lineOf(plan, 'a')).toMatchObject({ path: '', isolated: [] });
         expect(vertices(lineOf(plan, 'b').path)).toHaveLength(3);
     });
@@ -214,7 +214,7 @@ describe('several series in one chart', () => {
         const plan = planLineChart(chartOf([seriesOf('a', [], 'A'), seriesOf('b', monthly([null]), 'B')]), size, measureText);
 
         expect(plan.emptyMessage).toBe('No data to show');
-        expect(plan.lines.map(({ label }) => label)).toEqual(['A', 'B']);
+        expect(plan.series.map(({ label }) => label)).toEqual(['A', 'B']);
     });
 });
 
@@ -225,7 +225,7 @@ describe('legend', () => {
     /** Checks that no entry of the legend touches another one, the unit, the plot or an edge. */
     const expectLegendApart = (plan: LinePlan) => {
         expect(plan.hasLegend).toBe(true);
-        const boxes = plan.lines.map(({ label, labelAt }) => ({
+        const boxes = plan.series.map(({ label, labelAt }) => ({
             left: labelAt.x,
             right: labelAt.x + SAMPLE + measureText(label),
             baseline: labelAt.y,
@@ -263,8 +263,8 @@ describe('legend', () => {
         const name = 'A very long name that does not fit';
         const plan = planLineChart(chartOf([seriesOf('a', [], name), seriesOf('b')]), { ...size, width: 200 }, measureText);
 
-        expect(plan.lines[0]?.label).toMatch(/^A very.*… \(no data\)$/);
-        expect(plan.lines[0]?.name).toBe(name);
+        expect(plan.series[0]?.label).toMatch(/^A very.*… \(no data\)$/);
+        expect(plan.series[0]?.name).toBe(name);
         expectLegendApart(plan);
     });
 
@@ -272,7 +272,7 @@ describe('legend', () => {
         const measure = (text: string) => text.trimStart().length * 7;
         for (let width = 150; width < 260; width += 1) {
             const plan = planLineChart(chartOf([seriesOf('a', [], 'A long series name'), seriesOf('b')]), { ...size, width }, measure);
-            expect(SAMPLE + measure(plan.lines[0]?.label ?? '')).toBeLessThanOrEqual(width);
+            expect(SAMPLE + measure(plan.series[0]?.label ?? '')).toBeLessThanOrEqual(width);
         }
     });
 
@@ -295,7 +295,7 @@ describe('legend', () => {
             measureText,
         );
 
-        plan.lines.forEach(({ label }, index) => { expect(label).toMatch(expected[index] as RegExp); });
+        plan.series.forEach(({ label }, index) => { expect(label).toMatch(expected[index] as RegExp); });
         expectLegendApart(plan);
     });
 
@@ -307,7 +307,7 @@ describe('legend', () => {
                 { ...size, width },
                 measureText,
             );
-            const [empty, full] = plan.lines.map(({ label }) => label);
+            const [empty, full] = plan.series.map(({ label }) => label);
             expect(empty, `width ${String(width)}`).toMatch(/(from |… ?)o.* \(no data\)$/);
             expect(full, `width ${String(width)}`).toMatch(/(from |… ?)i/);
             expectLegendApart(plan);
@@ -326,7 +326,7 @@ describe('legend', () => {
                 { ...size, width },
                 measure,
             );
-            expect(plan.lines[1]?.label).toMatch(expected);
+            expect(plan.series[1]?.label).toMatch(expected);
         }
     });
 
@@ -359,7 +359,7 @@ describe('legend', () => {
         const plan = planLineChart(options, { width: 160, height: 320, canWiden: true }, measureText);
 
         expect(plan.width).toBeGreaterThan(SAMPLE + 20 * 7);
-        expect(plan.lines.map(({ label }) => label)).toEqual(['Name of 20 letters a', 'Name of 20 letters b']);
+        expect(plan.series.map(({ label }) => label)).toEqual(['Name of 20 letters a', 'Name of 20 letters b']);
         expectLegendApart(plan);
     });
 
