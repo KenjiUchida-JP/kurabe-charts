@@ -297,8 +297,34 @@ export interface Verdict {
 
 const NOT_AGREED = 'not agreed';
 
-/** The limits on time were agreed on for these datasets only. See e2e/perf-budget.ts. */
-const hasTimeLimit = (dataset: string): dataset is keyof typeof budget.frameMs => Object.hasOwn(budget.frameMs, dataset);
+/** The limit of a dataset, or `undefined` for a dataset that no limit has been agreed on for. See e2e/perf-budget.ts. */
+const limitOf = (limits: Readonly<Record<string, number>>, dataset: string): number | undefined => (Object.hasOwn(limits, dataset) ? limits[dataset] : undefined);
+
+interface Sweep {
+    readonly name: string;
+    readonly dataset: string;
+    readonly conditions: readonly { readonly rate: number; readonly intervals: readonly number[] }[];
+}
+
+/**
+ * The tooltip measurements to judge in Chromium: the ones that the session has, and the ones that it should have, with no
+ * intervals where they are missing. The tooltip belongs to core, so a quick session moves the pointer with core only.
+ */
+const sweeps = (session: Session): Sweep[] => {
+    const name = ({ variant, dataset }: { readonly variant: string; readonly dataset: string }): string => `${variant}, ${dataset}`;
+    const moved = (session.tooltip ?? []).filter(({ browser }) => browser === 'chromium');
+    const due = session.timing.filter(
+        ({ browser, variant, dataset }) =>
+            browser === 'chromium' && (session.mode === 'full' || variant === 'core') && limitOf(budget.tooltipIntervalMs, dataset) !== undefined,
+    );
+    const all = new Map([...moved, ...due].map((result) => [name(result), result.dataset]));
+    return [...all].map(([key, dataset]) => {
+        const conditions = moved.find((result) => name(result) === key)?.conditions ?? [];
+        const slowdown = due.find((result) => name(result) === key)?.slowdown;
+        const rates = new Set([...(slowdown === undefined ? [] : [1, slowdown]), ...conditions.map(({ rate }) => rate)]);
+        return { name: key, dataset, conditions: [...rates].map((rate) => ({ rate, intervals: conditions.find((found) => found.rate === rate)?.intervals ?? [] })) };
+    });
+};
 
 type Series = readonly (readonly [string, (result: TimingResult) => readonly TimedSample[]])[];
 
@@ -336,18 +362,17 @@ export const judgeBudget = (session: Session): Verdict[] => {
     const p95 = (values: readonly number[]) => (values.length === 0 ? Number.NaN : summarize(values).p95);
     for (const result of session.timing.filter(({ browser }) => browser === 'chromium')) {
         const { dataset, variant } = result;
-        const agreed = hasTimeLimit(dataset) ? dataset : undefined;
         for (const [label, samples] of dataset === 'points100k' ? pcSeries : slowerSeries) {
-            judge(`${variant}, ${dataset}: ${label}, frame p95`, p95(samples(result).map(({ shown }) => shown)), agreed && budget.frameMs[agreed]);
+            judge(`${variant}, ${dataset}: ${label}, frame p95`, p95(samples(result).map(({ shown }) => shown)), limitOf(budget.frameMs, dataset));
         }
         for (const key of ['first', 'update'] as const) {
             const value = p95(result.presented[key].map((time) => time ?? UNREPORTED));
-            judge(`${variant}, ${dataset}: ${key === 'first' ? 'draw' : 'update'}, presented p95`, value, agreed && budget.presentedMs[agreed]);
+            judge(`${variant}, ${dataset}: ${key === 'first' ? 'draw' : 'update'}, presented p95`, value, limitOf(budget.presentedMs, dataset));
         }
     }
-    for (const result of (session.tooltip ?? []).filter(({ browser }) => browser === 'chromium')) {
-        for (const { rate, intervals } of result.conditions) {
-            judge(`${result.variant}, ${result.dataset}: tooltip, ${conditionName(rate)}, frame interval p95`, p95(intervals), undefined);
+    for (const { name, dataset, conditions } of sweeps(session)) {
+        for (const { rate, intervals } of conditions) {
+            judge(`${name}: tooltip, ${conditionName(rate)}, frame interval p95`, p95(intervals), limitOf(budget.tooltipIntervalMs, dataset));
         }
     }
     for (const result of session.memory.filter(({ cycleMode }) => cycleMode === 'normal')) {

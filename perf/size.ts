@@ -132,7 +132,7 @@ export interface SizeVerdict {
     /** The package and the chart, such as `core (line)`. */
     readonly name: string;
     readonly gzipBytes: number;
-    /** `undefined` for a chart whose limit has not been agreed on. Its size is reported and not judged. */
+    /** `undefined` for a chart that no limit is given for. Its size is reported and not judged. */
     readonly limitBytes: number | undefined;
     readonly ok: boolean;
     readonly message: string;
@@ -146,6 +146,7 @@ const sizeLimits: SizeLimits = {
     line: budget.sizeGzipBytes,
     bar: budget.sizeGzipBytes,
     combo: budget.comboSizeGzipBytes,
+    sparkline: budget.sparklineSizeGzipBytes,
 };
 const chartNames: readonly ChartName[] = ['line', 'bar', 'combo', 'sparkline'];
 
