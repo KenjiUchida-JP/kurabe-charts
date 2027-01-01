@@ -387,3 +387,12 @@ describe('values that differ only by rounding', () => {
         expect(Math.max(...ticks.map((label) => label.length))).toBeLessThan(8);
     });
 });
+
+describe('large values with a small difference', () => {
+    it('keeps a difference that the numbers can hold', () => {
+        const plan = planLineChart(monthly([1e15, 1e15 + 50]), { ...size, canWiden: true }, measureText);
+        const [first, second] = vertices(plan.series[0]?.path ?? '');
+
+        expect((first?.y ?? 0) - (second?.y ?? 0)).toBeGreaterThan(100);
+    });
+});

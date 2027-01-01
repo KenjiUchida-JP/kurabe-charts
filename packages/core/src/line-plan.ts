@@ -78,8 +78,8 @@ const placeCutMarks = (
     return marks;
 };
 
-// この相対差は計算の丸め誤差（0.3 と 0.1 + 0.2 など）であり、刻むと同じ数値の目盛りが並ぶ。
-const ROUNDING_NOISE = 1e-13;
+// この相対差以下は計算の丸め誤差（0.3 と 0.1 + 0.2 など）とみなす。刻むと同じ数値の目盛りが並ぶ。
+const ROUNDING_NOISE = Number.EPSILON * 16;
 /** Differences below this cannot be stepped through with distinct numbers. */
 export const SMALLEST_RANGE = 1e-300;
 
