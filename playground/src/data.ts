@@ -37,6 +37,18 @@ const mixed: readonly LineSeries[] = [
     { id: 'planned', name: 'Planned', data: monthly(2025, [null, null, null]) },
 ];
 
+/** Two series of the same 12 months. Only the line of the first one is cut. */
+const breaks: readonly LineSeries[] = [
+    {
+        id: 'redefined',
+        name: 'Redefined',
+        data: monthly(2025, [520, 545, 560, 410, 430, 425, 450, 470, 610, 630, null, 655]),
+        // The first time has no observation. The last two leave August alone between them.
+        breakBefore: [new Date('2025-03-15'), new Date('2025-08-01'), new Date('2025-09-01')],
+    },
+    { id: 'unchanged', name: 'Unchanged', data: monthly(2025, [300, 310, 305, 320, 335, 330, 345, 350, 360, 355, 370, 380]) },
+];
+
 interface LineDataset {
     readonly chart: 'line';
     readonly unit: string;
@@ -185,7 +197,7 @@ const single: Readonly<Record<SingleKey, SingleDataset>> = {
     },
 };
 
-export type DatasetKey = SingleKey | 'regions' | 'mixed' | BarKey;
+export type DatasetKey = SingleKey | 'regions' | 'mixed' | 'breaks' | BarKey;
 
 export const datasets = {
     ...Object.fromEntries(
@@ -193,6 +205,7 @@ export const datasets = {
     ),
     regions: { chart: 'line' as const, unit: 'million yen', series: regions },
     mixed: { chart: 'line' as const, unit: '%', series: mixed },
+    breaks: { chart: 'line' as const, unit: 'million yen', series: breaks },
     ...bars,
 } as Readonly<Record<DatasetKey, LineDataset | BarDataset>>;
 

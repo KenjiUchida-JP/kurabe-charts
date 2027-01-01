@@ -48,7 +48,7 @@ const chart = createLineChart(container, {
 
 - Time labels are shown in UTC, and so are the months described below. `new Date('2025-01-01')` is midnight in UTC, while `new Date(2025, 0, 1)` is midnight in the local time zone and may be drawn on the previous day.
 - Write a missing value as `value: null`. The line is cut there, and the value is never drawn as zero or filled in. A value whose neighbours are both missing is drawn as a point.
-- Set `observationInterval: 'month'` to cut the line also at a month that has no row. Each month may have at most one row, and two rows in the same month throw an error. Without it, rows are connected however far apart they are, and only `null` cuts the line.
+- Set `observationInterval: 'month'` to cut the line also at a month that has no row. Each month may have at most one row, and two rows in the same month throw an error. Without it, rows are connected however far apart they are, and only `null` and [`breakBefore`](#cutting-a-line-where-values-cannot-be-compared) cut the line.
 - Pass `showPoints: true` to mark every value with a symbol, so that readers see where the observations are (the default is `false`, which marks only the values that stand alone). The React `LineChart` takes it as `showPoints`. Missing values get no mark.
 - The marks of a series are drawn all together or not at all, because a value without a mark would look as if it had not been observed. While any two neighbouring values of a series are closer than 16 px from left to right, that series gets marks only on the values that stand alone. This includes two observations that are close to each other in otherwise sparse data. A chart that follows its container shows the marks once it is wide enough. With several series, each one is decided on its own, and its marks have the symbol that its legend shows.
 - Time labels are horizontal. Pass `timeAxis: { labelOrientation: 'slanted' }` to draw them at a fixed angle of 45 degrees (the default is `'horizontal'`). Slanted labels can stand closer together, so more of them fit into the same width, but they need more room below the line. If `height` is too small for them, the chart throws an error that says how many pixels to add.
@@ -92,7 +92,7 @@ createLineChart(document.querySelector('#chart')!, {
 });
 ```
 
-- Each series has its own color and dash pattern, and its own symbol for values that stand alone, so the lines can be told apart without color. The gaps inside a dashed line are 3 px, and a wider break means that values are missing.
+- Each series has its own color and dash pattern, and its own symbol for values that stand alone, so the lines can be told apart without color. The gaps inside a dashed line are 3 px. A wider break is a cut in the line, made by a missing value or by `breakBefore`.
 - The chart recognizes a series by its `id`. The remaining series keep their look when you reorder or rename series, or add or remove others. Two series with the same `id` throw an error.
 - Pass `color` to choose the color of a series: any CSS color, including a custom property such as `var(--brand)`. Check that it is readable on your background. The default colors are readable on light and dark backgrounds. You cannot choose the dash pattern or the symbol.
 - A new chart picks its default looks in the order of the series. So does a React component that is mounted again. The exception is a chart that you create in the same container after `chart.destroy()`: series with the same `id` keep their look. Pass `color` if a series must have the same color in several charts.
@@ -100,6 +100,42 @@ createLineChart(document.querySelector('#chart')!, {
 - A series without a value has "(no data)" after its name in the legend, and the other lines are drawn as usual.
 - The legend wraps when the chart is narrow, and every row of it leaves less height for the lines. A name that does not fit is shortened. If `height` leaves no room for the lines, a chart that follows its container becomes wider, and a chart with a fixed `width` throws an error that says how many pixels to add.
 - More than seven series throw an error, because their lines could not be told apart. Show fewer series, or split them into several charts.
+
+### Cutting a line where values cannot be compared
+
+Pass `breakBefore` with a series when its values before and after a point in time do not measure the same thing, such as after the categories are redefined. The chart does not work out these times: your app passes them.
+
+<!-- example: breaks -->
+
+```ts
+import { createLineChart } from '@kurabe-charts/core';
+
+createLineChart(document.querySelector('#chart')!, {
+    series: [
+        {
+            id: 'sales',
+            name: 'Sales',
+            data: [
+                { time: new Date('2025-02-01'), value: 820 },
+                { time: new Date('2025-03-01'), value: 845 },
+                { time: new Date('2025-04-01'), value: 610 },
+                { time: new Date('2025-05-01'), value: 630 },
+            ],
+            // The categories changed on April 1, so March and April are not connected.
+            breakBefore: [new Date('2025-04-01')],
+        },
+    ],
+    valueAxis: { unit: 'million yen' },
+});
+```
+
+- The line is cut between the last observation before the given time and the first one at or after it. **An observation at exactly that time belongs to the later side.** Above, the value of April 1 starts the new line.
+- The time needs no observation: `new Date('2025-03-15')` also cuts between March and April. Pass as many times as you need, in any order. A time before the first observation or after the last one changes nothing.
+- Every value stays visible. A value that a cut leaves alone is drawn as a point.
+- Only the series that has `breakBefore` is cut. To cut all lines, pass the same array to every series.
+- Times are compared as instants, and labels show them in UTC. Make the times of `data` and `breakBefore` in the same way, such as `new Date('2025-04-01')` for both. In New York, `new Date(2025, 3, 1)` is four hours after `new Date('2025-04-01')`, so an observation made the second way would stay on the earlier side of a break made the first way.
+- The cut is as wide as the space between the observations on its two sides. Where observations are only a few pixels apart, such as ten years of months on a phone, it is hard to see and can look like a gap of a dashed line.
+- `createLineChart` and the React `LineChart` take the same `series`, so `breakBefore` works the same in both. Bar charts do not use it.
 
 ## Drawing a bar chart
 

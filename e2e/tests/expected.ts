@@ -11,6 +11,8 @@ interface ExpectedLine {
     readonly observations: readonly Observation[];
     /** Whether a month without a row cuts the line. */
     readonly monthly: boolean;
+    /** Times before which the line is cut. */
+    readonly breaks?: readonly number[];
 }
 
 interface Expectation extends ExpectedLine {
@@ -111,12 +113,22 @@ export const seriesExpectations: Readonly<Record<SeriesDataKey, { readonly unit:
             planned: line('Planned', monthly(2025, [null, null, null])),
         },
     },
+    breaks: {
+        unit: 'million yen',
+        lines: {
+            redefined: {
+                ...line('Redefined', monthly(2025, [520, 545, 560, 410, 430, 425, 450, 470, 610, 630, null, 655])),
+                breaks: [Date.UTC(2025, 2, 15), Date.UTC(2025, 7, 1), Date.UTC(2025, 8, 1)],
+            },
+            unchanged: line('Unchanged', monthly(2025, [300, 310, 305, 320, 335, 330, 345, 350, 360, 355, 370, 380])),
+        },
+    },
 };
 
 const monthIndex = (time: number): number => new Date(time).getUTCFullYear() * 12 + new Date(time).getUTCMonth();
 
-/** Splits the observations where the line must be cut: at a missing value, and at a month without a row if it is monthly. */
-export const stretchesOf = ({ observations, monthly: isMonthly }: ExpectedLine): Observation[][] => {
+/** Splits the observations where the line must be cut: at a missing value, at a month without a row if it is monthly, and at a break. */
+export const stretchesOf = ({ observations, monthly: isMonthly, breaks = [] }: ExpectedLine): Observation[][] => {
     const stretches: Observation[][] = [];
     let previous: Observation | undefined;
     for (const observation of observations) {
@@ -124,7 +136,11 @@ export const stretchesOf = ({ observations, monthly: isMonthly }: ExpectedLine):
             previous = undefined;
             continue;
         }
-        const continues = previous !== undefined && (!isMonthly || monthIndex(observation.time) - monthIndex(previous.time) === 1);
+        const since = previous?.time;
+        const continues =
+            since !== undefined &&
+            (!isMonthly || monthIndex(observation.time) - monthIndex(since) === 1) &&
+            !breaks.some((time) => time > since && time <= observation.time);
         if (!continues) stretches.push([]);
         stretches.at(-1)?.push(observation);
         previous = observation;

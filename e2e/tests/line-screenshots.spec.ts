@@ -46,6 +46,8 @@ const scenarios: readonly Scenario[] = [
     { image: 'regions-dark-480', data: 'regions', width: { container: 480 }, via: { container: 320 }, look: 'dark' },
     // Series observed at different times, one of them without any value and one with a color of its own.
     { image: 'mixed-320', data: 'mixed', width: { container: 320 }, via: { container: null } },
+    // Breaks in one of two series, one of which leaves a value alone, in a narrow container.
+    { image: 'breaks-320', data: 'breaks', width: { container: 320 }, via: { container: null } },
 ];
 
 const apply = async (chart: ChartPage, width: Width): Promise<void> => {

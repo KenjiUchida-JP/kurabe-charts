@@ -12,7 +12,7 @@ import {
 import { readScales, seriesExpectations, stretchesOf } from './expected.ts';
 import { EDGE_ROUNDING, expectTextsApart } from './geometry.ts';
 
-const keys: readonly SeriesDataKey[] = ['regions', 'mixed'];
+const keys: readonly SeriesDataKey[] = ['regions', 'mixed', 'breaks'];
 const widths: readonly ContainerWidth[] = [null, 480, 320, 160];
 
 const styleOf = ({ color, dashes }: DrawnSeries) => ({ color, dashes });

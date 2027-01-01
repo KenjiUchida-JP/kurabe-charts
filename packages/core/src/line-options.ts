@@ -1,4 +1,4 @@
-import { assertChartOptions, invalidSetting, type TimeAxisOptions, type ValueAxisOptions } from './chart-options.js';
+import { assertChartOptions, invalidSetting, isDate, type TimeAxisOptions, type ValueAxisOptions } from './chart-options.js';
 
 /** One observation on a line. */
 export interface LinePoint {
@@ -33,6 +33,11 @@ export interface LineSeries {
      * A series without a value is marked in the legend, and the chart shows an empty state when no series has a value.
      */
     readonly data: readonly LinePoint[];
+    /**
+     * Times before which the line of this series is cut, for values that cannot be compared across them. An observation
+     * at exactly such a time belongs to the later side. The times need no order and need not match an observation.
+     */
+    readonly breakBefore?: readonly Date[];
 }
 
 export interface LineChartOptions {
@@ -42,7 +47,7 @@ export interface LineChartOptions {
     readonly timeAxis?: TimeAxisOptions;
     /**
      * How often observations of every series are expected. With `"month"`, a line is cut wherever a month has no row.
-     * Without it, rows are connected however far apart they are, and only `null` values cut the line.
+     * Without it, rows are connected however far apart they are, and only `null` values and `breakBefore` cut the line.
      */
     readonly observationInterval?: ObservationInterval;
     /**
@@ -61,6 +66,18 @@ export interface LineChartOptions {
     readonly height?: number;
 }
 
+const assertBreaks = (setting: string, breakBefore: unknown): void => {
+    if (breakBefore === undefined) return;
+    if (!Array.isArray(breakBefore)) {
+        throw invalidSetting(setting, 'an array', breakBefore, "Pass an array such as [new Date('2025-04-01')], or omit it.");
+    }
+    for (const [index, time] of (breakBefore as readonly unknown[]).entries()) {
+        if (!isDate(time) || Number.isNaN(time.getTime())) {
+            throw invalidSetting(`${setting}[${String(index)}]`, 'a valid Date', time, 'Convert it to a Date first.');
+        }
+    }
+};
+
 /** Checks values that may come from outside TypeScript, before anything is drawn. */
 export function assertLineChartOptions(options: unknown): asserts options is LineChartOptions {
     assertChartOptions(options, {
@@ -68,7 +85,10 @@ export function assertLineChartOptions(options: unknown): asserts options is Lin
         intervals: ['month'],
         intervalFix: 'Pass "month", or omit it to connect rows at any spacing.',
     });
-    const { showPoints } = options as Readonly<Record<string, unknown>>;
+    const { series, showPoints } = options as Readonly<Record<string, unknown>>;
+    for (const [index, item] of (series as readonly Readonly<Record<string, unknown>>[]).entries()) {
+        assertBreaks(`series[${String(index)}].breakBefore`, item.breakBefore);
+    }
     if (showPoints !== undefined && typeof showPoints !== 'boolean') {
         throw invalidSetting('showPoints', 'a boolean', showPoints, 'Pass true to mark every point, or omit it.');
     }
