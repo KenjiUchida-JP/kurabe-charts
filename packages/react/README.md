@@ -46,7 +46,7 @@ Then render `<Revenue />` where you want the chart. It has the title **Revenue**
 
 In every chart, pass a missing value as a row with `value: null`, such as `{ time: new Date('2025-04-01'), value: null }`. A line is cut there, and a bar is left out.
 
-A month that has **no row** is not detected by default: a line connects the values before and after it, and a chart with bars gives no place to a month without a row in any series. For monthly data, pass `observationInterval="month"` to the component: `<LineChart>`, `<BarChart>`, `<ComboChart>` or `<Sparkline>`. A line is then cut at a month without a row, and a chart with bars keeps a place for it. With this setting, each series can have only one row per month, and months are counted in UTC.
+A month that has **no row** is not detected by default: a line connects the values before and after it, and a chart with bars gives no place to a month without a row in any series. For monthly data, pass `observationInterval="month"` to the component: `<LineChart>`, `<BarChart>`, `<ComboChart>` or `<Sparkline>`. A line is then cut at a month without a row, and a chart with bars keeps a place for it. With this setting, each series can have only one row per month, and months are counted in UTC. For yearly data, `<BarChart>` and `<ComboChart>` also accept `observationInterval="year"`, with the same effect per year. `<LineChart>` and `<Sparkline>` do not accept it.
 
 The setting cannot tell that the latest months are absent. Pass rows with `value: null` for them, or a `<Sparkline>` shows an earlier value as the latest one.
 

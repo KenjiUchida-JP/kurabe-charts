@@ -58,7 +58,7 @@ The chart has the title **Revenue**, the unit **(million yen)** and one line thr
 
 In every chart, pass a missing value as a row with `value: null`, such as `{ time: new Date('2025-04-01'), value: null }`. A line is cut there, and a bar is left out.
 
-A month that has **no row** is not detected by default: a line connects the values before and after it, and a chart with bars gives no place to a month without a row in any series. For monthly data, set `observationInterval: 'month'` in the options of the chart, such as next to `series` in `createLineChart` or next to `data` in `createSparkline`. A line is then cut at a month without a row, and a chart with bars keeps a place for it. With this setting, each series can have only one row per month, and months are counted in UTC.
+A month that has **no row** is not detected by default: a line connects the values before and after it, and a chart with bars gives no place to a month without a row in any series. For monthly data, set `observationInterval: 'month'` in the options of the chart, such as next to `series` in `createLineChart` or next to `data` in `createSparkline`. A line is then cut at a month without a row, and a chart with bars keeps a place for it. With this setting, each series can have only one row per month, and months are counted in UTC. For yearly data, bar charts and combined charts also accept `observationInterval: 'year'`, with the same effect per year. Line charts and sparklines do not accept it.
 
 The setting cannot tell that the latest months are absent. Pass rows with `value: null` for them, or a sparkline shows an earlier value as the latest one.
 
