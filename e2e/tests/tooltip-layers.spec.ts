@@ -84,6 +84,12 @@ test('only the marks of a line with many points get a compositing layer, while t
     await page.mouse.move(0, 0);
     await expect(tooltipOf(page)).toHaveCount(0);
     await expect.poll(async () => (await layers()).marks).toEqual([]);
+
+    // Removing the chart while the tooltip is open releases the layer too.
+    await hover(page, 0.5);
+    await expect.poll(async () => (await layers()).marks).toHaveLength(1);
+    await page.evaluate(() => window.__perf.unmount());
+    await expect.poll(async () => (await layers()).marks).toEqual([]);
 });
 
 test('a line with fewer points keeps the marks in the layer of the drawing', async ({ page }) => {
