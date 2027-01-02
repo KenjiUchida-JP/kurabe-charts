@@ -1,6 +1,7 @@
 import { posix } from 'node:path';
 import ts from 'typescript';
 import { hasClientDirective } from '../packages/react/scripts/client-directive.ts';
+import { linkTargets } from './readme.ts';
 
 export interface PackageExpectation {
     readonly name: string;
@@ -127,7 +128,7 @@ const TEST_OR_DEMO = [
     // A demo or a fixture may also be a file in dist, such as dist/demo.js or dist/line-chart.demo.js.
     /(?:^|[/.\-_])(?:demos?|examples?|playground|fixtures?|mocks?|stories|storybook)(?:[/.\-_]|$)/,
 ];
-const ALLOWED_FILE = /^(?:package\.json|LICENSE|README(?:\.md)?|dist\/.+\.(?:js|d\.ts))$/;
+const ALLOWED_FILE = /^(?:package\.json|LICENSE|README\.md|dist\/.+\.(?:js|d\.ts))$/;
 
 const checkFileSet = (files: Files): string[] => {
     const problems: string[] = [];
@@ -135,7 +136,7 @@ const checkFileSet = (files: Files): string[] => {
         if (TEST_OR_DEMO.some((pattern) => pattern.test(path))) {
             problems.push(`${path} is a test or demo file, which users do not need.`);
         } else if (!ALLOWED_FILE.test(path)) {
-            problems.push(`${path} is an unexpected file. Only package.json, LICENSE, a README and the .js and .d.ts files in dist are packed.`);
+            problems.push(`${path} is an unexpected file. Only package.json, LICENSE, README.md and the .js and .d.ts files in dist are packed.`);
         }
     }
     return problems;
@@ -249,6 +250,28 @@ const checkClientDirective = (manifest: Json, files: Files): string[] => {
     return [`${run} does not start with 'use client', so React Server Components cannot import the package directly.`];
 };
 
+// The README of a published version cannot be changed, and readers open it on the page of the package on npm.
+const UNPUBLISHED_NOTICE = /\bunpublished\b|\bnot (?:yet )?(?:been )?published\b|\bnot (?:yet )?(?:available )?on npm\b|未公開|公開していません/i;
+const BUILD_FROM_REPOSITORY = /\bgit clone\b|\bbuild:packages\b|\bpnpm\b[^\n]*\bpack\b|\.tgz\b/;
+
+const checkReadme = (files: Files): string[] => {
+    const content = files.get('README.md');
+    if (content === undefined) return ['There is no README.md, so the page of the package on npm does not say how to use it.'];
+    const text = decode(content);
+    const problems = linkTargets(text)
+        .filter((target) => !target.startsWith('https://') && !target.startsWith('#'))
+        .map((target) => `README.md links to ${target}, which does not open outside the repository. Use an https URL.`);
+    const notice = UNPUBLISHED_NOTICE.exec(text)?.[0];
+    if (notice !== undefined) {
+        problems.push(`README.md says that the package is not published (${JSON.stringify(notice)}), and the published version would keep saying it.`);
+    }
+    const step = BUILD_FROM_REPOSITORY.exec(text)?.[0];
+    if (step !== undefined) {
+        problems.push(`README.md has ${JSON.stringify(step)}, a step for a package that is built from the repository and not installed from npm.`);
+    }
+    return problems;
+};
+
 /** Looks for what makes an installed package fail or misbehave, in the files that will be published. Returns what is wrong. */
 export const inspectPackage = (files: Files, expectation: PackageExpectation, context: InspectContext): string[] => {
     const manifest = parseManifest(files);
@@ -259,6 +282,7 @@ export const inspectPackage = (files: Files, expectation: PackageExpectation, co
         ...checkImports(files, dependencyNames(manifest)),
         ...checkMachinePaths(files, context.machinePaths),
         ...checkLicense(manifest, files, context),
+        ...checkReadme(files),
         ...(expectation.clientDirective ? checkClientDirective(manifest, files) : []),
     ];
 };

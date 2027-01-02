@@ -99,10 +99,10 @@ pnpm install --frozen-lockfile
 |---|---|
 | 作業場所 | 作業用のフォルダがリポジトリの外にあり、親のフォルダに `node_modules`、`package.json`、`pnpm-workspace.yaml` がない |
 | build と pack | `packages/*/dist` を消して作り直し、`pnpm pack` で core と react の tarball を作る。tarball の `dist` が、今の build と同じ内容である |
-| 中身の検査（`inspect.ts`） | `exports` の入口と型定義が実在する、`type: module`、配布するのは `package.json`・`LICENSE`・`dist` の `.js` と `.d.ts` だけ（テスト、デモ、ソース、source map を含まない）、`dist` の import がすべて配布物の中か宣言した依存を指す、端末固有のパス（ホームや一時フォルダ、pnpm のストア）を含まない、`workspace:` や `link:` を含まない、`LICENSE` がリポジトリのものと同じで著作権表示を含む、他のプロジェクトの表示（`/*!`、`@license`、`Copyright`）がない（依存を同梱した場合に必要になる表示が欠けないようにする）、react の入口が `'use client'` で始まる、2 つのパッケージの版が同じで、react がその版の core に固定して依存する、`private` がなく npm に公開できる、`repository.url` がこのリポジトリを指す、導入時に動くスクリプト（`postinstall` など）がない |
+| 中身の検査（`inspect.ts`） | `exports` の入口と型定義が実在する、`type: module`、配布するのは `package.json`・`README.md`・`LICENSE`・`dist` の `.js` と `.d.ts` だけ（テスト、デモ、ソース、source map を含まない）、`README.md` があり、リンクと画像が `https` の URL かページ内の移動で、未公開という案内とリポジトリから作る手順がない、`dist` の import がすべて配布物の中か宣言した依存を指す、端末固有のパス（ホームや一時フォルダ、pnpm のストア）を含まない、`workspace:` や `link:` を含まない、`LICENSE` がリポジトリのものと同じで著作権表示を含む、他のプロジェクトの表示（`/*!`、`@license`、`Copyright`）がない（依存を同梱した場合に必要になる表示が欠けないようにする）、react の入口が `'use client'` で始まる、2 つのパッケージの版が同じで、react がその版の core に固定して依存する、`private` がなく npm に公開できる、`repository.url` がこのリポジトリを指す、導入時に動くスクリプト（`postinstall` など）がない |
 | 検査が誤りを見つけられること | 実際の tarball に、上の各項目を壊す変更（`mutations.ts`）を 1 つずつ加え、すべて見つかることを確かめる。見逃すと失敗する |
 | publint | 2 つの tarball を `--strict` で検査する |
-| README の例 | `README.md` の `<!-- example: core -->`、`<!-- example: react -->`、`<!-- example: several-series -->`、`<!-- example: breaks -->`、`<!-- example: time-range -->`、`<!-- example: period-buttons -->`、`<!-- example: period-buttons-react -->`、`<!-- example: bars -->` の直後のコードブロックを取り出し、アプリにそのまま置く（`core` と `react` 以外は型だけを確かめる。名前が `-react` で終わるものは react のアプリに、ほかは core のアプリに置く）。`README.ja.md` の例と、コメントを除いて同じである。両方の README が、react の `peerDependencies` と同じ範囲を `react@<範囲>` の形で記している |
+| README の例 | `README.md` の `<!-- example: core -->`、`<!-- example: react -->`、`<!-- example: several-series -->`、`<!-- example: breaks -->`、`<!-- example: time-range -->`、`<!-- example: period-buttons -->`、`<!-- example: period-buttons-react -->`、`<!-- example: bars -->` の直後のコードブロックを取り出し、アプリにそのまま置く（`core` と `react` 以外は型だけを確かめる。名前が `-react` で終わるものは react のアプリに、ほかは core のアプリに置く）。`README.ja.md` の例と、コメントを除いて同じである。配布物の README の `core-html`、`core`、`react` の例が、`README.md` と同じである（アプリで動かすのは `README.md` の例なので、配布物の例もそのまま動くことになる）。両方の README と react の配布物の README が、react の `peerDependencies` と同じ範囲を `react@<範囲>` の形で記している |
 | 導入 | 一時フォルダに core 用と react 用のアプリを作り、tarball だけを導入する（`pnpm install --ignore-scripts`）。React、Vite、TypeScript の版はこのリポジトリと同じ。react アプリでは、react が依存する core も、同じ変更の tarball に差し替える（`pnpm-workspace.yaml` の `overrides`。npm にある同名のものを取得しないためでもある） |
 | 導入物の確認 | ロックファイルが tarball のハッシュを持ち、`workspace:` や `link:`、リポジトリのパスを含まない。導入された `node_modules` の中身が tarball と同じ内容で、react が読み込む core も同じ tarball の内容である。core 用のアプリに `react` と `react-dom` が導入されていない |
 | 型チェック | 各アプリで `tsc --noEmit`（`skipLibCheck: false`、strict）。読み込んだファイルがすべてアプリの中にある。型定義が効いていることは、間違った引数を渡す `@ts-expect-error` で確かめる |
@@ -113,7 +113,7 @@ pnpm install --frozen-lockfile
 - `--registry <URL> --tarballs <フォルダ>` を付けると、build と pack を省き、そのレジストリから版を指定して導入し、フォルダの `core.tgz`、`react.tgz` と同じ内容かを確かめる。`pnpm npm-release` が使う。pnpm の共有の保管場所に残ったファイルで成功しないよう、保管場所とキャッシュも作業用のフォルダに置く。`--out <フォルダ>` は、すべて成功したときに、検証したファイルを `core.tgz`、`react.tgz` として残す。
 - 単体テスト（`package-check/*.test.ts`、`pnpm test` に含まれる）は、検査の各項目を小さなパッケージで壊して確かめる。
 - 配布物に含める依存が増えたとき（bundler で同梱するなど）は、`inspect.ts` が他のプロジェクトの表示を見つけて失敗する。その依存のライセンス文を配布物に含める方法を決めてから、検査を直す。
-- 配布物に `README` を含めるときは、`inspect.ts` の許可する名前（`README`、`README.md`）にそろえる。
+- 配布物の README（`packages/*/README.md`）のリンク先がネットワークで届くことは、検証に含まない。リンクを変えたら開いて確かめる。
 - npm への公開と、公開後に npm から導入する確認は `docs/RELEASE.md` にある。実際の RSC 対応フレームワークでの確認は、この検証の範囲に含まない。
 
 ## 性能の測定
