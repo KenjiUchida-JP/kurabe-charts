@@ -287,6 +287,7 @@ function execute(): void {
         decimals: extractExample(readme, 'decimals'),
         sparkline: extractExample(readme, 'sparkline'),
         'sparkline-react': extractExample(readme, 'sparkline-react'),
+        'react-types': extractExample(readme, 'react-types'),
     };
     stage('The examples of both READMEs are the same code');
     report('README examples', [
@@ -302,7 +303,7 @@ function execute(): void {
     const packagedReadmes = { core: files.core.get('README.md')?.toString('utf8') ?? '', react: files.react.get('README.md')?.toString('utf8') ?? '' };
     report('package README examples', [
         ...checkSameExamples(packagedReadmes.core, readme, ['core-html', 'core']).map((problem) => `@kurabe-charts/core: ${problem}`),
-        ...checkSameExamples(packagedReadmes.react, readme, ['react']).map((problem) => `@kurabe-charts/react: ${problem}`),
+        ...checkSameExamples(packagedReadmes.react, readme, ['react', 'react-types']).map((problem) => `@kurabe-charts/react: ${problem}`),
     ]);
 
     stage('The READMEs state the React versions of the package');
@@ -365,7 +366,7 @@ function execute(): void {
         writeFileSync(join(folder, app.example), examples[key]);
         // These examples are only type-checked. Nothing in the app imports them.
         if (key === 'core') for (const name of ['several-series', 'breaks', 'time-range', 'period-buttons', 'bars', 'combo', 'decimals', 'sparkline'] as const) writeFileSync(join(folder, `src/${name}.ts`), examples[name]);
-        else for (const name of ['period-buttons-react', 'sparkline-react'] as const) writeFileSync(join(folder, `src/${name}.tsx`), examples[name]);
+        else for (const name of ['period-buttons-react', 'sparkline-react', 'react-types'] as const) writeFileSync(join(folder, `src/${name}.tsx`), examples[name]);
         writeJson(join(folder, 'package.json'), {
             name: `kurabe-charts-package-check-${key}`,
             private: true,

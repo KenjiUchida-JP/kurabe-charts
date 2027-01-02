@@ -691,6 +691,46 @@ createComboChart(document.querySelector('#chart')!, {
 - `series`、`valueAxis`、`rightValueAxis`、`timeAxis`、`timeRange`、`data`、`breakBefore` は、部品の外で定義するか `useMemo` で保持します。props のどれかが新しいオブジェクトになるたびに、グラフを描き直します。
 - `NaN` の値などの不正な props を渡すと、React が描画を確定するときにエラーになります。メッセージを表示するには、グラフの上位にエラー境界を置きます。エラー境界は、リセットするまでメッセージを表示し続けるので、props が変わったときに（たとえば `key` を変えて）リセットしてください。すでに描いたグラフも、エラーとともに取り除かれます。
 
+### データと設定の型
+
+部品に渡すデータと設定の型は、`@kurabe-charts/react` から取り込めます。`@kurabe-charts/core` の型と同じものなので、利用アプリの依存に core を足す必要はありません。
+
+> **0.1.0 にはありません。** `@kurabe-charts/react` の 0.1.0 はこれらの型を公開していないため、取り込むと `has no exported member`（TS2305）のエラーになります。0.1.0 では、部品の props から型を取り出してください。たとえば `LineSeries` は `LineChartProps['series'][number]`、`TimeRange` は `NonNullable<LineChartProps['timeRange']>` です。
+
+<!-- example: react-types -->
+
+```tsx
+import { LineChart, type LineSeries, type TimeRange, type ValueAxisOptions } from '@kurabe-charts/react';
+
+const series: readonly LineSeries[] = [
+    {
+        id: 'sales',
+        name: 'Sales',
+        data: [
+            { time: new Date('2024-12-01'), value: 790 },
+            { time: new Date('2025-12-01'), value: 860 },
+        ],
+    },
+];
+const valueAxis: ValueAxisOptions = { unit: 'million yen' };
+
+// { end: new Date('2025-12-01'), years: 3 } のような値を渡します。省くと、すべての行を表示します。
+export const SalesChart = ({ timeRange }: { readonly timeRange?: TimeRange }) => (
+    <LineChart series={series} valueAxis={valueAxis} timeRange={timeRange} />
+);
+```
+
+| 型 | 表すもの |
+| --- | --- |
+| `LineSeries`、`LinePoint` | `LineChart` の系列と、その 1 行。`Sparkline` の `data` も `LinePoint` の行です。 |
+| `BarSeries`、`BarPoint` | `BarChart` の系列と、その 1 行。 |
+| `ComboSeries`、`ComboBarSeries`、`ComboLineSeries` | `ComboChart` の系列（棒か折れ線のどちらか、棒、折れ線）。 |
+| `ValueAxisSide` | `ComboChart` の系列の `axis`。 |
+| `ValueAxisOptions` | `valueAxis` と `rightValueAxis`。 |
+| `TimeAxisOptions` | `timeAxis`。 |
+| `TimeRange` | `timeRange`。 |
+| `ObservationInterval` | `LineChart` と `Sparkline` の `observationInterval`（`'month'`）。`BarChart` と `ComboChart` は `'year'` も受け付けるので、その値には `BarChartProps['observationInterval']` か `ComboChartProps['observationInterval']` を使います。 |
+
 ## 開発
 
 Git と、[.node-version](.node-version) に書かれた版の [Node.js](https://nodejs.org/)、[package.json](package.json) の `packageManager` に書かれた版の [pnpm](https://pnpm.io/installation) が必要です。[fnm](https://github.com/Schniz/fnm) を使う場合は、リポジトリの中で `fnm install` を実行すると、指定した版の Node.js が入ります。

@@ -50,6 +50,35 @@ A month that has **no row** is not detected by default: a line connects the valu
 
 The setting cannot tell that the latest months are absent. Pass rows with `value: null` for them, or a `<Sparkline>` shows an earlier value as the latest one.
 
+## Types of the data and the settings
+
+Import the types of what you pass to the components, such as `LineSeries`, `ValueAxisOptions` and `TimeRange`, from this package. You do not have to add `@kurabe-charts/core` to your app. Version 0.1.0 does not export these types.
+
+<!-- example: react-types -->
+
+```tsx
+import { LineChart, type LineSeries, type TimeRange, type ValueAxisOptions } from '@kurabe-charts/react';
+
+const series: readonly LineSeries[] = [
+    {
+        id: 'sales',
+        name: 'Sales',
+        data: [
+            { time: new Date('2024-12-01'), value: 790 },
+            { time: new Date('2025-12-01'), value: 860 },
+        ],
+    },
+];
+const valueAxis: ValueAxisOptions = { unit: 'million yen' };
+
+// Pass a value such as { end: new Date('2025-12-01'), years: 3 }, or nothing to show all rows.
+export const SalesChart = ({ timeRange }: { readonly timeRange?: TimeRange }) => (
+    <LineChart series={series} valueAxis={valueAxis} timeRange={timeRange} />
+);
+```
+
+The guide lists [all of the types](https://github.com/KenjiUchida-JP/kurabe-charts/blob/HEAD/README.md#types-of-the-data-and-the-settings).
+
 ## Supported environments
 
 - **Browsers:** Chrome, Edge, Firefox and Safari, on desktop and mobile, in versions released within the last 30 months. There are no polyfills.
