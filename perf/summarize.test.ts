@@ -245,7 +245,7 @@ describe('the limits that the maintainer agreed on', () => {
         expect(budget.frameMs).toEqual({ months1200: 16.7, points100k: 100, lines5x1200: 33.3, bars7x10: 16.7, combo7x40: 33.3, sparklines200: 100 });
         expect(budget.presentedMs).toEqual({ months1200: 100, points100k: 200, lines5x1200: 100, bars7x10: 100, combo7x40: 100, sparklines200: 100 });
         // A sparkline has no tooltip.
-        expect(budget.tooltipIntervalMs).toEqual({ months1200: 20, points100k: 100, lines5x1200: 20, bars7x10: 20, combo7x40: 20 });
+        expect(budget.tooltipIntervalMs).toEqual({ months1200: 20, points100k: 20, lines5x1200: 20, bars7x10: 20, combo7x40: 20 });
         expect(budget.heapDatasets).toEqual(['months1200', 'points100k', ...added]);
     });
 
@@ -294,9 +294,9 @@ describe('the limit on the time between frames while the tooltip is used', () =>
         ]);
     });
 
-    it('allows 100 ms for 100,000 points, and no more', () => {
-        expect(overItems(judgeBudget(measured('points100k', { interval: 100 })))).toEqual([]);
-        expect(overItems(judgeBudget(measured('points100k', { interval: 100.1 })))).toHaveLength(2);
+    it('allows 20 ms for 100,000 points, as for the other charts', () => {
+        expect(overItems(judgeBudget(measured('points100k', { interval: 20 })))).toEqual([]);
+        expect(overItems(judgeBudget(measured('points100k', { interval: 20.1 })))).toHaveLength(2);
     });
 
     const missing = (session: Session) => judgeBudget(session).filter(({ item, value }) => item.includes('tooltip') && value === 'not measured');

@@ -15,6 +15,11 @@ type Handlers = Readonly<Record<string, (event: never) => void>>;
 const MARGIN = 4;
 const OFFSET = 12;
 const MAX_WIDTH = 320;
+/**
+ * When the number of places times the number of series exceeds this, the marks of the selected place get a compositing
+ * layer of their own. For lines, that product is at least the number of their points.
+ */
+const LAYERED_POINTS = 10_000;
 
 const listen = (target: EventTarget | null | undefined, handlers: Handlers, method: 'addEventListener' | 'removeEventListener', capture = false): void => {
     for (const [type, handler] of Object.entries(handlers)) target?.[method](type, handler as EventListener, capture);
@@ -224,6 +229,9 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
         selected = stops.keyAt(index);
         marks?.remove();
         marks = draw('g', { fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'pointer-events': 'none' });
+        // 同じレイヤーにある目印を書き換えると、線全体がラスタライズし直され、点が多いと遅れる。レイヤーを分けると
+        // 線のアンチエイリアスがわずかに変わり、メモリも使うので、点が少ない描画では分けない。
+        if (stops.count * drawing.plan.series.length > LAYERED_POINTS) marks.style.willChange = 'transform';
         marks.append(placeMark(drawing.plan.plot, stops));
         svg.append(marks);
         // 滑らかなスクロールの途中では場所が見えないので、すぐに移動する。

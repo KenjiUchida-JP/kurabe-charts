@@ -20,5 +20,5 @@ export const budget = {
     /** 95th percentile of the time from a click until the result is presented, in milliseconds. */
     presentedMs: { months1200: 100, points100k: 200, lines5x1200: 100, bars7x10: 100, combo7x40: 100, sparklines200: 100 },
     /** 95th percentile of the time between frames while the pointer moves over a tooltip, in milliseconds. A sparkline has no tooltip. */
-    tooltipIntervalMs: { months1200: 20, points100k: 100, lines5x1200: 20, bars7x10: 20, combo7x40: 20 },
+    tooltipIntervalMs: { months1200: 20, points100k: 20, lines5x1200: 20, bars7x10: 20, combo7x40: 20 },
 } as const;
