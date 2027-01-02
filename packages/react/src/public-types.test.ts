@@ -5,7 +5,8 @@ import * as entry from './index.js';
 
 const pathOf = (relative: string): string => fileURLToPath(new URL(relative, import.meta.url));
 
-const reactEntry = pathOf('./index.ts');
+const reactSource = pathOf('./');
+const reactEntry = `${reactSource}index.ts`;
 const coreSource = pathOf('../../core/src/');
 const coreEntry = `${coreSource}index.ts`;
 
@@ -43,8 +44,8 @@ const analyze = (changes: Readonly<Record<string, (source: string) => string>> =
         return checker.getExportsOfModule(module);
     };
 
-    const isInCore = (declaration: ts.Declaration): boolean => declaration.getSourceFile().fileName.startsWith(coreSource);
-    const isFromCore = (symbol: ts.Symbol): boolean => symbol.declarations?.some(isInCore) ?? false;
+    const isIn = (folder: string, declaration: ts.Declaration): boolean => declaration.getSourceFile().fileName.startsWith(folder);
+    const isFromCore = (symbol: ts.Symbol): boolean => symbol.declarations?.some((declaration) => isIn(coreSource, declaration)) ?? false;
 
     // It follows the types as they are written, and an indexed access such as `LineChartOptions['series']` leads to the
     // property only, not to the whole object type.
@@ -56,7 +57,7 @@ const analyze = (changes: Readonly<Record<string, (source: string) => string>> =
         visited.add(symbol);
         if (isFromCore(symbol) && symbol.flags & (ts.SymbolFlags.Interface | ts.SymbolFlags.TypeAlias)) used.add(symbol.name);
         for (const declaration of symbol.declarations ?? []) {
-            if (isInCore(declaration)) visit(declaration);
+            if (isIn(coreSource, declaration) || isIn(reactSource, declaration)) visit(declaration);
         }
     };
 
@@ -107,6 +108,18 @@ describe('the types of core that the react package exports', () => {
 
         expect(used).toContain('AddedInterval');
         expect(exported.has('AddedInterval')).toBe(false);
+    });
+
+    it('are found to be incomplete when props take a type of core through a type of the react package', () => {
+        const { exported, used } = analyze({
+            [`${reactSource}bar-chart.ts`]: (source) =>
+                source.replace('export interface BarChartProps {', 'export interface BarChartProps extends SharedProps {') +
+                "import type { LineChartOptions } from '@kurabe-charts/core';\n" +
+                'interface SharedProps { readonly shared?: LineChartOptions | undefined }\n',
+        });
+
+        expect(used).toContain('LineChartOptions');
+        expect(exported.has('LineChartOptions')).toBe(false);
     });
 
     it('add no value to the entry, so that the functions of core stay out of the react package', () => {
