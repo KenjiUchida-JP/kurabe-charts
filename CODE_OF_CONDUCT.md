@@ -103,7 +103,7 @@ This enforcement ladder is a guideline. It does not limit the ability of the mai
 
 ## Attribution
 
-This Code of Conduct is adapted from the Contributor Covenant, version 3.0, permanently available at <https://www.contributor-covenant.org/version/3/0/>. Contributor Covenant is stewarded by the Organization for Ethical Source. The changes made for this project include the examples, the scope, and who handles reports and how.
+This Code of Conduct is adapted from the Contributor Covenant, version 3.0, permanently available at <https://www.contributor-covenant.org/version/3/0/>. Contributor Covenant is stewarded by the Organization for Ethical Source and licensed under CC BY-SA 4.0. The changes made for this project include the examples, the scope, and who handles reports and how.
 
 This document is licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), not under the MIT License of the project's code.
 
