@@ -44,12 +44,23 @@ const dependencyNames = (manifest: Json): ReadonlySet<string> =>
 // A specifier that only a checkout of this repository or a machine with a local file can resolve.
 const LOCAL_SPECIFIER = /^(?:workspace:|link:|file:|portal:|git[+:]|github:|gitlab:|bitbucket:|https?:|\.{0,2}\/|~\/)/;
 
+// npm compares this with the repository that publishes, and shows it on the page of the package.
+const REPOSITORY_URL = 'git+https://github.com/KenjiUchida-JP/kurabe-charts.git';
+
 const checkManifest = (manifest: Json, files: Files, expectation: PackageExpectation): string[] => {
     const problems: string[] = [];
     if (manifest['name'] !== expectation.name) {
         problems.push(`The name is ${JSON.stringify(manifest['name'])}, not ${JSON.stringify(expectation.name)}.`);
     }
     if (typeof manifest['version'] !== 'string') problems.push('package.json has no version.');
+    if (manifest['private'] !== undefined) problems.push(`package.json has "private": ${JSON.stringify(manifest['private'])}, so npm refuses to publish it.`);
+    const repository = manifest['repository'];
+    const url = isObject(repository) ? repository['url'] : undefined;
+    if (url !== REPOSITORY_URL) problems.push(`repository.url is ${JSON.stringify(url)}, not ${JSON.stringify(REPOSITORY_URL)}.`);
+    const scripts = isObject(manifest['scripts']) ? manifest['scripts'] : {};
+    for (const name of ['preinstall', 'install', 'postinstall']) {
+        if (name in scripts) problems.push(`package.json has a ${name} script, which would run on the machines of the users.`);
+    }
     if (manifest['type'] !== 'module') problems.push('package.json must have "type": "module", because the package is ESM only.');
 
     for (const field of ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']) {

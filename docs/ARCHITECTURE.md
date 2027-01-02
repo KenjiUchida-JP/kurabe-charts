@@ -39,6 +39,8 @@
 
 react は、同じ版の core に `dependencies` で依存する。core の公開前は npm にその名前の core がないため、検証は react の導入時に core を同じ変更の配布物に差し替える。
 
+npm には、タグから作って検査した配布物のファイルを、管理者が core、react の順に公開する。公開の条件、途中で止まったときの判断、公開後の確認は[公開の手順](RELEASE.md)にあり、判定は `pnpm npm-release`（`release/`）が行う。`packages/` のフォルダから直接公開しようとすると失敗する。
+
 版は Semantic Versioning に従い、2 つのパッケージで同じ番号を使う。0.x の間も、互換性を壊す変更ではマイナー版を上げ、移行例を付ける。
 
 ## 全体の構成

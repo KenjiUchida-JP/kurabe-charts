@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { createRequire } from 'node:module';
@@ -10,6 +10,7 @@ import {
     checkListedFiles,
     checkLockfile,
     checkOutsideRepository,
+    checkRegistryLockfile,
     checkSourceMaps,
     compareTrees,
     hashFiles,
@@ -26,6 +27,8 @@ import { readPackedFiles } from './tarball.ts';
 // Checks what users install, not what the repository builds: it packs both packages, inspects the tarballs, installs only
 // those tarballs into apps outside the repository, type-checks and builds the apps with the README examples as written,
 // and draws them in the browsers of the pinned Playwright image. See the `verify` skill for how to read a failure.
+// With `--registry`, it builds nothing: it installs the packages from that registry by version, as users do after the release, and
+// compares them with the files in `--tarballs`.
 
 const root = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
 
@@ -41,6 +44,10 @@ interface Options {
     readonly keepFolder: boolean;
     readonly browser: boolean;
     readonly otherCore: string | undefined;
+    /** Where to copy the packed files when every check passed. */
+    readonly out: string | undefined;
+    /** The registry to install the published packages from, and the folder with the files that were approved for it. */
+    readonly published: { readonly registry: string; readonly tarballs: string } | undefined;
     readonly playwrightArguments: readonly string[];
 }
 
@@ -49,6 +56,9 @@ const parseArguments = (argv: readonly string[]): Options => {
     let keepFolder = false;
     let browser = true;
     let otherCore: string | undefined;
+    let out: string | undefined;
+    let registry: string | undefined;
+    let tarballs: string | undefined;
     const playwrightArguments: string[] = [];
     for (let index = 0; index < argv.length; index += 1) {
         const argument = argv[index] ?? '';
@@ -56,9 +66,14 @@ const parseArguments = (argv: readonly string[]): Options => {
         else if (argument === '--keep') keepFolder = true;
         else if (argument === '--no-browser') browser = false;
         else if (argument === '--other-core') otherCore = argv[(index += 1)];
+        else if (argument === '--out') out = argv[(index += 1)];
+        else if (argument === '--registry') registry = argv[(index += 1)];
+        else if (argument === '--tarballs') tarballs = argv[(index += 1)];
         else playwrightArguments.push(argument);
     }
-    return { keepGoing, keepFolder, browser, otherCore, playwrightArguments };
+    if ((registry === undefined) !== (tarballs === undefined)) throw new Error('--registry and --tarballs are used together.');
+    const published = registry === undefined || tarballs === undefined ? undefined : { registry, tarballs };
+    return { keepGoing, keepFolder, browser, otherCore, out, published, playwrightArguments };
 };
 
 /** The environment for the tools that run in the app: nothing that points back to this repository or to the pnpm run that started it. */
@@ -115,7 +130,11 @@ const report = (title: string, problems: readonly string[]): boolean => {
 
 function finish(): never {
     if (failures.length === 0) {
-        console.log('\nThe packed files of both packages work in apps outside the repository.');
+        console.log(
+            options.published === undefined
+                ? '\nThe packed files of both packages work in apps outside the repository.'
+                : `\nBoth packages work in apps that installed them from ${options.published.registry}`,
+        );
     } else {
         console.log(`\n${String(failures.length)} problem(s) found:`);
         for (const failure of failures) console.log(`  - ${failure}`);
@@ -157,16 +176,10 @@ try {
     finish();
 }
 
-function execute(): void {
-
-    stage('The work folder is outside the repository');
-    report('work folder', checkOutsideRepository(workFolder, root));
-
-    // ---- build
+function pack(environment: NodeJS.ProcessEnv, tarballs: Record<Key, { path: string; bytes: Buffer }>): void {
     // A file that is left in dist from an older build, such as the output of a source that was deleted, would be packed
     // too, so the build starts from nothing.
     stage('Build both packages from a clean state');
-    const environment = cleanEnvironment();
     for (const { directory } of packages) rmSync(join(root, directory, 'dist'), { recursive: true, force: true });
     const build = run('pnpm', ['build:packages'], { cwd: root, env: environment });
     if (!report('build', build.status === 0 ? [] : [tail(build.stdout + build.stderr)])) finish();
@@ -175,7 +188,6 @@ function execute(): void {
     stage('Pack both packages');
     const tarballFolder = join(workFolder, 'tarballs');
     mkdirSync(tarballFolder);
-    const tarballs = {} as Record<Key, { path: string; bytes: Buffer }>;
     for (const { key, directory } of packages) {
         const result = run('pnpm', ['pack', '--pack-destination', tarballFolder, '--json'], { cwd: join(root, directory), env: environment });
         if (result.status !== 0) {
@@ -187,6 +199,22 @@ function execute(): void {
         console.log(`packed ${key}: ${basename(filename)} (${String(tarballs[key].bytes.length)} bytes)`);
     }
     if (Object.keys(tarballs).length !== packages.length) finish();
+}
+
+function execute(): void {
+
+    stage('The work folder is outside the repository');
+    report('work folder', checkOutsideRepository(workFolder, root));
+
+    const environment = cleanEnvironment();
+    const tarballs = {} as Record<Key, { path: string; bytes: Buffer }>;
+    if (options.published === undefined) pack(environment, tarballs);
+    else {
+        for (const { key } of packages) {
+            const path = join(options.published.tarballs, `${key}.tgz`);
+            tarballs[key] = { path, bytes: readFileSync(path) };
+        }
+    }
 
     // ---- inspect
     stage('Inspect the packed files');
@@ -204,6 +232,7 @@ function execute(): void {
         report(`inspect ${expectation.name}`, problems);
         console.log(`  ${expectation.name}: ${[...packed.files.keys()].sort().join(', ')}`);
 
+        if (options.published !== undefined) continue;
         // The tarball must be what `pnpm build` just made, so that a stale or hand-edited archive is not what gets checked.
         const built = new Map([...hashTree(join(root, directory, 'dist'))].map(([path, hash]) => [`dist/${path}`, hash]));
         const packedDistribution = hashFiles(new Map([...packed.files].filter(([path]) => path.startsWith('dist/'))));
@@ -286,12 +315,14 @@ function execute(): void {
         packages.map(({ key, expectation }) => [expectation.name, { path: tarballs[key].path, integrity: integrityOf(tarballs[key].bytes) }]),
     );
     const packedFiles = new Map(packages.map(({ key, expectation }) => [expectation.name, files[key]]));
+    const version = (JSON.parse(files.core.get('package.json')?.toString('utf8') ?? '{}') as { version?: string }).version ?? '';
+    const specifierOf = (key: Key): string => (options.published === undefined ? `file:${tarballs[key].path}` : version);
     const site = join(workFolder, 'site');
     const apps = {
         core: {
             template: 'core',
             example: 'src/main.ts',
-            dependencies: { '@kurabe-charts/core': `file:${tarballs.core.path}` },
+            dependencies: { '@kurabe-charts/core': specifierOf('core') },
             devDependencies: { typescript: versions.typescript, vite: versions.vite },
             overrides: undefined,
             uses: ['@kurabe-charts/core'],
@@ -300,7 +331,7 @@ function execute(): void {
             template: 'react',
             example: 'src/revenue.tsx',
             dependencies: {
-                '@kurabe-charts/react': `file:${tarballs.react.path}`,
+                '@kurabe-charts/react': specifierOf('react'),
                 react: versions.react,
                 'react-dom': versions['react-dom'],
             },
@@ -312,7 +343,7 @@ function execute(): void {
             },
             // React depends on core by version, and a package that is not on npm must not be looked up there. This makes the install take the core
             // that was packed with it, which is the same change.
-            overrides: { '@kurabe-charts/core': `file:${options.otherCore ?? tarballs.core.path}` },
+            overrides: options.published === undefined ? { '@kurabe-charts/core': `file:${options.otherCore ?? tarballs.core.path}` } : undefined,
             uses: ['@kurabe-charts/react', '@kurabe-charts/core'],
         },
     } as const;
@@ -320,7 +351,7 @@ function execute(): void {
     for (const key of ['core', 'react'] as const) {
         const app = apps[key];
         const folder = join(workFolder, 'apps', `${key}-app`);
-        stage(`The ${key} app: install only the packed files`);
+        stage(`The ${key} app: install ${options.published === undefined ? 'only the packed files' : `${version} from ${options.published.registry}`}`);
         cpSync(join(root, 'package-check', 'apps', app.template), folder, { recursive: true });
         writeFileSync(join(folder, app.example), examples[key]);
         // These examples are only type-checked. Nothing in the app imports them.
@@ -336,12 +367,26 @@ function execute(): void {
         if (app.overrides !== undefined) {
             writeFileSync(join(folder, 'pnpm-workspace.yaml'), `overrides:\n${Object.entries(app.overrides).map(([name, target]) => `    '${name}': ${target}\n`).join('')}`);
         }
-        const install = run('pnpm', ['install', '--no-frozen-lockfile', '--ignore-scripts'], { cwd: folder, env: environment });
+        const installArguments = ['install', '--no-frozen-lockfile', '--ignore-scripts'];
+        if (options.published !== undefined) {
+            writeFileSync(join(folder, '.npmrc'), `@kurabe-charts:registry=${options.published.registry}\n`);
+            // pnpm waits for a while before it installs a new version. These packages are the ones to check, so they do not wait.
+            writeFileSync(join(folder, 'pnpm-workspace.yaml'), "minimumReleaseAgeExclude:\n    - '@kurabe-charts/*'\n");
+            // With the shared store, pnpm could take the files from an earlier install of the packed ones instead of the registry.
+            installArguments.push('--store-dir', join(workFolder, 'store'), `--config.cache-dir=${join(workFolder, 'cache')}`);
+        }
+        const install = run('pnpm', installArguments, { cwd: folder, env: environment });
         if (!report(`install the ${key} app`, install.status === 0 ? [] : [tail(install.stderr || install.stdout)])) continue;
 
-        const appTarballs = app.uses.flatMap((name) => packedTarballs.get(name) ?? []);
         const lock = readFileSync(join(folder, 'pnpm-lock.yaml'), 'utf8');
-        report(`${key} app lock file`, checkLockfile(lock, folder, appTarballs, root));
+        const expected = app.uses.flatMap((name) => {
+            const tarball = packedTarballs.get(name);
+            return tarball === undefined ? [] : [{ name, ...tarball }];
+        });
+        report(
+            `${key} app lock file`,
+            options.published === undefined ? checkLockfile(lock, folder, expected, root) : checkRegistryLockfile(lock, version, expected),
+        );
         if (key === 'core') report('the core app installs no React', checkAbsentPackages(lock, ['react', 'react-dom']));
 
         // What was installed is the content of the packed files, and not a link to a folder of the repository.
@@ -404,6 +449,10 @@ function execute(): void {
         report('browser tests', result.status === 0 ? [] : [`The browser tests failed (exit ${String(result.status)}).`]);
     } else {
         console.log('\nThe browser tests were skipped (--no-browser).');
+    }
+    if (options.out !== undefined && failures.length === 0) {
+        mkdirSync(options.out, { recursive: true });
+        for (const { key } of packages) copyFileSync(tarballs[key].path, join(options.out, `${key}.tgz`));
     }
     finish();
 }

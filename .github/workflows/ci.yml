@@ -125,7 +125,11 @@ jobs:
                   test "pnpm@$(pnpm --version)" = "$(node -p "require('./package.json').packageManager")"
             - name: 配布物の検証
               if: steps.changes.outputs.code == 'true'
-              run: pnpm package-check
+              run: pnpm package-check --out "$RUNNER_TEMP/packages"
+            # 検証した配布物を、このジョブの中だけで動く仮のレジストリに公開して導入する。npm には何も送らず、公開の権限も使わない。
+            - name: 公開のリハーサル
+              if: steps.changes.outputs.code == 'true'
+              run: pnpm npm-release rehearse "$RUNNER_TEMP/packages" --no-browser
 
     # 必須チェックは、このジョブの結果だけで決まる。ブラウザテストと配布物の検証を含むすべてのジョブが成功した場合に限り成功とする。
     # 先行のジョブが失敗、取り消し、省略のいずれでも、このジョブは省略されずに失敗する。
