@@ -15,6 +15,29 @@ export interface TimeAxisOptions {
     readonly labelOrientation?: 'horizontal' | 'slanted';
 }
 
+/**
+ * The part of the time axis to show, counted back from its end on the calendar in UTC. Pass either `years` or `months`.
+ *
+ * The row at `end` is included, and the one exactly the given length earlier is not. From the last day of a month, it
+ * counts back to the last day of a month. When `observationInterval` is set, whole months or years are compared instead:
+ * the one that contains `end` is the last, and the given length is the number of them.
+ */
+export type TimeRange = {
+    /** The latest instant to show. */
+    readonly end: Date;
+} & (
+    | {
+          /** Number of calendar years up to `end`, a positive whole number. */
+          readonly years: number;
+          readonly months?: never;
+      }
+    | {
+          /** Number of calendar months up to `end`, a positive whole number. It must be a multiple of 12 when each row stands for a year. */
+          readonly months: number;
+          readonly years?: never;
+      }
+);
+
 export const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
     typeof value === 'object' && value !== null;
 
@@ -67,6 +90,23 @@ const assertTimeAxis = (timeAxis: unknown): void => {
         labelOrientation,
         'Pass "slanted", or omit it to keep the labels horizontal.',
     );
+};
+
+const assertTimeRange = (timeRange: unknown, interval: Interval | undefined): void => {
+    if (timeRange === undefined) return;
+    if (!isRecord(timeRange)) throw invalidSetting('timeRange', 'an object', timeRange, 'Pass { end, years } or { end, months }, or omit it to show all rows.');
+    const { end, years, months } = timeRange;
+    if (!isDate(end) || Number.isNaN(end.getTime())) throw invalidSetting('timeRange.end', 'a valid Date', end, 'Pass the latest time to show.');
+    if ((years === undefined) === (months === undefined)) {
+        throw new TypeError('timeRange must have either years or months. Pass one of them, such as { end, years: 3 }.');
+    }
+    const [unit, length] = years === undefined ? ['months', months] : ['years', years];
+    if (!Number.isInteger(length) || (length as number) <= 0) {
+        throw invalidSetting(`timeRange.${unit}`, 'a positive whole number', length, `Pass the number of calendar ${unit} to show.`);
+    }
+    if (interval === 'year' && unit === 'months' && (length as number) % 12 !== 0) {
+        throw new RangeError('timeRange.months must be a multiple of 12 when observationInterval is "year", because each row stands for a whole year. Pass years instead.');
+    }
 };
 
 type Interval = Parameters<typeof periodNumber>[1];
@@ -151,7 +191,7 @@ export interface OptionRules {
 /** Checks values that may come from outside TypeScript, before anything is drawn. */
 export const assertChartOptions = (options: unknown, { marks, intervals, intervalFix }: OptionRules): void => {
     if (!isRecord(options)) throw invalidSetting('options', 'an object', options, 'Pass { series, valueAxis }.');
-    const { series, valueAxis, timeAxis, observationInterval, width, height, tooltip } = options;
+    const { series, valueAxis, timeAxis, timeRange, observationInterval, width, height, tooltip } = options;
     const interval = intervals.find((known) => known === observationInterval);
     if (observationInterval !== undefined && interval === undefined) {
         const expected = intervals.map((known) => `"${known}"`).join(' or ');
@@ -162,6 +202,7 @@ export const assertChartOptions = (options: unknown, { marks, intervals, interva
     if (!isRecord(valueAxis)) throw invalidSetting('valueAxis', 'an object', valueAxis, 'Pass { unit }.');
     assertText('valueAxis.unit', valueAxis.unit, 'Pass the unit of the values, such as "%".');
     assertTimeAxis(timeAxis);
+    assertTimeRange(timeRange, interval);
     assertLength('width', width);
     assertLength('height', height);
     if (tooltip !== undefined && typeof tooltip !== 'boolean') {

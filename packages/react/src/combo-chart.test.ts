@@ -52,6 +52,7 @@ describe('ComboChart', () => {
         ['bars and a line', props()],
         ['marked points, a monthly interval and slanted labels', props({ showPoints: true, observationInterval: 'month', timeAxis: { labelOrientation: 'slanted' }, height: 240 })],
         ['lines only', props({ series: series.slice(1) })],
+        ['a time range', props({ timeRange: { end: new Date('2024-03-01'), months: 2 } })],
     ])('draws exactly what core draws for %s', (_, chart) => {
         const reference = document.createElement('div');
         host.after(reference);

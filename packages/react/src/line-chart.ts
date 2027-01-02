@@ -7,6 +7,8 @@ export interface LineChartProps {
     readonly series: LineChartOptions['series'];
     readonly valueAxis: LineChartOptions['valueAxis'];
     readonly timeAxis?: LineChartOptions['timeAxis'] | undefined;
+    /** The calendar period to show, the same for every series. Omit it to show all rows. */
+    readonly timeRange?: LineChartOptions['timeRange'] | undefined;
     readonly observationInterval?: ObservationInterval | undefined;
     /**
      * Marks every value with the symbol of its series. Defaults to `false`, which marks only the values that stand alone.

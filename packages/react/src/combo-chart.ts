@@ -10,6 +10,8 @@ export interface ComboChartProps {
     /** The value axis on the right. It is required when a series uses it. */
     readonly rightValueAxis?: ComboChartOptions['rightValueAxis'] | undefined;
     readonly timeAxis?: ComboChartOptions['timeAxis'] | undefined;
+    /** The calendar period to show, the same for every series. Omit it to show all rows. */
+    readonly timeRange?: ComboChartOptions['timeRange'] | undefined;
     readonly observationInterval?: ComboChartOptions['observationInterval'] | undefined;
     /** Marks every value of the lines with the symbol of its series. Defaults to `false`. */
     readonly showPoints?: boolean | undefined;

@@ -493,8 +493,9 @@ test.describe('the scroll position stays when the chart measures its container',
 
     test('of the page, sideways', async ({ page }) => {
         // A container that grows to its chart is 640 px wide here, which the window is not.
+        // The chart finds that out only when the size of the container changes, so the height changes too.
         await page.setViewportSize({ width: 360, height: 700 });
-        await addStyle(page, chart, '#chart { width: max-content; }');
+        await addStyle(page, chart, '#chart { width: max-content; height: 390px; }');
         const before = await setScroll(page, 'html', 200);
         expect(before[0]).toBe(200);
 

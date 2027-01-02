@@ -243,6 +243,7 @@ function execute(): void {
         react: extractExample(readme, 'react'),
         'several-series': extractExample(readme, 'several-series'),
         breaks: extractExample(readme, 'breaks'),
+        'time-range': extractExample(readme, 'time-range'),
         bars: extractExample(readme, 'bars'),
         combo: extractExample(readme, 'combo'),
         sparkline: extractExample(readme, 'sparkline'),
@@ -300,7 +301,7 @@ function execute(): void {
         cpSync(join(root, 'package-check', 'apps', app.template), folder, { recursive: true });
         writeFileSync(join(folder, app.example), examples[key]);
         // These examples are only type-checked. Nothing in the app imports them.
-        if (key === 'core') for (const name of ['several-series', 'breaks', 'bars', 'combo', 'sparkline'] as const) writeFileSync(join(folder, `src/${name}.ts`), examples[name]);
+        if (key === 'core') for (const name of ['several-series', 'breaks', 'time-range', 'bars', 'combo', 'sparkline'] as const) writeFileSync(join(folder, `src/${name}.ts`), examples[name]);
         else writeFileSync(join(folder, 'src/sparkline.tsx'), examples['sparkline-react']);
         writeJson(join(folder, 'package.json'), {
             name: `kurabe-charts-package-check-${key}`,
