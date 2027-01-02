@@ -96,6 +96,31 @@ export const checkLockfile = (lock: string, appFolder: string, tarballs: readonl
     return problems;
 };
 
+/**
+ * Checks the lock file of an app that installed the packages by version: both must come from the registry with the contents of
+ * the approved files, in one version, and nothing may replace them with a local file.
+ */
+export const checkRegistryLockfile = (
+    lock: string,
+    version: string,
+    packages: readonly { readonly name: string; readonly integrity: string }[],
+): string[] => {
+    const problems: string[] = [];
+    for (const forbidden of ['overrides:', 'file:', 'workspace:', 'link:', 'portal:']) {
+        if (new RegExp(`\\b${forbidden}`).test(lock)) problems.push(`The lock file of the app contains ${forbidden}, so a local replacement may hide a fault of the published packages.`);
+    }
+    const installed = [...lock.matchAll(/^ {2}'?(@kurabe-charts\/[^@'\s]+)@([^('\s:]+).*:\s*$(?:\n {4}resolution: \{integrity: ([^,}\s]+))?/gm)];
+    for (const [, name, found] of installed) {
+        if (found !== version) problems.push(`The app installs ${name ?? ''}@${found ?? ''}, not ${version}.`);
+    }
+    for (const { name, integrity } of packages) {
+        const resolved = installed.flatMap(([, found, , value]) => (found === name && value !== undefined ? [value] : []));
+        if (resolved.length === 0) problems.push(`The app does not install ${name} from a registry.`);
+        else if (resolved.some((value) => value !== integrity)) problems.push(`The registry gave ${name} with other contents than the approved file.`);
+    }
+    return problems;
+};
+
 /** Checks that the lock file of an app installs none of the packages, also not as a peer that pnpm adds on its own. */
 export const checkAbsentPackages = (lock: string, names: readonly string[]): string[] =>
     names

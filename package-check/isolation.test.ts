@@ -8,6 +8,7 @@ import {
     checkListedFiles,
     checkLockfile,
     checkOutsideRepository,
+    checkRegistryLockfile,
     checkSourceMaps,
     compareTrees,
     hashFiles,
@@ -260,5 +261,60 @@ describe('checkSourceMaps', () => {
 
     it('rejects when there is no source map to check', () => {
         expect(checkSourceMaps([], '/work/app', '/repo', packed, ['@kurabe-charts/core'])).toContainEqual(expect.stringMatching(/no source map/));
+    });
+});
+
+describe('checkRegistryLockfile', () => {
+    const packages = [
+        { name: '@kurabe-charts/react', integrity: 'sha512-react' },
+        { name: '@kurabe-charts/core', integrity: 'sha512-core' },
+    ];
+    const lock = `lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+packages:
+
+  '@kurabe-charts/core@0.1.0':
+    resolution: {integrity: sha512-core}
+
+  '@kurabe-charts/react@0.1.0':
+    resolution: {integrity: sha512-react}
+    peerDependencies:
+      react: ^19.0.0
+
+snapshots:
+
+  '@kurabe-charts/core@0.1.0':
+    dependencies:
+      d3-scale: 4.0.3
+
+  '@kurabe-charts/react@0.1.0(react@19.3.1)':
+    dependencies:
+      '@kurabe-charts/core': 0.1.0
+      react: 19.3.1
+`;
+
+    it('accepts packages that came from a registry with the approved contents', () => {
+        expect(checkRegistryLockfile(lock, '0.1.0', packages)).toEqual([]);
+    });
+
+    it('accepts a registry that is named with the address of the file', () => {
+        const named = lock.replace('{integrity: sha512-core}', '{integrity: sha512-core, tarball: http://127.0.0.1:1/core.tgz}');
+
+        expect(checkRegistryLockfile(named, '0.1.0', packages)).toEqual([]);
+    });
+
+    it.each([
+        ['an override replaces the core', lock.replace('packages:', "overrides:\n  '@kurabe-charts/core': 0.1.0\n\npackages:"), /overrides/],
+        ['a package comes from a local file', lock.replaceAll('core@0.1.0', 'core@file:../core.tgz'), /file:/],
+        ['a package is linked', `${lock}\n# link:../core\n`, /link:/],
+        ['the core has other contents', lock.replace('sha512-core', 'sha512-other'), /core.*approved/],
+        ['a second version of the core is installed', lock.replace('snapshots:', "  '@kurabe-charts/core@0.0.9':\n    resolution: {integrity: sha512-old}\n\nsnapshots:"), /0\.0\.9/],
+        ['the core is missing', lock.replaceAll('@kurabe-charts/core@', '@someone/core@'), /does not install @kurabe-charts\/core/],
+    ])('rejects a lock file where %s', (_name, changed, message) => {
+        expect(checkRegistryLockfile(changed, '0.1.0', packages).join('\n')).toMatch(message);
     });
 });

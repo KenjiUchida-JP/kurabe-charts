@@ -32,6 +32,7 @@ pnpm install --frozen-lockfile
 | サーバー側の描画 | `pnpm exec vitest run packages/react/src/charts.server`。DOM のない Node.js の環境で `renderToString` を実行する。ビルド後は、`playground` フォルダで `node --input-type=module -e` から `@kurabe-charts/react` を読み込んでも確かめられる |
 | ブラウザテスト | `pnpm e2e`。Docker が要る。playground をビルドし、版を固定した Playwright のイメージで Chromium、Firefox、WebKit のテストを実行する。対象を絞る場合は `pnpm e2e --project chromium` や `pnpm e2e --grep gaps`。引数がなければ全件を実行する。CI は全件を 3 つに分割して同時に実行する（下の「CI」を参照）。結果は下の「ブラウザテスト」を参照 |
 | 配布物 | `pnpm package-check`。Docker とネットワーク（依存の取得）が要る。2 つのパッケージを一から build して `pnpm pack` し、中身の検査、publint、リポジトリの外のアプリへの導入、型チェック、ビルド、ブラウザでの表示までを行う。詳細は下の「配布物の検証」を参照 |
+| npm への公開の準備 | `pnpm npm-release rehearse`。配布物を作り、この端末だけで動く仮のレジストリに `npm publish` で core、react の順に公開して、版の指定だけで導入、型チェック、ビルドできることを確かめる。npm には何も送らない。ブラウザは要らず、十数秒で終わる（作成済みの `core.tgz` と `react.tgz` のフォルダを渡すとブラウザも使う。省くときは `--no-browser`）。`prepare`、`status`、`verify` は管理者の公開の手順（`docs/RELEASE.md`）で使い、どれも公開はしない。`packages/*/dist` に書き込むので、ビルド系のコマンドと同時に実行しない |
 | 配布サイズの上限 | `pnpm size`。折れ線だけ、棒だけ、複合グラフ、スパークラインだけを使うアプリに core と react が加える量（gzip）が、`e2e/perf-budget.ts` の上限（25 KiB、25 KiB、30 KiB、5 KiB）を超えるか、測れないと失敗する。上限ちょうどは合格。Docker は要らず、数秒で終わる。CI の `lint-and-test` でも実行する。`packages/*/dist` に書き込むので、ビルド系のコマンドと同時に実行しない |
 | 性能 | `pnpm perf`。Docker が要る。グラフの初回表示とデータ更新の時間、ツールチップの操作中のフレーム間隔、表示と解除を繰り返したときのメモリ、配布サイズを測って表にする（約 4 分半。`--only` で種類を絞れる）。`pnpm perf --full` は 3 つのブラウザで試行を増やす詳しい測定（約 43 分）。手順と読み方は下の「性能の測定」を参照 |
 | 依存の脆弱性 | `.harness/scripts/security lock pnpm-lock.yaml` |
@@ -98,7 +99,7 @@ pnpm install --frozen-lockfile
 |---|---|
 | 作業場所 | 作業用のフォルダがリポジトリの外にあり、親のフォルダに `node_modules`、`package.json`、`pnpm-workspace.yaml` がない |
 | build と pack | `packages/*/dist` を消して作り直し、`pnpm pack` で core と react の tarball を作る。tarball の `dist` が、今の build と同じ内容である |
-| 中身の検査（`inspect.ts`） | `exports` の入口と型定義が実在する、`type: module`、配布するのは `package.json`・`LICENSE`・`dist` の `.js` と `.d.ts` だけ（テスト、デモ、ソース、source map を含まない）、`dist` の import がすべて配布物の中か宣言した依存を指す、端末固有のパス（ホームや一時フォルダ、pnpm のストア）を含まない、`workspace:` や `link:` を含まない、`LICENSE` がリポジトリのものと同じで著作権表示を含む、他のプロジェクトの表示（`/*!`、`@license`、`Copyright`）がない（依存を同梱した場合に必要になる表示が欠けないようにする）、react の入口が `'use client'` で始まる、2 つのパッケージの版が同じで、react がその版の core に固定して依存する |
+| 中身の検査（`inspect.ts`） | `exports` の入口と型定義が実在する、`type: module`、配布するのは `package.json`・`LICENSE`・`dist` の `.js` と `.d.ts` だけ（テスト、デモ、ソース、source map を含まない）、`dist` の import がすべて配布物の中か宣言した依存を指す、端末固有のパス（ホームや一時フォルダ、pnpm のストア）を含まない、`workspace:` や `link:` を含まない、`LICENSE` がリポジトリのものと同じで著作権表示を含む、他のプロジェクトの表示（`/*!`、`@license`、`Copyright`）がない（依存を同梱した場合に必要になる表示が欠けないようにする）、react の入口が `'use client'` で始まる、2 つのパッケージの版が同じで、react がその版の core に固定して依存する、`private` がなく npm に公開できる、`repository.url` がこのリポジトリを指す、導入時に動くスクリプト（`postinstall` など）がない |
 | 検査が誤りを見つけられること | 実際の tarball に、上の各項目を壊す変更（`mutations.ts`）を 1 つずつ加え、すべて見つかることを確かめる。見逃すと失敗する |
 | publint | 2 つの tarball を `--strict` で検査する |
 | README の例 | `README.md` の `<!-- example: core -->`、`<!-- example: react -->`、`<!-- example: several-series -->`、`<!-- example: breaks -->`、`<!-- example: time-range -->`、`<!-- example: period-buttons -->`、`<!-- example: period-buttons-react -->`、`<!-- example: bars -->` の直後のコードブロックを取り出し、アプリにそのまま置く（`core` と `react` 以外は型だけを確かめる。名前が `-react` で終わるものは react のアプリに、ほかは core のアプリに置く）。`README.ja.md` の例と、コメントを除いて同じである。両方の README が、react の `peerDependencies` と同じ範囲を `react@<範囲>` の形で記している |
@@ -109,10 +110,11 @@ pnpm install --frozen-lockfile
 | ブラウザ | `e2e/package-tests/packaged-line.spec.ts` を、`e2e/run.sh`（`E2E_SITE`、`E2E_CONFIG`）で Chromium、Firefox、WebKit に対して実行する。README の例の折れ線が目盛りの示す位置にあり、基準画像（`e2e/screenshots/packaged-line-<ブラウザ>.png`）と一致し、core と React の SVG が同じである。画像を更新する手順は上の「ブラウザテスト」と同じで、`pnpm package-check --update-snapshots` を使う |
 
 - 失敗の原因を分けて見たいときは `--keep-going`（最後まで進める）、ブラウザを省くときは `--no-browser`、作業用のフォルダを残すときは `--keep` を付ける。`--other-core <tgz>` は、react のアプリに別の core を入れて、検査がそれを見つけることを確かめるためのものである。
+- `--registry <URL> --tarballs <フォルダ>` を付けると、build と pack を省き、そのレジストリから版を指定して導入し、フォルダの `core.tgz`、`react.tgz` と同じ内容かを確かめる。`pnpm npm-release` が使う。pnpm の共有の保管場所に残ったファイルで成功しないよう、保管場所とキャッシュも作業用のフォルダに置く。`--out <フォルダ>` は、すべて成功したときに、検証したファイルを `core.tgz`、`react.tgz` として残す。
 - 単体テスト（`package-check/*.test.ts`、`pnpm test` に含まれる）は、検査の各項目を小さなパッケージで壊して確かめる。
 - 配布物に含める依存が増えたとき（bundler で同梱するなど）は、`inspect.ts` が他のプロジェクトの表示を見つけて失敗する。その依存のライセンス文を配布物に含める方法を決めてから、検査を直す。
 - 配布物に `README` を含めるときは、`inspect.ts` の許可する名前（`README`、`README.md`）にそろえる。
-- npm への公開、パッケージ名の確定、実際の RSC 対応フレームワークでの確認は、この検証の範囲に含まない。
+- npm への公開と、公開後に npm から導入する確認は `docs/RELEASE.md` にある。実際の RSC 対応フレームワークでの確認は、この検証の範囲に含まない。
 
 ## 性能の測定
 

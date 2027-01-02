@@ -144,6 +144,27 @@ export const mutations: readonly Mutation[] = [
             }),
         detectedAs: /"type": "module"/,
     },
+    {
+        name: 'the package is marked as private',
+        apply: (files) => editManifest(files, (manifest) => {
+                manifest['private'] = true;
+            }),
+        detectedAs: /"private": true/,
+    },
+    {
+        name: 'the manifest names another repository',
+        apply: (files) => editManifest(files, (manifest) => {
+                manifest['repository'] = { type: 'git', url: 'git+https://github.com/someone/kurabe-charts.git' };
+            }),
+        detectedAs: /repository\.url/,
+    },
+    {
+        name: 'a script runs when the package is installed',
+        apply: (files) => editManifest(files, (manifest) => {
+                manifest['scripts'] = { postinstall: 'node dist/index.js' };
+            }),
+        detectedAs: /postinstall/,
+    },
 ];
 
 /** Damage that only shows when both packages are looked at together. */
