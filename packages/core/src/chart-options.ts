@@ -21,6 +21,8 @@ export interface TimeAxisOptions {
  * The row at `end` is included, and the one exactly the given length earlier is not. From the last day of a month, it
  * counts back to the last day of a month. When `observationInterval` is set, whole months or years are compared instead:
  * the one that contains `end` is the last, and the given length is the number of them.
+ *
+ * Make `end` and the times of the rows at midnight in UTC. Days and months of local midnights can differ in UTC.
  */
 export type TimeRange = {
     /** The latest instant to show. */
