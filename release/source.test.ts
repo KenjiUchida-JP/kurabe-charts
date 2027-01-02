@@ -59,7 +59,7 @@ describe('checkSource', () => {
         ['a scheduled run of the same name failed', [run('inspect', 'failure', 15368, SCHEDULE_SUITE), run('check'), run('inspect')]],
         ['an older run of the pull request was cancelled', [run('check', 'cancelled'), run('check'), run('inspect')]],
     ])('accepts the release when %s', async (_name, runs) => {
-        const result = await check({ [`commits/${head}/check-runs?per_page=100`]: { total_count: runs.length, check_runs: runs.toReversed() } });
+        const result = await check({ [`commits/${head}/check-runs?per_page=100`]: { total_count: runs.length, check_runs: [...runs].reverse() } });
 
         expect(result.problems).toEqual([]);
     });
