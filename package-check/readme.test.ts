@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { codeWithoutComments, extractExample } from './readme.ts';
+import { checkStatedReactRange, codeWithoutComments, extractExample } from './readme.ts';
 
 const read = (name: string): string => readFileSync(fileURLToPath(new URL(`../${name}`, import.meta.url)), 'utf8');
 
@@ -81,5 +81,17 @@ describe('the examples in the READMEs', () => {
 
         expect(beforeExample('README.md')).toMatch(/not (?:yet )?(?:published|on npm|available on npm)/i);
         expect(beforeExample('README.ja.md')).toMatch(/npm.*未公開|未公開.*npm/);
+    });
+});
+
+describe('checkStatedReactRange', () => {
+    it('accepts a README that writes the range of the package', () => {
+        expect(checkStatedReactRange('Needs React 19 (`react@^19.0.0`).', '^19.0.0')).toEqual([]);
+    });
+
+    it('rejects a README that writes another range', () => {
+        expect(checkStatedReactRange('Needs `react@^19.0.0`.', '^18.0.0 || ^19.0.0')).toEqual([
+            expect.stringContaining('`react@^18.0.0 || ^19.0.0`'),
+        ]);
     });
 });

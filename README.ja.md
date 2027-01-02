@@ -16,9 +16,16 @@
 
 その後、円グラフや散布図などを追加します。地図、3D グラフ、ネットワーク図は当面の対象外です。
 
+## 対応環境
+
+- **ブラウザ**　Chrome、Edge、Firefox、Safari（PC とモバイル）の、直近 30 か月以内に公開された版に対応します。[Baseline の Widely available](https://web.dev/baseline) の Web 機能だけを使い、polyfill は含めません。それより古い版には対応しません。たとえば、長い名前の省略には `Intl.Segmenter` が必要で、Firefox では 125 以降で使えます。テストは Playwright の Chromium、Firefox、WebKit で実行しています。各社が配布するブラウザそのもの、モバイルの実機、古い版では確かめていません。
+- **React**　React 19.0.0 以降の 19 系（`react@^19.0.0`）に対応します。React が必要なのは `@kurabe-charts/react` だけで、`@kurabe-charts/core` は React なしで動きます。
+- **モジュール形式**　型定義を含む ES modules です。CommonJS 版はありません。TypeScript では、`moduleResolution` に `bundler`、`node16`、`nodenext` のいずれかを指定します。
+- **サーバーでの描画**　どちらのパッケージもサーバーで import してエラーになりませんが、グラフを描くのはブラウザだけです。core の関数にはページの要素が必要で、React の部品はサーバーでは空の `div` を出力します。そのため、サーバーが返す HTML にはグラフも値も含まれず、グラフを描くまで `div` に高さはありません。React Server Components に対応したフレームワークでの動作は確認していません。
+
 ## 折れ線を表示する
 
-パッケージは npm で未公開で、名前も仮のものです。そのため、`pnpm add @kurabe-charts/core` はまだ使えません。CI では、2 つのパッケージを pack したファイルを、このリポジトリの外のアプリに導入し、このページの最初と最後の例をそのまま実行し、残りの例は型を確かめています（[CONTRIBUTING.md](CONTRIBUTING.md#check-the-packages-that-users-install)、英語）。同じ折れ線が動くページは [playground](playground/src/main.ts) にあります。
+パッケージは npm で未公開です。そのため、`pnpm add @kurabe-charts/core` はまだ使えません。CI では、2 つのパッケージを pack したファイルを、このリポジトリの外のアプリに導入し、このページの最初と最後の例をそのまま実行し、残りの例は型を確かめています（[CONTRIBUTING.md](CONTRIBUTING.md#check-the-packages-that-users-install)、英語）。同じ折れ線が動くページは [playground](playground/src/main.ts) にあります。
 
 <!-- example: core -->
 

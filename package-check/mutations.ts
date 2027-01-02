@@ -145,3 +145,29 @@ export const mutations: readonly Mutation[] = [
         detectedAs: /"type": "module"/,
     },
 ];
+
+/** Damage that only shows when both packages are looked at together. */
+export interface SetMutation {
+    readonly name: string;
+    readonly apply: (packages: { readonly core: Map<string, Buffer>; readonly react: Map<string, Buffer> }) => void;
+    readonly detectedAs: RegExp;
+}
+
+export const setMutations: readonly SetMutation[] = [
+    {
+        name: 'the react package has another version than the core',
+        apply: ({ react }) =>
+            editManifest(react, (manifest) => {
+                manifest['version'] = '999.0.0';
+            }),
+        detectedAs: /versions differ/,
+    },
+    {
+        name: 'the react package accepts a range of core versions',
+        apply: ({ react }) =>
+            editManifest(react, (manifest) => {
+                manifest['dependencies'] = { ...(manifest['dependencies'] as Json), '@kurabe-charts/core': `^${String(manifest['version'])}` };
+            }),
+        detectedAs: /depends on core/,
+    },
+];
