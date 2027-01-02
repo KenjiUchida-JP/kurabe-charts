@@ -317,7 +317,8 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
     const point = ({ type, clientX, clientY, movementX, movementY, pointerType }: PointerEvent): void => {
         if (!drawing) return;
         // WebKit は、止まっているマウスの下でページが動いたときも pointermove を送る。キーボードで選んだ値をそれで変えない。
-        if (byKeys && type === 'pointermove' && pointerType === 'mouse' && !movementX && !movementY) return;
+        // 移動量を知らせないブラウザでは、動いたものとして扱う。
+        if (byKeys && type === 'pointermove' && pointerType === 'mouse' && movementX === 0 && movementY === 0) return;
         const rect = svg.getBoundingClientRect();
         const scale = rect.width ? drawing.plan.width / rect.width : 1;
         if ((clientY - rect.top) * scale < drawing.plan.plot.top) {
@@ -336,7 +337,7 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
             if (pointerType === 'mouse') dismiss();
         },
         // ブラウザがタッチをスクロールに使い始めた。
-        pointercancel: close,
+        pointercancel: dismiss,
         focus: () => {
             if (!drawing || box || !svg.matches(':focus-visible')) return;
             const stops = stopsOf(drawing);

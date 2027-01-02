@@ -364,6 +364,25 @@ describe('what assistive technology reads', () => {
             expect(selected()).toBe('2024-01; Sales: 100 million yen');
         });
 
+        it('gives way to the mouse in a browser that does not report how far it moved', () => {
+            createLineChart(container, sales());
+            focus();
+            const move = new PointerEvent('pointermove', { clientX: 0, clientY: 150, pointerType: 'mouse' });
+            for (const name of ['movementX', 'movementY']) Object.defineProperty(move, name, { value: undefined });
+            svg().dispatchEvent(move);
+            expect(selected()).toBe('2024-01; Sales: 100 million yen');
+        });
+
+        it('stays when a finger scrolls the page without selecting a time', () => {
+            createLineChart(container, sales());
+            focus();
+            for (const type of ['pointerdown', 'pointercancel']) {
+                svg().dispatchEvent(new PointerEvent(type, { clientX: 0, clientY: 1, pointerType: 'touch' }));
+            }
+            expect(tooltip()).toBeNull();
+            expect(selected()).toBe('2024-03; Sales: 140 million yen');
+        });
+
         it('is gone when the mouse leaves after it selected another time', () => {
             createLineChart(container, sales());
             focus();
