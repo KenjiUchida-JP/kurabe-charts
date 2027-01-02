@@ -4,6 +4,17 @@ Thank you for your interest in Kurabe Charts. Bug reports, questions and pull re
 
 You can write issues and pull requests in English or Japanese. The maintainer writes in Japanese and may reply in either language.
 
+Everyone who takes part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md). It applies to issues, pull requests, reviews and the other places that its [Scope](CODE_OF_CONDUCT.md#scope) lists.
+
+## Where to ask and report
+
+| What you have | Where to send it | Who can see it |
+| --- | --- | --- |
+| A question about using or contributing to the library | [Open an issue](https://github.com/KenjiUchida-JP/kurabe-charts/issues/new) | Everyone |
+| A bug or an idea | [Open an issue](https://github.com/KenjiUchida-JP/kurabe-charts/issues/new) | Everyone |
+| A security vulnerability | The private form described in [SECURITY.md](SECURITY.md) | You and the maintainer |
+| A possible violation of the Code of Conduct | The private channel in [Reporting an issue](CODE_OF_CONDUCT.md#reporting-an-issue) | You and the maintainer |
+
 ## Before you start
 
 - For a bug or a small fix, open a pull request, or an issue first if you are unsure.
