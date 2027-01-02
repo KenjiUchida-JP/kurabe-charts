@@ -19,8 +19,9 @@ const USAGE = `Usage:
   pnpm npm-release prepare <vX.Y.Z> --out <new folder>   check the tag and make the files to publish
   pnpm npm-release status <folder>                       ask npm what is published, and print the next step
   pnpm npm-release verify <folder> [options]             install from npm and draw the README examples
-  pnpm npm-release rehearse [folder] [options]           run the publication against a registry on this machine
-The options of verify and rehearse go to package-check, for example --no-browser.`;
+  pnpm npm-release rehearse [<folder> [options]]         run the publication against a registry on this machine
+The options of verify and rehearse go to package-check, for example --no-browser.
+Without a folder, rehearse makes the files itself, uses no browser and takes no options.`;
 
 /** Written by `prepare`, and only when every check passed. */
 interface Approval {
@@ -100,6 +101,8 @@ const readApproval = (folder: string): Approval => {
 };
 
 const checkStillApproved = async ({ tag, commit }: Approval): Promise<void> => {
+    const head = await read('git', ['rev-parse', 'HEAD']);
+    if (head !== commit) throw new Refusal(`Another commit than the approved one is checked out. Run "git switch --detach ${commit}", and ask again.`);
     if ((await checkTaggedCommit(tag)).commit !== commit) throw new Refusal(`The tag ${tag} names another commit than when the files were approved.`);
 };
 
@@ -216,11 +219,11 @@ const main = async (): Promise<void> => {
     } else if (command === 'status' && given !== undefined && others.length === 0) await status(given);
     else if (command === 'verify' && given !== undefined) await verify(given, others);
     else if (command === 'rehearse' && given !== undefined) await rehearse(given, others);
-    else if (command === 'rehearse') {
+    else if (command === 'rehearse' && rest.length === 0) {
         const folder = mkdtempSync(join(tmpdir(), 'kurabe-release-'));
         try {
             await must('The packed files', 'node', ['package-check/run.ts', '--no-browser', '--out', folder]);
-            await rehearse(folder, ['--no-browser', ...rest]);
+            await rehearse(folder, ['--no-browser']);
         } finally {
             rmSync(folder, { recursive: true, force: true });
         }
