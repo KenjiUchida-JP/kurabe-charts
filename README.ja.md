@@ -29,7 +29,7 @@
 pnpm add @kurabe-charts/react
 ```
 
-**公開するまでは**、このリポジトリから 2 つのパッケージを作り、ファイルとしてアプリに追加します。Git と、[.node-version](.node-version) に書かれた版の [Node.js](https://nodejs.org/)、[package.json](package.json) の `packageManager` に書かれた版の [pnpm](https://pnpm.io/installation) が必要です。アプリ側でも pnpm 10.5.1 以降を使う手順です。npm と Yarn では確かめていません。
+**公開するまでは**、このリポジトリから 2 つのパッケージを作り、ファイルとしてアプリに追加します。Git と、[.node-version](.node-version) に書かれた版の [Node.js](https://nodejs.org/)、[package.json](package.json) の `packageManager` に書かれた版の [pnpm](https://pnpm.io/installation) が必要です。アプリ側でも pnpm 10.5.1 以降を使う手順で、npm と Yarn では確かめていません。npm や Yarn を使うアプリで `pnpm add` を実行すると 2 つ目のロックファイルができるので、pnpm で新しく作ったアプリで試してください。
 
 アプリのフォルダがある場所で次のコマンドを実行してください。アプリ、`kurabe-charts`、`kurabe-charts-tarballs` のフォルダが横に並びます。
 
@@ -166,7 +166,7 @@ export const chart = createLineChart(container, {
 
 [React の例](#3-表示された結果を確かめる)と同じグラフが表示されます。
 
-CI では、2 つのパッケージを pack したファイルを、このリポジトリの外のアプリに導入し、上の 2 つの例をそのまま実行して、このページのほかの例は型を確かめています（[CONTRIBUTING.md](CONTRIBUTING.md#check-the-packages-that-users-install)、英語）。
+CI では、2 つのパッケージを pack したファイルを、このリポジトリの外のアプリに導入し、上の React と core の例をそのまま実行して、下の各節の TypeScript の例は型を確かめています（[CONTRIBUTING.md](CONTRIBUTING.md#check-the-packages-that-users-install)、英語）。
 
 ## 対応環境
 

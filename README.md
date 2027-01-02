@@ -11,7 +11,7 @@ A TypeScript charting library for comparing values without misreading them, with
 
 ## What it draws
 
-- Line charts, bar charts and combined charts of bars and lines with up to seven series, with value axes on the left and the right, and sparklines
+- Line charts, bar charts and combined charts of bars and lines (with value axes on the left and the right), each with up to seven series, and sparklines
 - Missing values shown as gaps, never silently connected or filled in
 - A React package, and a core package that works without React
 - Mouse, touch and keyboard interaction, and values that screen readers can read
@@ -29,7 +29,7 @@ These steps add a line chart to an existing React app. The examples are written 
 pnpm add @kurabe-charts/react
 ```
 
-**Until then**, build the two packages from this repository and add them to your app as files. You need Git, [Node.js](https://nodejs.org/) at the version in [.node-version](.node-version) and [pnpm](https://pnpm.io/installation) at the version in the `packageManager` field of [package.json](package.json). These steps use pnpm 10.5.1 or later in your app too. They have not been checked with npm or Yarn.
+**Until then**, build the two packages from this repository and add them to your app as files. You need Git, [Node.js](https://nodejs.org/) at the version in [.node-version](.node-version) and [pnpm](https://pnpm.io/installation) at the version in the `packageManager` field of [package.json](package.json). These steps use pnpm 10.5.1 or later in your app too, and have not been checked with npm or Yarn. In an app that uses npm or Yarn, `pnpm add` would add a second lock file, so try the steps in a new app that you create with pnpm.
 
 Run these commands in the folder that holds the folder of your app, so that your app, `kurabe-charts` and `kurabe-charts-tarballs` stand side by side:
 
@@ -166,7 +166,7 @@ export const chart = createLineChart(container, {
 
 It draws the same chart as the [React example](#3-check-what-you-see).
 
-CI installs the packed files of both packages into apps outside this repository, runs the two examples above as written, and type-checks the other examples on this page (see [CONTRIBUTING.md](CONTRIBUTING.md#check-the-packages-that-users-install)).
+CI installs the packed files of both packages into apps outside this repository, runs the React and core examples above as written, and type-checks the TypeScript examples of the sections below (see [CONTRIBUTING.md](CONTRIBUTING.md#check-the-packages-that-users-install)).
 
 ## Supported environments
 
