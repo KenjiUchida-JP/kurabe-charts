@@ -24,7 +24,7 @@ export type DataKey = 'revenue' | 'margin' | 'gaps' | 'irregular' | 'large' | 'e
 /** Datasets with several series. */
 export type SeriesDataKey = 'regions' | 'mixed' | 'breaks' | 'decade' | 'decade-regions';
 /** Datasets drawn as bars and lines with two value axes. */
-export type ComboDataKey = 'combo-margin' | 'combo-profit' | 'combo-segments' | 'combo-dense' | 'combo-units' | 'combo-planned';
+export type ComboDataKey = 'combo-margin' | 'combo-profit' | 'combo-segments' | 'combo-dense' | 'combo-units' | 'combo-planned' | 'combo-decimals';
 /** Datasets drawn as bars. */
 export type BarDataKey = 'bar-profit' | 'bar-orders' | 'bar-plan' | 'bar-segments' | 'bar-changed' | 'bar-empty';
 export type Arrangement = 'all' | 'reversed' | 'without-first';
@@ -157,6 +157,13 @@ export class ChartPage {
     /** Shows this many calendar years up to the latest row, or all rows. */
     async chooseYears(years: 3 | 5 | null): Promise<void> {
         await this.page.locator('select[name="range"]').selectOption(years === null ? '' : String(years));
+        await this.settle();
+    }
+
+    /** Chooses the decimal places of the only or the left axis, and of the right one. `null` leaves them to the chart. */
+    async chooseDigits(left: 0 | 1 | 2 | 3 | null, right: 0 | 1 | 2 | 3 | null = null): Promise<void> {
+        await this.page.locator('select[name="digits"]').selectOption(String(left ?? ''));
+        await this.page.locator('select[name="right-digits"]').selectOption(String(right ?? ''));
         await this.settle();
     }
 

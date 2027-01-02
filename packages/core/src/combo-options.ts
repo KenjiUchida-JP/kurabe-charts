@@ -1,4 +1,4 @@
-import { assertChartOptions, invalidSetting, type TimeAxisOptions, type TimeRange, type ValueAxisOptions } from './chart-options.js';
+import { assertChartOptions, assertValueAxis, invalidSetting, type TimeAxisOptions, type TimeRange, type ValueAxisOptions } from './chart-options.js';
 import type { BarSeries } from './bar-options.js';
 import { assertBreaks, type LineSeries, type ObservationInterval } from './line-options.js';
 
@@ -54,7 +54,7 @@ export interface ComboChartOptions {
      */
     readonly showPoints?: boolean;
     /**
-     * Shows the exact values of the time under the pointer, and lets the keyboard move between the times.
+     * Shows the values of the time under the pointer, and lets the keyboard move between the times.
      * The chart can then be focused with the Tab key. Defaults to `true`.
      */
     readonly tooltip?: boolean;
@@ -69,14 +69,6 @@ export interface ComboChartOptions {
 }
 
 type Unchecked = Readonly<Record<string, unknown>>;
-
-const assertAxis = (setting: string, axis: unknown): void => {
-    if (typeof axis !== 'object' || axis === null) throw invalidSetting(setting, 'an object', axis, 'Pass { unit } for the series whose axis is "right".');
-    const { unit } = axis as Unchecked;
-    if (typeof unit !== 'string' || unit === '') {
-        throw invalidSetting(`${setting}.unit`, 'a non-empty string', unit, 'Pass the unit of the values, such as "%".');
-    }
-};
 
 /**
  * Without an interval, the places of a chart with bars are the times of the bars. A value of a line at another time
@@ -114,7 +106,9 @@ export function assertComboChartOptions(options: unknown): asserts options is Co
         if (type === 'line') assertBreaks(`${name}.breakBefore`, breakBefore);
         usesRight ||= axis === 'right';
     }
-    if (usesRight || rightValueAxis !== undefined) assertAxis('rightValueAxis', rightValueAxis);
+    if (usesRight || rightValueAxis !== undefined) {
+        assertValueAxis('rightValueAxis', rightValueAxis, 'Pass { unit } for the series whose axis is "right".');
+    }
     if (showPoints !== undefined && typeof showPoints !== 'boolean') {
         throw invalidSetting('showPoints', 'a boolean', showPoints, 'Pass true to mark every point, or omit it.');
     }

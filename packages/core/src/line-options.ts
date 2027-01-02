@@ -62,7 +62,7 @@ export interface LineChartOptions {
      */
     readonly showPoints?: boolean;
     /**
-     * Shows the exact values of the time under the pointer, and lets the keyboard move between the times.
+     * Shows the values of the time under the pointer, and lets the keyboard move between the times.
      * The chart can then be focused with the Tab key. Defaults to `true`.
      */
     readonly tooltip?: boolean;

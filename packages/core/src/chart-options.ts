@@ -4,6 +4,13 @@ import { MAX_SERIES } from './series-style.js';
 export interface ValueAxisOptions {
     /** Unit of the values, such as "million yen" or "%". */
     readonly unit: string;
+    /**
+     * Number of decimal places, from 0 to 20, for the labels of this axis and its values in the tooltip. Values are rounded
+     * half away from zero, and zeros are added to reach the number. Labels of the axis are never rounded: they get more
+     * decimal places where its steps need them. It changes only the text, not where values are drawn.
+     * Without it, the axis has as many as its steps need, and the tooltip shows every digit.
+     */
+    readonly fractionDigits?: number;
 }
 
 export interface TimeAxisOptions {
@@ -78,6 +85,15 @@ const isElement = (value: unknown): value is Element => isRecord(value) && value
 export const assertContainer = (container: unknown): void => {
     if (!isElement(container)) {
         throw invalidSetting('container', 'an Element', container, 'Check that the element exists before drawing.');
+    }
+};
+
+export const assertValueAxis = (setting: string, axis: unknown, fix: string): void => {
+    if (!isRecord(axis)) throw invalidSetting(setting, 'an object', axis, fix);
+    const { unit, fractionDigits: digits } = axis;
+    assertText(`${setting}.unit`, unit, 'Pass the unit of the values, such as "%".');
+    if (digits !== undefined && !(Number.isInteger(digits) && (digits as number) >= 0 && (digits as number) <= 20)) {
+        throw invalidSetting(`${setting}.fractionDigits`, 'a whole number from 0 to 20', digits, 'Pass the number of decimal places, or omit it.');
     }
 };
 
@@ -201,8 +217,7 @@ export const assertChartOptions = (options: unknown, { marks, intervals, interva
     }
     assertSeries(series, interval, marks);
 
-    if (!isRecord(valueAxis)) throw invalidSetting('valueAxis', 'an object', valueAxis, 'Pass { unit }.');
-    assertText('valueAxis.unit', valueAxis.unit, 'Pass the unit of the values, such as "%".');
+    assertValueAxis('valueAxis', valueAxis, 'Pass { unit }.');
     assertTimeAxis(timeAxis);
     assertTimeRange(timeRange, interval);
     assertLength('width', width);

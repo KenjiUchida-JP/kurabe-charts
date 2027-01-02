@@ -1,5 +1,6 @@
 import { scaleLinear } from 'd3-scale';
 import type { TimeAxisOptions, ValueAxisOptions } from './chart-options.js';
+import { formatValue } from './format-value.js';
 import { layoutLegend, LEGEND_ROW_HEIGHT } from './legend.js';
 import { SERIES_STYLES, type SeriesStyle, type StyleAssignment } from './series-style.js';
 import { shorten } from './shorten.js';
@@ -53,6 +54,8 @@ export interface ChartPlan<Marks> {
     /** Coordinate of the value zero. It is outside the plot when the value axis does not include zero. */
     readonly zeroY: number;
     readonly unit: string;
+    /** Decimal places of the values in the tooltip, which shows every digit without it. */
+    readonly fractionDigits: number | undefined;
     /** Unit to draw, shortened when it does not fit. */
     readonly unitLabel: string;
     /** Baseline of the unit, below the title or the legend. */
@@ -174,13 +177,42 @@ export const timeScale =
         return left * (1 - share) + right * share;
     };
 
+// `toLocaleString` が受け付ける桁数の上限。
+const MAX_FRACTION_DIGITS = 100;
+
+/** Turns a value into a coordinate. Its type names nothing of D3, because apps get the declarations without the types of D3. */
+interface LinearScale {
+    (value: number): number;
+    readonly tickFormat: (count: number) => (value: number) => string;
+}
+
+/** Places and labels of `count` equal steps of an axis. The labels have more decimal places than asked for where the steps need them. */
+export const labelTicks = (
+    scale: LinearScale,
+    values: readonly number[],
+    count: number,
+    fractionDigits: number | undefined,
+): AxisTick[] => {
+    let format: (value: number) => string = scale.tickFormat(count);
+    if (fractionDigits !== undefined) {
+        // 目盛りを丸めると、0.5 刻みの「1」のように、隣と同じ文字や、位置と違う数値になる。
+        const exponent = Number(((values[1] ?? 0) - (values[0] ?? 0)).toExponential(0).slice(2));
+        const digits = Math.max(fractionDigits, -exponent);
+        format = (value) => formatValue(value, digits > MAX_FRACTION_DIGITS ? undefined : digits);
+    }
+    return values.map((value) => ({ position: scale(value), label: format(value) }));
+};
+
 /** A value axis that includes the extent, with round values at its ends and grid lines. */
-export const planValueAxis = (extent: readonly [number, number], top: number, bottom: number): ValueAxisPlan => {
+export const planValueAxis = (
+    extent: readonly [number, number],
+    top: number,
+    bottom: number,
+    fractionDigits?: number,
+): ValueAxisPlan => {
     const count = Math.max(2, Math.floor((bottom - top) / VALUE_TICK_SPACING));
     const scale = scaleLinear(extent, [bottom, top]).nice(count);
-    const format = scale.tickFormat(count);
-    const ticks = scale.ticks(count).map((value) => ({ position: scale(value), label: format(value) }));
-    return { scale, ticks };
+    return { scale, ticks: labelTicks(scale, scale.ticks(count), count, fractionDigits) };
 };
 
 const tooSmall = (setting: 'width' | 'height', subject: string, missing: number): RangeError =>
@@ -314,6 +346,7 @@ export const planChart = <Marks>(
             timeLabel: { y: bottom + style.baseline, angle: style.angle },
             zeroY: y(0),
             unit: valueAxis.unit,
+            fractionDigits: valueAxis.fractionDigits,
             unitLabel: shorten(`(${valueAxis.unit})`, finalWidth, (text) => measureText(text, 'unit')),
             unitY: UNIT_BASELINE + addedHeight,
             hasLegend,
