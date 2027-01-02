@@ -13,7 +13,7 @@ Everyone who takes part is expected to follow the [Code of Conduct](CODE_OF_COND
 | A question about using or contributing to the library | [Open an issue](https://github.com/KenjiUchida-JP/kurabe-charts/issues/new) | Everyone |
 | A bug or an idea | [Open an issue](https://github.com/KenjiUchida-JP/kurabe-charts/issues/new) | Everyone |
 | A security vulnerability | The private form described in [SECURITY.md](SECURITY.md) | You and the maintainer |
-| A possible violation of the Code of Conduct | The private channel in [Reporting an issue](CODE_OF_CONDUCT.md#reporting-an-issue) | You and the maintainer |
+| A possible violation of the Code of Conduct | The same private form, with a title that starts with `[Conduct]`. Read [Reporting an issue](CODE_OF_CONDUCT.md#reporting-an-issue) first | You and the maintainer |
 
 ## Before you start
 

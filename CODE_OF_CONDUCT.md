@@ -64,11 +64,17 @@ Tensions can occur between community members even when they are trying their bes
 
 When an incident does occur, it is important to report it promptly. Do not report a possible violation in a public issue, pull request or comment.
 
-**Pending: the private channel for these reports has not been decided. This document must not be merged until this paragraph names that channel.**
+Send it with the [private report form](https://github.com/KenjiUchida-JP/kurabe-charts/security/advisories/new), and begin the title with `[Conduct]`. The form is made for security vulnerabilities, and the project also uses it for conduct. Before you send a report, know how GitHub handles it:
+
+- You need a GitHub account. The project has no other private channel.
+- GitHub treats the report as a proposed security advisory, which is private. It automatically adds you to the advisory as a collaborator and as a credited user.
+- The maintainer never publishes an advisory made from a conduct report, and does not add anyone else to it without your agreement. GitHub shows accepted credits to the public only when an advisory is published, and you can also decline the credit.
+
+The form asks about vulnerabilities. Leave out what does not apply, or write "not applicable" where the form requires an answer.
 
 In your report, include what happened, when and where, and links or screenshots if you have them. Remove private information that the report does not need. You can write in English or Japanese.
 
-This channel is only for conduct. Ask questions in an [issue](https://github.com/KenjiUchida-JP/kurabe-charts/issues), and report security vulnerabilities as described in [SECURITY.md](SECURITY.md).
+Do not use the form for questions. Ask them in an [issue](https://github.com/KenjiUchida-JP/kurabe-charts/issues). To report a security vulnerability, follow [SECURITY.md](SECURITY.md).
 
 ## How reports are handled
 
