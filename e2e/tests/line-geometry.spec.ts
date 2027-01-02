@@ -31,8 +31,8 @@ const expectReadable = (inspection: Inspection, key: DataKey, width: ContainerWi
     const { drawing, available, texts, plot, stretches, isolated } = inspection;
     const drawn = stretches.flat();
 
-    expect(drawing.role).toBe('img');
-    expect(drawing.label).toBe(`${name} (${unit})${key === 'empty' ? ': no data' : ''}`);
+    expect(drawing.role).toBe(key === 'empty' ? 'img' : 'slider');
+    expect(drawing.label).toContain(`Line chart of ${name} (${unit}), ${key === 'empty' ? 'no data' : '202'}`);
     // The labels of large values need more room than 160 px, and the chart then becomes wider than its container.
     if (key === 'large' && width === 160) expect(drawing.width).toBeGreaterThan(available);
     else expect(drawing.width).toBe(available);

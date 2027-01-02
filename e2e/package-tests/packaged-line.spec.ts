@@ -23,8 +23,8 @@ for (const app of apps) {
             const inspection = await chart.inspect();
             const { x, y } = readScales(inspection);
 
-            expect(inspection.drawing.role).toBe('img');
-            expect(inspection.drawing.label).toBe('Revenue (million yen)');
+            expect(inspection.drawing.role).toBe('slider');
+            expect(inspection.drawing.label).toBe('Line chart of Revenue (million yen), 2025-01 to 2025-03');
             expect(inspection.texts.map(({ text }) => text)).toContain('(million yen)');
             expect(inspection.stretches).toHaveLength(1);
             expect(inspection.isolated).toEqual([]);

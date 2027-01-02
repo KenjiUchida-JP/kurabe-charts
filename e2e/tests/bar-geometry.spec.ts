@@ -172,7 +172,7 @@ for (const variant of variants) {
                             (width === 160 && key === 'bar-segments') || ((width === 160 || width === 320) && key === 'bar-changed' && orientation === 'horizontal');
                         if (needsMore) expect(inspection.drawing.width).toBeGreaterThan(inspection.available);
                         else expect(inspection.drawing.width).toBe(inspection.available);
-                        expect(inspection.drawing.label).toBe(`${names.join(', ')} (${expected.unit})`);
+                        expect(inspection.drawing.label).toContain(`Bar chart of ${names.join(', ')} (${expected.unit}), 20`);
                         expectTextsApart(inspection);
                         expectBarsInPlace(inspection, drawn, expected);
                         expect(drawn.extent.left).toBeGreaterThanOrEqual((inspection.plot?.left ?? NaN) - EDGE_ROUNDING);
@@ -220,7 +220,7 @@ for (const variant of variants) {
         await chart.open(variant);
         for (const key of ['bar-plan', 'revenue', 'bar-orders', 'mixed', 'bar-empty'] as const) await chart.chooseData(key);
         await expect(chart.svg).toHaveCount(1);
-        expect((await chart.inspect()).drawing.label).toBe('Nothing observed (%): no data');
+        expect((await chart.inspect()).drawing.label).toBe('Bar chart of Nothing observed (%), no data');
     });
 }
 

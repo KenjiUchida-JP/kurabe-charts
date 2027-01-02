@@ -23,6 +23,8 @@ export interface ChartSize {
     readonly canWiden?: boolean;
 }
 
+export type Ends = readonly [first: string | undefined, last: string | undefined];
+
 interface Plot {
     readonly left: number;
     readonly right: number;
@@ -63,6 +65,8 @@ export interface ChartPlan<Marks> {
     /** Whether the names are the entries of a legend. A single series has its name as the title instead. */
     readonly hasLegend: boolean;
     readonly series: readonly (SeriesPlan & Marks)[];
+    /** The first and the last place of the time axis, as the tooltip writes them. They are equal when there is only one. */
+    readonly period: Ends;
     /** Text that replaces the plot when there is no value to draw. */
     readonly emptyMessage?: string;
 }
@@ -94,6 +98,7 @@ export interface PlotRules<Marks> {
     /** Whether each series has a value. */
     readonly hasValue: readonly boolean[];
     readonly planValues: (top: number, bottom: number) => ValueAxisPlan;
+    readonly period: Ends;
     /** Length of the time axis, in the unit of the positions. At length zero, everything is in the middle. */
     readonly timeLength: number;
     /** Lists ways to label the time axis, from the most to the least preferred. */
@@ -157,16 +162,20 @@ const SLANTED_LABELS: TimeLabelStyle = {
     spacing: () => LINE_HEIGHT / SLANT,
 };
 
-/** Uses the shortest ISO 8601 form that still tells every tick apart. */
-export const formatTimes = (times: readonly Date[]): string[] => {
-    const texts = times.map((time) => time.toISOString());
-    const endsWith = (suffix: string) => texts.every((text) => text.endsWith(suffix));
+const MINUTE = 60_000;
+const DAY = 1440 * MINUTE;
 
-    if (endsWith('-01-01T00:00:00.000Z')) return texts.map((text) => text.slice(0, -20));
-    if (endsWith('-01T00:00:00.000Z')) return texts.map((text) => text.slice(0, -17));
-    if (endsWith('T00:00:00.000Z')) return texts.map((text) => text.slice(0, -14));
-    if (endsWith(':00.000Z')) return texts.map((text) => text.slice(0, -8).replace('T', ' '));
-    return texts;
+/** Uses the shortest ISO 8601 form that still tells all of `among` apart, which are the written times unless given. */
+export const formatTimes = (times: readonly Date[], among = times): string[] => {
+    // 10 万点でも速く調べられるように、文字にせずに数値で比べる。
+    const areWhole = (unit: number) => among.every((time) => time.getTime() % unit === 0);
+    if (!areWhole(MINUTE)) return times.map((time) => time.toISOString());
+    let cut = 8;
+    if (areWhole(DAY)) {
+        cut = 14;
+        if (among.every((time) => time.getUTCDate() === 1)) cut = among.every((time) => time.getUTCMonth() === 0) ? 20 : 17;
+    }
+    return times.map((time) => time.toISOString().slice(0, -cut).replace('T', ' '));
 };
 
 /** Turns a position on the time axis into a coordinate. */
@@ -350,6 +359,7 @@ export const planChart = <Marks>(
             unitLabel: shorten(`(${valueAxis.unit})`, finalWidth, (text) => measureText(text, 'unit')),
             unitY: UNIT_BASELINE + addedHeight,
             hasLegend,
+            period: rules.period,
             series: series.map(({ id, name, color }, index) => {
                 const item = legend?.items[index];
                 const defaults = SERIES_STYLES[styles.get(id) ?? index] as SeriesStyle;

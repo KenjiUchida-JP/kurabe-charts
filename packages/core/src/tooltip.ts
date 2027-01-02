@@ -152,11 +152,13 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
         return created;
     };
 
-    const contentOf = ({ plan }: Drawing, stops: Stops, highlight: SVGElement): Element[] => {
+    /** The content of the box, and the same as a text. */
+    const contentOf = ({ plan }: Drawing, stops: Stops, highlight: SVGElement) => {
         const header = element('div', stops.label(index));
         header.setAttribute('data-place', '');
         header.style.gridColumn = '1 / -1';
         header.style.fontWeight = '600';
+        const values = [stops.label(index)];
         const rows = plan.series.flatMap((series, item) => {
             const { value, mark } = stops.read(item, index);
             const sample = draw('svg', { width: series.textX, height: 12, 'aria-hidden': 'true' });
@@ -180,10 +182,17 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
             } else {
                 cell.textContent = value === null ? 'missing' : 'not observed';
             }
+            values.push(`${series.name}: ${cell.textContent}`);
             if (mark) highlight.append(draw('circle', { cx: mark.x, cy: mark.y, r: 7, 'data-selected-of': series.id }));
             return [sample, name, cell];
         });
-        return [header, ...rows];
+        return { content: [header, ...rows], text: values.join('; ') };
+    };
+
+    /** Tells assistive technology the values of the selected place, and where it is from 0 to 100, as the value of a slider. */
+    const announce = (text = 'No time selected', position = 100): void => {
+        svg.setAttribute('aria-valuenow', String(position));
+        svg.setAttribute('aria-valuetext', text);
     };
 
     /** A band behind the bars of a period, and a line through a time without bars. */
@@ -203,6 +212,7 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
         marks?.remove();
         box = marks = undefined;
         unseen = false;
+        announce();
         if (frame !== undefined) view?.cancelAnimationFrame(frame);
         frame = undefined;
         listen(document, documentHandlers, 'removeEventListener', true);
@@ -237,15 +247,16 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
         svg.append(marks);
         // 滑らかなスクロールの途中では場所が見えないので、すぐに移動する。
         if (reveal) marks.firstElementChild?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
-        if (!isSeen(drawing, stops)) {
-            close();
-            unseen = reveal;
-            return;
-        }
-        unseen = false;
-        box ??= open();
-        box.replaceChildren(...contentOf(drawing, stops, marks));
-        place(box, drawing, stops);
+        const { content, text } = contentOf(drawing, stops, marks);
+        const isShown = isSeen(drawing, stops);
+        if (isShown) {
+            box ??= open();
+            box.replaceChildren(...content);
+            place(box, drawing, stops);
+        } else close();
+        unseen = !isShown && reveal;
+        // キーボードで選んだ場所は、画面の外にあっても読めるようにする。
+        if (isShown || reveal) announce(text, (index / (stops.count - 1)) * 100 || 0);
     };
 
     const reposition = (): void => {
@@ -349,9 +360,11 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
             close();
             drawing = next;
             found = undefined;
+            // スクリーンリーダーは、スライダーにフォーカスがある間、矢印キーを横取りせずにグラフへ渡す。
+            svg.setAttribute('role', next ? 'slider' : 'img');
             if (!next) {
                 listen(svg, chartHandlers, 'removeEventListener');
-                svg.removeAttribute('tabindex');
+                for (const name of ['tabindex', 'aria-valuenow', 'aria-valuetext']) svg.removeAttribute(name);
                 svg.style.touchAction = '';
                 return;
             }

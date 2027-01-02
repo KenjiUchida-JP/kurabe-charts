@@ -1,5 +1,5 @@
 import { scaleLinear } from 'd3-scale';
-import { listPeriodLabels, minBarPlotWidth, periodsOf, periodStops, placeBars, type Bar } from './bar-plan.js';
+import { listPeriodLabels, minBarPlotWidth, periodEnds, periodsOf, periodStops, placeBars, type Bar } from './bar-plan.js';
 import {
     labelTicks,
     planChart,
@@ -157,6 +157,7 @@ export const planComboChart = (
         legendSides: series.map(({ axis }) => axis),
         hasValue,
         planValues,
+        period: periods ? periodEnds(periods) : observed.ends,
         timeLength,
         listTimeLabels: () => (periods ? listPeriodLabels(periods) : listTimeLabels(observed)),
         minPlotWidth: periods ? minBarPlotWidth(periodCount, barSeries.length) : 0,

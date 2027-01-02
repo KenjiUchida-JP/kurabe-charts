@@ -309,7 +309,7 @@ test.describe('the tooltip shows only a place of the plot that can be seen', () 
         });
         await chart.settle();
 
-        await page.locator('#chart svg[role="img"]').evaluate((svg: SVGSVGElement) => {
+        await page.locator('#chart svg[aria-label]').evaluate((svg: SVGSVGElement) => {
             svg.focus({ preventScroll: true });
         });
 

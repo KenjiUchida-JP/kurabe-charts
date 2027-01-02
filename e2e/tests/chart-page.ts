@@ -128,7 +128,7 @@ export class ChartPage {
 
     constructor(readonly page: Page) {
         // The tooltip has small drawings of its own.
-        this.svg = page.locator('#chart svg[role="img"]');
+        this.svg = page.locator('#chart svg[aria-label]');
     }
 
     async open(variant: { readonly path: string }): Promise<void> {

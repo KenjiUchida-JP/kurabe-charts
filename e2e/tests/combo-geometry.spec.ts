@@ -243,7 +243,7 @@ for (const variant of variants) {
                         await chart.setContainerWidth(width);
                         const inspection = await chart.inspect();
 
-                        expect(inspection.drawing.label).toBe(names.join(', '));
+                        expect(inspection.drawing.label).toContain(`Combined chart of ${names.join(', ')}, 20`);
                         expectTextsApart(inspection, { allowShortened: width === 160 });
                         expectValuesInPlace(inspection, await inspectCombo(chart), expected);
                     });
@@ -308,6 +308,6 @@ for (const variant of variants) {
         await chart.open(variant);
         for (const key of ['combo-margin', 'revenue', 'combo-units', 'bar-orders', 'combo-planned'] as const) await chart.chooseData(key);
         await expect(chart.svg).toHaveCount(1);
-        expect((await chart.inspect()).drawing.label).toBe('Plan (left axis, million yen, no data), Rate (right axis, %)');
+        expect((await chart.inspect()).drawing.label).toContain('Combined chart of Plan (left axis, million yen, no data), Rate (right axis, %), 20');
     });
 }

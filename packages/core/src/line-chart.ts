@@ -50,6 +50,7 @@ export const drawLineSample = (draw: Draw, style: SeriesStyle, x: number, middle
 ];
 
 const LINE_CHART: ChartKind<LineChartOptions, LinePlan> = {
+    name: 'Line chart',
     assertOptions: assertLineChartOptions,
     plan: planLineChart,
     stops: lineStops,

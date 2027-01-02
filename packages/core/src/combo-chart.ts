@@ -26,15 +26,15 @@ const valueEndOf = ({ y, height }: Bar, zeroY: number): number => (y < zeroY - 0
 
 // 凡例と同じく、系列ごとに軸を示す。
 const describeCombo = ({ series, unit, rightUnit, emptyMessage }: ComboPlan): string => {
-    const isEmpty = emptyMessage !== undefined;
     const names = series.map(({ name, axis, hasValue }) => {
-        const noData = hasValue || isEmpty ? '' : ', no data';
+        const noData = hasValue || emptyMessage !== undefined ? '' : ', no data';
         return `${name} (${axis} axis, ${axis === 'left' ? unit : rightUnit}${noData})`;
     });
-    return `${names.join(', ')}${isEmpty ? ': no data' : ''}`;
+    return names.join(', ');
 };
 
 const COMBO_CHART: ChartKind<ComboChartOptions, ComboPlan> = {
+    name: 'Combined chart',
     assertOptions: assertComboChartOptions,
     plan: planComboChart,
     stops: comboStops,

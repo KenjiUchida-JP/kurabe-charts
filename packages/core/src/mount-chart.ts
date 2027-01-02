@@ -55,6 +55,8 @@ interface MountOptions {
 
 /** What a kind of chart does on its own. */
 export interface ChartKind<Options, Plan extends ChartPlan<unknown>> {
+    /** The first words of the summary for readers who cannot see the chart, such as "Line chart". */
+    readonly name: string;
     readonly assertOptions: (options: Options) => void;
     readonly plan: (options: Options, size: ChartSize, measureText: MeasureText, styles: StyleAssignment) => Plan;
     readonly drawMarks: (draw: Draw, plan: Plan) => SVGElement[];
@@ -62,7 +64,7 @@ export interface ChartKind<Options, Plan extends ChartPlan<unknown>> {
     readonly stops: (options: Options, plan: Plan) => Stops;
     /** Draws what stands above the plot besides the names and the unit, also in the empty state. */
     readonly drawHeadings?: (draw: Draw, plan: Plan) => SVGElement[];
-    /** Says what the chart shows to readers who cannot see it. By default, the names of the series and the unit. */
+    /** Lists the series in the summary. By default, their names and the unit. */
     readonly describe?: (plan: Plan) => string;
     /** Draws how a series looks at the start of its entry in the legend. */
     readonly drawSample: (draw: Draw, style: SeriesStyle, x: number, middle: number, series: Plan['series'][number]) => SVGElement[];
@@ -129,11 +131,16 @@ const drawPlan = <Options, Plan extends ChartPlan<unknown>>(
     ];
 };
 
-/** Names every series, its unit, and what has no data, for readers who cannot see the drawing. */
-const describePlan = ({ series, unit, emptyMessage }: ChartPlan<unknown>): string => {
-    const isEmpty = emptyMessage !== undefined;
-    const names = series.map(({ name, hasValue }) => (hasValue || isEmpty ? name : `${name} (no data)`));
-    return `${names.join(', ')} (${unit})${isEmpty ? ': no data' : ''}`;
+const describeSeries = ({ series, unit, emptyMessage }: ChartPlan<unknown>): string => {
+    const names = series.map(({ name, hasValue }) => (hasValue || emptyMessage !== undefined ? name : `${name} (no data)`));
+    return `${names.join(', ')} (${unit})`;
+};
+
+/** Says which chart, series and period are shown, for readers who cannot see the drawing. */
+const summarize = <Plan extends ChartPlan<unknown>>(plan: Plan, name: string, describe: (plan: Plan) => string): string => {
+    const [first, last] = plan.period;
+    const period = first === last ? first : `${String(first)} to ${String(last)}`;
+    return `${name} of ${describe(plan)}, ${String(plan.emptyMessage === undefined ? period : 'no data')}`;
 };
 
 /** Draws a chart inside the container, and redraws it when the container changes its width, until it is destroyed. */
@@ -145,7 +152,7 @@ export const mountChart = <Options extends MountOptions, Plan extends ChartPlan<
     assertContainer(container);
     const document = container.ownerDocument;
     const drawElement = drawIn(document);
-    const svg = drawElement('svg', { role: 'img', 'font-size': LABEL_FONT_SIZE });
+    const svg = drawElement('svg', { 'font-size': LABEL_FONT_SIZE });
     svg.style.display = 'block';
     let destroyed = false;
     let current = options;
@@ -205,7 +212,7 @@ export const mountChart = <Options extends MountOptions, Plan extends ChartPlan<
 
         svg.setAttribute('width', String(plan.width));
         svg.setAttribute('height', String(size.height));
-        svg.setAttribute('aria-label', (kind.describe ?? describePlan)(plan));
+        svg.setAttribute('aria-label', summarize(plan, kind.name, kind.describe ?? describeSeries));
         svg.replaceChildren(...drawPlan(drawElement, plan, kind));
         const hasTooltip = next.tooltip !== false && plan.emptyMessage === undefined;
         tooltip.connect(hasTooltip ? { plan, stops: () => kind.stops(visible, plan) } : undefined);
