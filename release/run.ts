@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { integrityOf } from '../package-check/isolation.ts';
 import { startLocalRegistry } from './local-registry.ts';
-import { judge, npmRegistry, publishArguments, readRegistry, type Verdict } from './registry.ts';
+import { commandLine, judge, npmRegistry, publishArguments, readRegistry, type Verdict } from './registry.ts';
 import { checkSource, repository } from './source.ts';
 
 // Guards the release of both packages. It never publishes to npm: it says whether the maintainer may, and prints the command.
@@ -88,7 +88,7 @@ const integrityIn = (folder: string): Record<Key, string> => ({
     react: integrityOf(readFileSync(join(folder, 'react.tgz'))),
 });
 
-const readApproval = async (folder: string): Promise<Approval> => {
+const readApproval = (folder: string): Approval => {
     const path = join(folder, 'approval.json');
     if (!existsSync(path)) throw new Refusal(`${folder} was not made by "prepare".`);
     const approval = JSON.parse(readFileSync(path, 'utf8')) as Approval;
@@ -96,9 +96,11 @@ const readApproval = async (folder: string): Promise<Approval> => {
     if (integrity.core !== approval.integrity.core || integrity.react !== approval.integrity.react) {
         throw new Refusal(`The files in ${folder} are not the ones that were approved.`);
     }
-    const { commit } = await checkTaggedCommit(approval.tag);
-    if (commit !== approval.commit) throw new Refusal(`The tag ${approval.tag} names another commit than when the files were approved.`);
     return approval;
+};
+
+const checkStillApproved = async ({ tag, commit }: Approval): Promise<void> => {
+    if ((await checkTaggedCommit(tag)).commit !== commit) throw new Refusal(`The tag ${tag} names another commit than when the files were approved.`);
 };
 
 const ask = async (registry: string, version: string, integrity: Record<Key, string>): Promise<Verdict> => {
@@ -135,28 +137,31 @@ const prepare = async (tag: string, out: string): Promise<void> => {
 
     const approval: Approval = { tag, version: tag.slice(1), commit, pullRequest, integrity: integrityIn(out) };
     writeFileSync(join(out, 'approval.json'), `${JSON.stringify(approval, null, 4)}\n`);
-    console.log(`\nEvery check passed. Nothing was published. Next: pnpm npm-release status ${out}`);
+    console.log(`\nEvery check passed. Nothing was published. Next: ${commandLine('pnpm', ['npm-release', 'status', out])}`);
 };
 
 const status = async (folder: string): Promise<void> => {
-    const { version, integrity } = await readApproval(folder);
-    const { step, reason } = await ask(npmRegistry, version, integrity);
+    const approval = readApproval(folder);
+    const { step, reason } = await ask(npmRegistry, approval.version, approval.integrity);
     console.log(`\n${reason}`);
     if (step === 'stop') throw new Refusal('Do not publish. docs/RELEASE.md says what to do.');
     if (step === 'complete') {
-        console.log(`Next: pnpm npm-release verify ${folder}`);
+        console.log(`Next: ${commandLine('pnpm', ['npm-release', 'verify', folder])}`);
         return;
     }
+    await checkStillApproved(approval);
     const key = step === 'publish-core' ? 'core' : 'react';
-    console.log(`Next, publish ${names[key]} with this command, and then ask for the status again:\n\n  npm ${publishArguments(join(folder, `${key}.tgz`), npmRegistry).join(' ')}`);
+    console.log(`Next, publish ${names[key]} with this command, and then ask for the status again:\n\n  ${commandLine('npm', publishArguments(join(folder, `${key}.tgz`), npmRegistry))}`);
 };
 
 const installFrom = (registry: string, folder: string, options: readonly string[]): Promise<Output> =>
     run('node', ['package-check/run.ts', '--registry', registry, '--tarballs', folder, ...options]);
 
 const verify = async (folder: string, options: readonly string[]): Promise<void> => {
-    const { version, integrity } = await readApproval(folder);
-    const { step, reason } = await ask(npmRegistry, version, integrity);
+    const approval = readApproval(folder);
+    // The examples come from the README of this checkout, so it must be the one of the release.
+    await checkStillApproved(approval);
+    const { step, reason } = await ask(npmRegistry, approval.version, approval.integrity);
     if (step !== 'complete') throw new Refusal(`The release is not complete. ${reason}`);
     if ((await installFrom(npmRegistry, folder, options)).status !== 0) throw new Refusal('The packages from npm failed the checks.');
 };
@@ -215,7 +220,7 @@ const main = async (): Promise<void> => {
         const folder = mkdtempSync(join(tmpdir(), 'kurabe-release-'));
         try {
             await must('The packed files', 'node', ['package-check/run.ts', '--no-browser', '--out', folder]);
-            await rehearse(folder, rest);
+            await rehearse(folder, ['--no-browser', ...rest]);
         } finally {
             rmSync(folder, { recursive: true, force: true });
         }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { judge, publishArguments, readRegistry, type VersionState } from './registry.ts';
+import { commandLine, judge, publishArguments, readRegistry, type VersionState } from './registry.ts';
 
 const version = '0.1.0';
 const ours = 'sha512-ours';
@@ -85,5 +85,14 @@ describe('publishArguments', () => {
             'https://registry.npmjs.org/',
             '--@kurabe-charts:registry=https://registry.npmjs.org/',
         ]);
+    });
+});
+
+describe('commandLine', () => {
+    it('can be pasted into a shell as it is', () => {
+        expect(commandLine('npm', ['publish', '/out/core.tgz', '--@kurabe-charts:registry=https://registry.npmjs.org/'])).toBe(
+            'npm publish /out/core.tgz --@kurabe-charts:registry=https://registry.npmjs.org/',
+        );
+        expect(commandLine('npm', ['publish', "/my files/it's/$(x).tgz"])).toBe(String.raw`npm publish '/my files/it'\''s/$(x).tgz'`);
     });
 });

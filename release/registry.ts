@@ -93,3 +93,7 @@ export const publishArguments = (file: string, registry: string): string[] => [
     // A registry that is set for the scope in an .npmrc wins over --registry.
     `--@kurabe-charts:registry=${registry}`,
 ];
+
+/** Writes a command so that a shell reads the same arguments when it is pasted. */
+export const commandLine = (command: string, args: readonly string[]): string =>
+    [command, ...args].map((part) => (/^[\w@%+=:,./-]+$/.test(part) ? part : `'${part.replaceAll("'", String.raw`'\''`)}'`)).join(' ');

@@ -15,7 +15,17 @@ interface Pull {
 }
 interface CheckRuns {
     readonly total_count: number;
-    readonly check_runs: readonly { readonly name: string; readonly conclusion: string | null; readonly app: { readonly id: number } | null }[];
+    readonly check_runs: readonly {
+        readonly id: number;
+        readonly name: string;
+        readonly conclusion: string | null;
+        readonly app: { readonly id: number } | null;
+        readonly check_suite: { readonly id: number };
+    }[];
+}
+interface WorkflowRuns {
+    readonly total_count: number;
+    readonly workflow_runs: readonly { readonly check_suite_id: number }[];
 }
 
 export interface Source {
@@ -71,12 +81,19 @@ export const checkSource = async (tag: string, commit: string, get: (path: strin
     });
 
     await attempt('The required checks', async () => {
+        // The same commit is the tip of develop, where the scheduled workflows run checks of the same names. Only the runs for a pull request count.
+        const workflows = (await get(`actions/runs?head_sha=${head.sha}&event=pull_request&per_page=100`)) as WorkflowRuns;
+        const suites = new Set(workflows.workflow_runs.map(({ check_suite_id: suite }) => suite));
         const { total_count: total, check_runs: runs } = (await get(`commits/${head.sha}/check-runs?per_page=100`)) as CheckRuns;
-        if (total > runs.length) problems.push('Not every check of the release pull request was listed.');
+        if (total > runs.length || workflows.total_count > workflows.workflow_runs.length) {
+            problems.push('Not every check of the release pull request was listed.');
+        }
         for (const name of REQUIRED_CHECKS) {
-            const found = runs.filter((run) => run.name === name && run.app?.id === GITHUB_ACTIONS);
-            if (found.length === 0) problems.push(`The required check "${name}" did not run on ${head.sha}.`);
-            else if (found.some(({ conclusion }) => conclusion !== 'success')) problems.push(`The required check "${name}" did not succeed on ${head.sha}.`);
+            const [newest] = runs
+                .filter((run) => run.name === name && run.app?.id === GITHUB_ACTIONS && suites.has(run.check_suite.id))
+                .sort((a, b) => b.id - a.id);
+            if (newest === undefined) problems.push(`The required check "${name}" did not run on ${head.sha}.`);
+            else if (newest.conclusion !== 'success') problems.push(`The required check "${name}" did not succeed on ${head.sha}.`);
         }
     });
     return { problems, pullRequest: number };

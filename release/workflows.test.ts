@@ -21,10 +21,11 @@ describe.each(readdirSync(folder))('the workflow %s', (name) => {
     });
 
     it('uses no secret', () => {
-        expect(code).not.toMatch(/\bsecrets\s*[.[:]|NODE_AUTH_TOKEN|NPM_TOKEN/);
+        // `security secrets` is the scan for secrets.
+        expect(code.replaceAll('.harness/scripts/security secrets', '')).not.toMatch(/\bsecrets\b|NODE_AUTH_TOKEN|NPM_TOKEN/i);
     });
 
     it('does not publish', () => {
-        expect(code).not.toMatch(/\b(?:npm|pnpm|yarn)\b.*\b(?:publish|stage)\b/);
+        expect(code).not.toMatch(/\b(?:publish|stage)\b/);
     });
 });

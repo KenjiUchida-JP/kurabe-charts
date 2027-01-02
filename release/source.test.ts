@@ -4,7 +4,16 @@ import { checkSource } from './source.ts';
 const commit = 'c'.repeat(40);
 const head = 'd'.repeat(40);
 
-const run = (name: string, conclusion: string | null = 'success', app = 15368) => ({ name, conclusion, app: { id: app } });
+const PULL_REQUEST_SUITE = 50;
+const SCHEDULE_SUITE = 60;
+let lastId = 0;
+const run = (name: string, conclusion: string | null = 'success', app = 15368, suite = PULL_REQUEST_SUITE) => ({
+    id: (lastId += 1),
+    name,
+    conclusion,
+    app: { id: app },
+    check_suite: { id: suite },
+});
 
 const pull = (change: Record<string, unknown> = {}) => ({
     number: 7,
@@ -22,6 +31,7 @@ const answers = (): Record<string, unknown> => ({
     [`commits/${commit}/pulls`]: [pull()],
     [`git/commits/${commit}`]: { tree: { sha: 'tree' } },
     [`git/commits/${head}`]: { tree: { sha: 'tree' } },
+    [`actions/runs?head_sha=${head}&event=pull_request&per_page=100`]: { total_count: 1, workflow_runs: [{ check_suite_id: PULL_REQUEST_SUITE }] },
     [`commits/${head}/check-runs?per_page=100`]: { total_count: 2, check_runs: [run('check'), run('inspect')] },
 });
 
@@ -46,6 +56,26 @@ describe('checkSource', () => {
     });
 
     it.each([
+        ['a scheduled run of the same name failed', [run('inspect', 'failure', 15368, SCHEDULE_SUITE), run('check'), run('inspect')]],
+        ['an older run of the pull request was cancelled', [run('check', 'cancelled'), run('check'), run('inspect')]],
+    ])('accepts the release when %s', async (_name, runs) => {
+        const result = await check({ [`commits/${head}/check-runs?per_page=100`]: { total_count: runs.length, check_runs: runs.toReversed() } });
+
+        expect(result.problems).toEqual([]);
+    });
+
+    it.each([
+        [
+            'only a scheduled run succeeded',
+            { [`commits/${head}/check-runs?per_page=100`]: { total_count: 2, check_runs: [run('check'), run('inspect', 'success', 15368, SCHEDULE_SUITE)] } },
+            /inspect/,
+        ],
+        [
+            'the newest run of a required check failed',
+            { [`commits/${head}/check-runs?per_page=100`]: { total_count: 3, check_runs: [run('check'), run('inspect'), run('inspect', 'failure')] } },
+            /inspect/,
+        ],
+        ['not every workflow run was listed', { [`actions/runs?head_sha=${head}&event=pull_request&per_page=100`]: { total_count: 2, workflow_runs: [{ check_suite_id: PULL_REQUEST_SUITE }] } }, /listed/],
         ['GitHub has no such tag', { 'git/ref/tags/v0.1.0': undefined }, /tag/],
         ['the commit is not on main', { [`compare/${commit}...main`]: { status: 'diverged' } }, /not on main/],
         ['the commit is newer than main', { [`compare/${commit}...main`]: { status: 'behind' } }, /not on main/],
