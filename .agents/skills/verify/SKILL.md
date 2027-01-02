@@ -251,7 +251,7 @@ playground で、次の操作の結果をブラウザで確かめる。単体テ
 - 「Data」で「Bars」から始まるデータを選ぶと、棒グラフになる。0 の期間には薄い印があり、欠損の期間は空く。負の棒は 0 から下に伸びる。「Seven segments」は「Show in grayscale」でも模様と並び順で凡例と対応づけられる。
 - 「Data」で「Combined」から始まるデータを選ぶと、複合グラフになる。左右に単位が出て、凡例の系列名の後に「(left)」「(right)」が付く。両側に 0 があるときは同じ高さになる。「Show in grayscale」でも、棒に重なる線と記号を読める。
 - 「Data」で「Two series, one with breaks」を選ぶと、1 系列目の線だけが 3 か所と欠損した 11 月で切れ、8 月と 12 月の値は点になる。
-- 「Data」で「Three series over ten years」を選び、「Time range」を「Latest 3 years」、「Latest 5 years」、「Latest 3 years」と切り替えると、時間軸と値の軸が変わり、最後に最初と同じグラフへ戻る。Home キーで選べる最初の時点は、時間軸の始まりと同じになる。
+- 「Data」で「Three series over ten years」を選び、「Time range」のボタンを「3 years」、「5 years」、「3 years」の順に押すと、時間軸と値の軸が変わり、最後に最初と同じグラフへ戻る。Home キーで選べる最初の時点は、時間軸の始まりと同じになる。
 - 「Data」で「Combined: sales in 億円 and margin」を選び、「Decimal places」と「On the right axis」を変えると、左右の目盛りとツールチップの小数の桁数が別々に変わり、棒と線の高さは変わらない。「0」でも、目盛りは 0.5 刻みを表す桁数を保つ。
 - 「Remove chart」を押すと、`#chart` の中が空になる。「Show chart」で再び表示される。
 - 幅 375 px 程度で表示しても、ラベルが重ならず、端で切れない。

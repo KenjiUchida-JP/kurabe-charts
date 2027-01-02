@@ -79,7 +79,7 @@ It builds both packages from scratch, packs them, and inspects the packed files 
 
 It needs Docker, like `pnpm e2e`, and a network connection to fetch the dependencies of the apps. Do not run it at the same time as `pnpm lint`, `pnpm typecheck`, `pnpm build` or `pnpm e2e`, because they write to the same `dist` folders. Add `--no-browser` to skip the browsers, `--keep-going` to see every problem and not only the first, and `--keep` to keep the temporary folder. The packages are not published to npm, and the command never publishes them.
 
-The first code block after `<!-- example: core -->` and after `<!-- example: react -->` in `README.md` is the example that the apps run. The blocks after `<!-- example: several-series -->`, `<!-- example: breaks -->`, `<!-- example: period-buttons -->`, `<!-- example: bars -->` and `<!-- example: combo -->` are only type-checked in the core app, and the block after `<!-- example: period-buttons-react -->` in the React app. Keep the examples in `README.ja.md` the same, apart from comments.
+The first code block after `<!-- example: core -->` and after `<!-- example: react -->` in `README.md` is the example that the apps run. The blocks after `<!-- example: several-series -->`, `<!-- example: breaks -->`, `<!-- example: time-range -->`, `<!-- example: period-buttons -->`, `<!-- example: bars -->`, `<!-- example: combo -->`, `<!-- example: decimals -->` and `<!-- example: sparkline -->` are only type-checked in the core app, and the blocks after `<!-- example: period-buttons-react -->` and `<!-- example: sparkline-react -->` in the React app. Keep the examples in `README.ja.md` the same, apart from comments.
 
 ### Measure performance
 
