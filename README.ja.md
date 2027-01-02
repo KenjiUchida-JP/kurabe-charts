@@ -2,30 +2,141 @@
 
 [English](README.md)
 
-値を読み違えずに比べるための、TypeScript 製チャートライブラリです。汎用のライブラリを目標とし、財務や時系列の比較に使うグラフから作ります。
+値を読み違えずに比べるための、React の部品を備えた TypeScript 製チャートライブラリです。汎用のライブラリを目標とし、財務や時系列の比較に使うグラフから作ります。
 
-> **現在の状況:** 開発の初期段階です。core パッケージと React パッケージで、7 系列までの折れ線、棒グラフ、棒と折れ線の複合グラフと、スパークラインを表示できます。npm パッケージはまだありません。
+- **React で使う**　[導入して、最初の折れ線を表示する手順](#最初のグラフを表示する)。React 19（`react@^19.0.0`）、Vite などの bundler、新しいブラウザが必要です（[対応環境](#対応環境)）。
+- **React を使わない**　[core パッケージ](#react-を使わない場合core-パッケージ)を使います。
 
-## 対応予定の範囲
+> **現在の状況:** 開発の初期段階です。パッケージは npm で未公開なので、`pnpm add @kurabe-charts/react` はまだ使えません。このリポジトリから作ったパッケージを使う手順は、[最初のグラフを表示する](#最初のグラフを表示する)にあります。
 
-- 左右の軸を使える折れ線・棒・複合グラフと、スパークライン
+## できること
+
+- 7 系列までの折れ線、棒グラフ、棒と折れ線の複合グラフ（左右の軸を使えます）と、スパークライン
 - 欠損した値は途切れとして表示し、黙ってつないだり補ったりしない
 - React 用のパッケージと、React なしで使える core パッケージ
-- マウス、タッチ、キーボードによる操作
+- マウス、タッチ、キーボードによる操作と、スクリーンリーダーで読める値
 - 外部への通信や利用状況の収集は行わない
 
-その後、円グラフや散布図などを追加します。地図、3D グラフ、ネットワーク図は当面の対象外です。
+## 最初のグラフを表示する
 
-## 対応環境
+手元の React アプリに折れ線を 1 つ追加する手順です。例は TypeScript で書いています。
 
-- **ブラウザ**　Chrome、Edge、Firefox、Safari（PC とモバイル）の、直近 30 か月以内に公開された版に対応します。[Baseline の Widely available](https://web.dev/baseline) の Web 機能だけを使い、polyfill は含めません。それより古い版には対応しません。たとえば、長い名前の省略には `Intl.Segmenter` が必要で、Firefox では 125 以降で使えます。テストは Playwright の Chromium、Firefox、WebKit で実行しています。各社が配布するブラウザそのもの、モバイルの実機、古い版では確かめていません。
-- **React**　React 19.0.0 以降の 19 系（`react@^19.0.0`）に対応します。React が必要なのは `@kurabe-charts/react` だけで、`@kurabe-charts/core` は React なしで動きます。
-- **モジュール形式**　型定義を含む ES modules です。CommonJS 版はありません。TypeScript では、`moduleResolution` に `bundler`、`node16`、`nodenext` のいずれかを指定します。
-- **サーバーでの描画**　どちらのパッケージもサーバーで import してエラーになりませんが、グラフを描くのはブラウザだけです。core の関数にはページの要素が必要で、React の部品はサーバーでは空の `div` を出力します。そのため、サーバーが返す HTML にはグラフも値も含まれず、グラフを描くまで `div` に高さはありません。React Server Components に対応したフレームワークでの動作は確認していません。
+### 1. React パッケージを導入する
 
-## 折れ線を表示する
+**npm で公開した後は**（まだ公開していません）、次のコマンド 1 つで導入できます。core パッケージも一緒に入ります。npm や Yarn では、それぞれのパッケージ追加コマンドを使ってください。
 
-パッケージは npm で未公開です。そのため、`pnpm add @kurabe-charts/core` はまだ使えません。CI では、2 つのパッケージを pack したファイルを、このリポジトリの外のアプリに導入し、このページの最初と最後の例をそのまま実行し、残りの例は型を確かめています（[CONTRIBUTING.md](CONTRIBUTING.md#check-the-packages-that-users-install)、英語）。同じ折れ線が動くページは [playground](playground/src/main.ts) にあります。
+```sh
+pnpm add @kurabe-charts/react
+```
+
+**公開するまでは**、このリポジトリから 2 つのパッケージを作り、ファイルとしてアプリに追加します。Git と、[.node-version](.node-version) に書かれた版の [Node.js](https://nodejs.org/)、[package.json](package.json) の `packageManager` に書かれた版の [pnpm](https://pnpm.io/installation) が必要です。アプリ側でも pnpm 10.5.1 以降を使う手順です。npm と Yarn では確かめていません。
+
+アプリのフォルダがある場所で次のコマンドを実行してください。アプリ、`kurabe-charts`、`kurabe-charts-tarballs` のフォルダが横に並びます。
+
+<!-- example: pack -->
+
+```sh
+git clone https://github.com/KenjiUchida-JP/kurabe-charts.git
+cd kurabe-charts
+pnpm install --frozen-lockfile
+pnpm build:packages
+pnpm --filter "./packages/*" pack --pack-destination ../kurabe-charts-tarballs
+```
+
+React パッケージは core パッケージを版の番号で指定していますが、その版は npm にありません。core をファイルから取るように、アプリのルートフォルダの `pnpm-workspace.yaml` に次の行を追加します。ファイルがなければ作ります。すでに `overrides` がある場合は、その下に 2 行目だけを追加します。
+
+<!-- example: override -->
+
+```yaml
+overrides:
+    '@kurabe-charts/core': file:../kurabe-charts-tarballs/kurabe-charts-core-0.1.0.tgz
+```
+
+次に、アプリのフォルダで実行します。
+
+<!-- example: add-react -->
+
+```sh
+pnpm add ../kurabe-charts-tarballs/kurabe-charts-react-0.1.0.tgz
+```
+
+パスは、アプリが大きな pnpm workspace の一部ではない場合のものです。パッケージの公開後は、この override を削除して、`pnpm add @kurabe-charts/react` を実行してください。
+
+### 2. 折れ線を表示する
+
+次の部品を `src/Revenue.tsx` として保存します。データは架空のものです。
+
+<!-- example: react -->
+
+```tsx
+import { LineChart } from '@kurabe-charts/react';
+
+const series = [
+    {
+        id: 'revenue',
+        name: 'Revenue',
+        data: [
+            { time: new Date('2025-01-01'), value: 1200 },
+            { time: new Date('2025-02-01'), value: 1260 },
+            { time: new Date('2025-03-01'), value: 1230 },
+        ],
+    },
+] as const;
+
+export const Revenue = () => <LineChart series={series} valueAxis={{ unit: 'million yen' }} />;
+```
+
+次に、グラフを表示したい場所で `<Revenue />` を描画します。Vite の React と TypeScript のテンプレートで作ったような新しいアプリで試す場合は、`src/App.tsx` の中身を次の内容に置き換えます。
+
+<!-- example: render -->
+
+```tsx
+import { Revenue } from './Revenue';
+
+export default function App() {
+    return <Revenue />;
+}
+```
+
+`pnpm dev` など、いつもの方法でアプリを起動してください。JavaScript のアプリでは、ファイル名を `.jsx` にして `as const` を削除します。
+
+### 3. 表示された結果を確かめる
+
+![題名が Revenue、単位が million yen の折れ線グラフ。線は 2025-01 の 1,200 から 2025-02 の 1,260 に上がり、2025-03 の 1,230 に下がる。](e2e/screenshots/packaged-line-chromium.png)
+
+グラフには、題名の **Revenue**、単位の **(million yen)**、3 つの点を通る 1 本の線があります。各点にマウスを重ねるかタップすると、日付と値を示すツールチップが出ます。次の内容になっていれば、例のデータのとおりに表示されています。
+
+| ツールチップの日付 | ツールチップの値 | 例のデータの行 |
+| --- | --- | --- |
+| 2025-01 | Revenue 1,200 million yen | `new Date('2025-01-01')`, `value: 1200` |
+| 2025-02 | Revenue 1,260 million yen | `new Date('2025-02-01')`, `value: 1260` |
+| 2025-03 | Revenue 1,230 million yen | `new Date('2025-03-01')`, `value: 1230` |
+
+値の軸は 0 ではなく 1,200 から始まります。折れ線グラフは値の範囲を表示するためです。値は線の高さではなく、目盛りの文字から読んでください。グラフはコンテナの幅と、ページの文字の書体と色に合わせるので、画像と少し違って見えることがあります。
+
+何も表示されない場合や、エラーになる場合は、ブラウザのコンソールを確認してください。グラフのエラーは、どの設定が誤っているかを示します。
+
+### React を使わない場合（core パッケージ）
+
+core パッケージは、Vite などの bundler でビルドするページに、同じグラフを表示します。React は必要ありません。
+
+npm で公開した後は（まだ公開していません）、`pnpm add @kurabe-charts/core` で導入します。公開するまでは、[手順 1](#1-react-パッケージを導入する) のパッケージを作るコマンドを実行してから、アプリのフォルダで次を実行します。override は必要ありません。
+
+<!-- example: add-core -->
+
+```sh
+pnpm add ../kurabe-charts-tarballs/kurabe-charts-core-0.1.0.tgz
+```
+
+ページに、グラフを表示する要素を置きます。
+
+<!-- example: core-html -->
+
+```html
+<div id="chart"></div>
+```
+
+次のコードを、bundler がビルドするページのスクリプトで、要素ができた後に実行します。Vite の TypeScript テンプレートなら `src/main.ts` です。
 
 <!-- example: core -->
 
@@ -34,7 +145,7 @@ import { createLineChart } from '@kurabe-charts/core';
 
 const container = document.querySelector('#chart')!;
 
-const chart = createLineChart(container, {
+export const chart = createLineChart(container, {
     series: [
         {
             id: 'revenue',
@@ -52,6 +163,32 @@ const chart = createLineChart(container, {
 // データを差し替えるときは、新しい設定を chart.update() に渡します。
 // グラフをページから取り除くときは chart.destroy() を呼びます。
 ```
+
+[React の例](#3-表示された結果を確かめる)と同じグラフが表示されます。
+
+CI では、2 つのパッケージを pack したファイルを、このリポジトリの外のアプリに導入し、上の 2 つの例をそのまま実行して、このページのほかの例は型を確かめています（[CONTRIBUTING.md](CONTRIBUTING.md#check-the-packages-that-users-install)、英語）。
+
+## 対応環境
+
+- **ブラウザ**　Chrome、Edge、Firefox、Safari（PC とモバイル）の、直近 30 か月以内に公開された版に対応します。[Baseline の Widely available](https://web.dev/baseline) の Web 機能だけを使い、polyfill は含めません。それより古い版には対応しません。たとえば、長い名前の省略には `Intl.Segmenter` が必要で、Firefox では 125 以降で使えます。テストは Playwright の Chromium、Firefox、WebKit で実行しています。各社が配布するブラウザそのもの、モバイルの実機、古い版では確かめていません。
+- **React**　React 19.0.0 以降の 19 系（`react@^19.0.0`）に対応します。React が必要なのは `@kurabe-charts/react` だけで、`@kurabe-charts/core` は React なしで動きます。
+- **モジュール形式**　型定義を含む ES modules です。CommonJS 版はありません。TypeScript では、`moduleResolution` に `bundler`、`node16`、`nodenext` のいずれかを指定します。
+- **サーバーでの描画**　どちらのパッケージもサーバーで import してエラーになりませんが、グラフを描くのはブラウザだけです。core の関数にはページの要素が必要で、React の部品はサーバーでは空の `div` を出力します。そのため、サーバーが返す HTML にはグラフも値も含まれず、グラフを描くまで `div` に高さはありません。React Server Components に対応したフレームワークでの動作は確認していません。
+
+## 未対応の機能
+
+- **ほかの種類のグラフ**　円グラフや散布図などは、今後追加します。地図、3D グラフ、ネットワーク図は当面の対象外です。
+- **積み上げ棒**
+- **CommonJS、React 18 以前、古いブラウザ**　[対応環境](#対応環境)を参照してください。
+- **サーバーでのグラフの描画**　グラフを描くのはブラウザだけです。
+- **ドラッグによる拡大と移動、組み込みの期間ボタン**　[表示する期間は利用アプリが渡します](#表示する期間を絞る)。
+- **UTC 以外のタイムゾーン**　目盛りとツールチップは UTC で表示します。
+- **グラフが付ける言葉の翻訳**　「missing」などは英語です。
+- **データの取得と、単位や通貨の換算**　表示する値をそのまま渡してください。
+
+## 折れ線を表示する
+
+折れ線グラフは、core の `createLineChart` か React の `LineChart` で描きます。例は[最初のグラフを表示する](#最初のグラフを表示する)にあります。
 
 - 時刻のラベルは UTC で表示します。次に説明する月も UTC で判定します。`new Date('2025-01-01')` は UTC の午前 0 時です。`new Date(2025, 0, 1)` は実行環境の時間帯での午前 0 時なので、前日の位置に描かれることがあります。
 - 欠損した値は `value: null` と書きます。そこで線が切れ、0 や前の値で埋めることはありません。前後がどちらも欠損した値は点で描きます。
@@ -252,7 +389,7 @@ createComboChart(document.querySelector('#chart')!, {
 import { createSparkline } from '@kurabe-charts/core';
 
 // コンテナには、スパークラインを入れる要素（表のセルなど）を渡します。
-const sparkline = createSparkline(document.querySelector('#sales-trend')!, {
+export const sparkline = createSparkline(document.querySelector('#sales-trend')!, {
     name: 'Sales',
     unit: 'million yen',
     data: [
@@ -579,27 +716,7 @@ createComboChart(document.querySelector('#chart')!, {
 
 ## React でグラフを表示する
 
-`@kurabe-charts/react` には、利用アプリ側の React 19 が必要です。`LineChart` には `createLineChart` と、`BarChart` には `createBarChart` と、`ComboChart` には `createComboChart` と、`Sparkline` には [`createSparkline`](#スパークラインを表示する) と同じ設定を渡します。props を変えるとグラフを描き直し、部品を取り除くとグラフも取り除かれます。サーバーでは空の `div` だけを出力し、ブラウザが最初の描画の後にグラフを描きます。こちらも npm では未公開です。
-
-<!-- example: react -->
-
-```tsx
-import { LineChart } from '@kurabe-charts/react';
-
-const series = [
-    {
-        id: 'revenue',
-        name: 'Revenue',
-        data: [
-            { time: new Date('2025-01-01'), value: 1200 },
-            { time: new Date('2025-02-01'), value: 1260 },
-            { time: new Date('2025-03-01'), value: 1230 },
-        ],
-    },
-] as const;
-
-export const Revenue = () => <LineChart series={series} valueAxis={{ unit: 'million yen' }} />;
-```
+`@kurabe-charts/react` には、利用アプリ側の React 19 が必要です。`LineChart` には `createLineChart` と、`BarChart` には `createBarChart` と、`ComboChart` には `createComboChart` と、`Sparkline` には [`createSparkline`](#スパークラインを表示する) と同じ設定を渡します。props を変えるとグラフを描き直し、部品を取り除くとグラフも取り除かれます。サーバーでは空の `div` だけを出力し、ブラウザが最初の描画の後にグラフを描きます。`LineChart` の例は[最初のグラフを表示する](#最初のグラフを表示する)にあります。
 
 - パッケージの入口は `'use client'` で始まるので、React Server Components に対応したフレームワークなどのサーバーコンポーネントから、`LineChart`、`BarChart`、`ComboChart`、`Sparkline` を直接 import できます。サーバーコンポーネントが渡す props は、React がブラウザへ送れる値に限ります。プレーンなオブジェクト、配列、文字列、数値、`null`、`Date` は渡せるので、`series`、`valueAxis`、`rightValueAxis`、`timeAxis`、`timeRange`、`data`、`breakBefore` を渡せます。データベースのライブラリが返す行のようなクラスのインスタンスや、関数は渡せません。先にプレーンなオブジェクトへ変換してください。
 - `series`、`valueAxis`、`rightValueAxis`、`timeAxis`、`timeRange`、`data`、`breakBefore` は、部品の外で定義するか `useMemo` で保持します。props のどれかが新しいオブジェクトになるたびに、グラフを描き直します。
