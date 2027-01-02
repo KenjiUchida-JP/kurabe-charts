@@ -78,6 +78,52 @@ for (const variant of variants) {
             ]);
         });
 
+        test('keeps the values of the time that the keyboard selected when scrolling takes the chart away from the mouse', async ({ page }) => {
+            const chart = new ChartPage(page);
+            await chart.open(variant);
+            await chart.chooseData('combo-decimals');
+            await chart.chooseDigits(2, 1);
+            await page.addStyleTag({ content: 'body { padding-bottom: 3000px; }' });
+            const tooltip = page.locator('[data-kurabe-tooltip]');
+            const scrollTo = async (top: number) => {
+                await page.evaluate((value) => {
+                    window.scrollTo({ top: value, behavior: 'instant' });
+                }, top);
+                await chart.settle();
+            };
+
+            await tabToChart(page);
+            const before = await page.evaluate(() => window.scrollY);
+            const box = await chart.svg.boundingBox();
+            if (!box) throw new Error('The chart is not on the screen.');
+            await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+            await page.keyboard.press('Home');
+            await page.keyboard.press('ArrowRight');
+            await expect(tooltip).toHaveCount(1);
+            const text = '2025-02; Sales: 1.28 億円; Margin: 0.8 %';
+            await expect(chart.svg).toHaveAttribute('aria-valuetext', text);
+
+            await scrollTo(before + 2000);
+            await expect(tooltip).toHaveCount(0);
+            await expect(chart.svg).toHaveAttribute('aria-valuetext', text);
+
+            await scrollTo(before);
+            await expect(chart.svg).toHaveAttribute('aria-valuetext', text);
+            // The app draws the chart again while the focus stays in it.
+            await page.locator('select[name="digits"]').evaluate((select: HTMLSelectElement) => {
+                select.value = '1';
+                for (const type of ['input', 'change']) select.dispatchEvent(new Event(type, { bubbles: true }));
+            });
+            await chart.settle();
+            await expect(chart.svg).toBeFocused();
+            await expect(chart.svg).toHaveAttribute('aria-valuetext', '2025-02; Sales: 1.3 億円; Margin: 0.8 %');
+            await expect(tooltip).toHaveCount(0);
+
+            await page.keyboard.press('ArrowLeft');
+            await expect(chart.svg).toHaveAttribute('aria-valuetext', '2025-01; Sales: 1.0 億円; Margin: 1.1 %');
+            await expect(tooltip).toHaveCount(1);
+        });
+
         test('reads that a chart has no data, which cannot be focused', async ({ page }) => {
             const chart = new ChartPage(page);
             await chart.open(variant);

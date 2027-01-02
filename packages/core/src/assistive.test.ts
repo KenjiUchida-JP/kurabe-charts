@@ -41,6 +41,8 @@ describe('what assistive technology reads', () => {
         svg().dispatchEvent(new FocusEvent('focus'));
     };
     const press = (key: string) => svg().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    const mouse = (type: string, clientX: number, clientY: number, movementX = 1) =>
+        svg().dispatchEvent(new PointerEvent(type, { clientX, clientY, movementX, pointerType: 'mouse' }));
 
     beforeEach(() => {
         // happy-dom は文字幅を測れず、`:focus-visible` も判定しない。
@@ -228,6 +230,12 @@ describe('what assistive technology reads', () => {
             const moveChartTo = (top: number) =>
                 vi.spyOn(SVGElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, top, 600, 320));
 
+            beforeEach(() => {
+                // happy-dom では画面の大きさが 0 なので、どの場所も見えないことになる。
+                vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1024);
+                vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(768);
+            });
+
             it('has the new value after an update, and the keys go on from it', () => {
                 const chart = createLineChart(container, sales());
                 moveChartTo(5000);
@@ -244,7 +252,8 @@ describe('what assistive technology reads', () => {
                 expect(selected()).toBe('No time selected');
             });
 
-            it('stays when scrolling hides the tooltip, and the keys that scroll the page then belong to the page', () => {
+            /** Selects the second of three times with the keyboard, and then scrolls it out of view. */
+            const scrollAway = () => {
                 const frames: FrameRequestCallback[] = [];
                 vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => frames.push(callback));
                 const chart = createLineChart(container, sales());
@@ -257,11 +266,62 @@ describe('what assistive technology reads', () => {
                 for (const callback of frames.splice(0)) callback(0);
                 expect(tooltip()).toBeNull();
                 expect(selected()).toBe('2024-02; Sales: 120 million yen');
+                return chart;
+            };
 
+            it('stays when scrolling hides the tooltip, and the keys that scroll the page then belong to the page', () => {
+                const chart = scrollAway();
                 chart.update(sales([7, 8, 9]));
                 expect(selected()).toBe('2024-02; Sales: 8 million yen');
                 press('Home');
                 expect(selected()).toBe('2024-02; Sales: 8 million yen');
+            });
+
+            it('has the new value after an update, which does not open the tooltip again when the chart is back in view', () => {
+                const chart = scrollAway();
+                moveChartTo(0);
+                for (const value of [8, 9]) {
+                    chart.update(sales([7, value, 10]));
+                    expect(tooltip()).toBeNull();
+                    expect(svg().querySelector('[data-selected-of]')).toBeNull();
+                    expect(selected()).toBe(`2024-02; Sales: ${String(value)} million yen`);
+                }
+
+                chart.update({ ...sales(), timeRange: { end: new Date('2024-03-01'), months: 1 } });
+                expect(selected()).toBe('No time selected');
+            });
+
+            it.each([
+                ['ArrowLeft', '2024-01; Sales: 100 million yen'],
+                ['ArrowRight', '2024-03; Sales: 140 million yen'],
+            ])('moves with the first %s after scrolling hid the tooltip', (key, text) => {
+                scrollAway();
+                moveChartTo(0);
+                press(key);
+                expect(selected()).toBe(text);
+                expect(tooltip()).not.toBeNull();
+            });
+
+            it('stays when the mouse leaves the chart, or moves over the part that can be seen', () => {
+                scrollAway();
+                // Another time than the selected one, and then the names above the plot.
+                mouse('pointermove', 0, 5300);
+                expect(selected()).toBe('2024-02; Sales: 120 million yen');
+                mouse('pointermove', 0, 5001);
+                expect(selected()).toBe('2024-02; Sales: 120 million yen');
+                mouse('pointerleave', 0, 0);
+                expect(selected()).toBe('2024-02; Sales: 120 million yen');
+            });
+
+            it('lets all keys move on after the mouse moved over a chart whose selected time was never seen', () => {
+                createLineChart(container, sales());
+                moveChartTo(5000);
+                focus();
+                mouse('pointermove', 599, 5300);
+                mouse('pointerleave', 0, 0);
+                expect(selected()).toBe('2024-03; Sales: 140 million yen');
+                press('Home');
+                expect(selected()).toBe('2024-01; Sales: 100 million yen');
             });
 
             it('is gone after Escape, which is left to the page', () => {
@@ -277,11 +337,47 @@ describe('what assistive technology reads', () => {
             });
         });
 
+        it('stays when the mouse leaves the time that the keyboard selected, and only the tooltip closes', () => {
+            createLineChart(container, sales());
+            focus();
+            mouse('pointermove', 599, 150);
+            mouse('pointerleave', 700, 150);
+            expect(tooltip()).toBeNull();
+            expect(selected()).toBe('2024-03; Sales: 140 million yen');
+
+            mouse('pointermove', 599, 150);
+            expect(tooltip()).not.toBeNull();
+            mouse('pointerleave', 700, 150);
+            expect(selected()).toBe('2024-03; Sales: 140 million yen');
+        });
+
+        it('stays when the page moves under a mouse that rests, which WebKit reports as a move', () => {
+            createLineChart(container, sales());
+            focus();
+            for (const y of [150, 1]) {
+                mouse('pointermove', 0, y, 0);
+                expect(selected()).toBe('2024-03; Sales: 140 million yen');
+                expect(tooltip()).not.toBeNull();
+            }
+
+            mouse('pointerdown', 0, 150, 0);
+            expect(selected()).toBe('2024-01; Sales: 100 million yen');
+        });
+
+        it('is gone when the mouse leaves after it selected another time', () => {
+            createLineChart(container, sales());
+            focus();
+            mouse('pointermove', 0, 150);
+            expect(selected()).toBe('2024-01; Sales: 100 million yen');
+            mouse('pointerleave', 0, 700);
+            expect(selected()).toBe('No time selected');
+        });
+
         it('is gone when scrolling hides the tooltip of the pointer', () => {
             const frames: FrameRequestCallback[] = [];
             vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => frames.push(callback));
             createLineChart(container, sales());
-            svg().dispatchEvent(new PointerEvent('pointermove', { clientX: 0, clientY: 150, pointerType: 'mouse' }));
+            mouse('pointermove', 0, 150);
             expect(selected()).toBe('2024-01; Sales: 100 million yen');
 
             vi.spyOn(SVGElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 5000, 600, 320));
