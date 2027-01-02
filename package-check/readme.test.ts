@@ -84,6 +84,24 @@ describe('the examples in the READMEs', () => {
     });
 });
 
+describe('getting the packages into an app before they are published', () => {
+    const version = (directory: string): string => (JSON.parse(read(`packages/${directory}/package.json`)) as { version: string }).version;
+    const tarball = (directory: string): string => `kurabe-charts-${directory}-${version(directory)}.tgz`;
+    const readmes = ['README.md', 'README.ja.md'];
+
+    it.each(['pack', 'override', 'add-react', 'add-core', 'render', 'core-html'])('is written the same way in English and Japanese for %s', (kind) => {
+        expect(codeWithoutComments(extractExample(read('README.ja.md'), kind))).toBe(codeWithoutComments(extractExample(read('README.md'), kind)));
+    });
+
+    it.each(readmes)('names the files that are packed from the current versions in %s', (name) => {
+        const markdown = read(name);
+
+        expect(extractExample(markdown, 'override')).toContain(tarball('core'));
+        expect(extractExample(markdown, 'add-react')).toContain(tarball('react'));
+        expect(extractExample(markdown, 'add-core')).toContain(tarball('core'));
+    });
+});
+
 describe('checkStatedReactRange', () => {
     it('accepts a README that writes the range of the package', () => {
         expect(checkStatedReactRange('Needs React 19 (`react@^19.0.0`).', '^19.0.0')).toEqual([]);

@@ -2,30 +2,141 @@
 
 [日本語](README.ja.md)
 
-A TypeScript charting library for comparing values without misreading them. It aims to be general purpose, starting with charts for financial and time series comparisons.
+A TypeScript charting library for comparing values without misreading them, with components for React. It aims to be general purpose, starting with charts for financial and time series comparisons.
 
-> **Status:** Early development. The core package and the React package can draw line charts, bar charts and combined charts of bars and lines with up to seven series, and sparklines. There is no npm package yet.
+- **React:** [install it and show your first line chart](#getting-started). It needs React 19 (`react@^19.0.0`), a bundler such as Vite and a recent browser ([supported environments](#supported-environments)).
+- **Without React:** use [the core package](#without-react-the-core-package).
 
-## Planned scope
+> **Status:** Early development. The packages are not published to npm yet, so `pnpm add @kurabe-charts/react` does not work yet. [Getting started](#getting-started) shows how to use packages that you build from this repository.
 
-- Line, bar and combined charts with left and right axes, plus sparklines
+## What it draws
+
+- Line charts, bar charts and combined charts of bars and lines (with value axes on the left and the right), each with up to seven series, and sparklines
 - Missing values shown as gaps, never silently connected or filled in
 - A React package, and a core package that works without React
-- Mouse, touch and keyboard interaction
+- Mouse, touch and keyboard interaction, and values that screen readers can read
 - No network requests or usage tracking
 
-Pie charts, scatter plots and other types will follow. Maps, 3D charts and network diagrams are out of scope for now.
+## Getting started
 
-## Supported environments
+These steps add a line chart to an existing React app. The examples are written in TypeScript.
 
-- **Browsers:** Chrome, Edge, Firefox and Safari, on desktop and mobile, in versions released within the last 30 months. The library uses only web features that are [Baseline Widely available](https://web.dev/baseline) and includes no polyfills. Older versions are not supported. For example, shortening a long name needs `Intl.Segmenter`, which Firefox has had since version 125. The tests run on the Chromium, Firefox and WebKit builds of Playwright, not on the browsers that vendors ship, real mobile devices or older versions.
-- **React:** React 19.0.0 or later, below 20 (`react@^19.0.0`). Only `@kurabe-charts/react` needs it. `@kurabe-charts/core` works without React.
-- **Modules:** ES modules with type declarations. There is no CommonJS build. In TypeScript, set `moduleResolution` to `bundler`, `node16` or `nodenext`.
-- **Server rendering:** Importing either package on a server does not throw, but charts are drawn only in the browser. The functions of core need an element of a page, and the React components render an empty `div` on the server. The HTML from the server therefore has no chart and no values, and the `div` has no height until the chart is drawn. The packages have not been tested in a framework that supports React Server Components.
+### 1. Install the React package
 
-## Drawing a line chart
+**Once the packages are published to npm** (not yet), this one command will be all you need. It also installs the core package. With npm or Yarn, use their command to add a package.
 
-The packages are not published to npm yet, so `pnpm add @kurabe-charts/core` does not work yet. CI installs the packed files of both packages into apps outside this repository and runs the first and the last example on this page as written, and type-checks the others (see [CONTRIBUTING.md](CONTRIBUTING.md#check-the-packages-that-users-install)). The [playground](playground/src/main.ts) shows the same chart in a working page.
+```sh
+pnpm add @kurabe-charts/react
+```
+
+**Until then**, build the two packages from this repository and add them to your app as files. You need Git, [Node.js](https://nodejs.org/) at the version in [.node-version](.node-version) and [pnpm](https://pnpm.io/installation) at the version in the `packageManager` field of [package.json](package.json). These steps use pnpm 10.5.1 or later in your app too, and have not been checked with npm or Yarn. In an app that uses npm or Yarn, `pnpm add` would add a second lock file, so try the steps in a new app that you create with pnpm.
+
+Run these commands in the folder that holds the folder of your app, so that your app, `kurabe-charts` and `kurabe-charts-tarballs` stand side by side:
+
+<!-- example: pack -->
+
+```sh
+git clone https://github.com/KenjiUchida-JP/kurabe-charts.git
+cd kurabe-charts
+pnpm install --frozen-lockfile
+pnpm build:packages
+pnpm --filter "./packages/*" pack --pack-destination ../kurabe-charts-tarballs
+```
+
+The React package asks for the core package by its version number, which is not on npm. Tell pnpm to take it from the file: add these lines to `pnpm-workspace.yaml` in the root folder of your app. Create the file if there is none, and if it already has `overrides`, add only the second line under it.
+
+<!-- example: override -->
+
+```yaml
+overrides:
+    '@kurabe-charts/core': file:../kurabe-charts-tarballs/kurabe-charts-core-0.1.0.tgz
+```
+
+Then, in the folder of your app:
+
+<!-- example: add-react -->
+
+```sh
+pnpm add ../kurabe-charts-tarballs/kurabe-charts-react-0.1.0.tgz
+```
+
+The paths assume an app that is not part of a larger pnpm workspace. After the packages are published, remove the override and run `pnpm add @kurabe-charts/react`.
+
+### 2. Show a line chart
+
+Save this component as `src/Revenue.tsx`. Its data is made up.
+
+<!-- example: react -->
+
+```tsx
+import { LineChart } from '@kurabe-charts/react';
+
+const series = [
+    {
+        id: 'revenue',
+        name: 'Revenue',
+        data: [
+            { time: new Date('2025-01-01'), value: 1200 },
+            { time: new Date('2025-02-01'), value: 1260 },
+            { time: new Date('2025-03-01'), value: 1230 },
+        ],
+    },
+] as const;
+
+export const Revenue = () => <LineChart series={series} valueAxis={{ unit: 'million yen' }} />;
+```
+
+Then render `<Revenue />` where you want the chart. To try it in a new app, such as one made with the React and TypeScript template of Vite, replace the content of `src/App.tsx` with this:
+
+<!-- example: render -->
+
+```tsx
+import { Revenue } from './Revenue';
+
+export default function App() {
+    return <Revenue />;
+}
+```
+
+Start your app as usual, for example with `pnpm dev`. In a JavaScript app, name the files `.jsx` and delete `as const`.
+
+### 3. Check what you see
+
+![A line chart titled Revenue in million yen. The line rises from 1,200 in 2025-01 to 1,260 in 2025-02 and falls to 1,230 in 2025-03.](e2e/screenshots/packaged-line-chromium.png)
+
+The chart has the title **Revenue**, the unit **(million yen)** and one line through three points. Move the mouse over each point, or tap it, and a tooltip shows its date and value. The chart shows your data if they are these:
+
+| Date in the tooltip | Value in the tooltip | Row in the example |
+| --- | --- | --- |
+| 2025-01 | Revenue 1,200 million yen | `new Date('2025-01-01')`, `value: 1200` |
+| 2025-02 | Revenue 1,260 million yen | `new Date('2025-02-01')`, `value: 1260` |
+| 2025-03 | Revenue 1,230 million yen | `new Date('2025-03-01')`, `value: 1230` |
+
+The value axis starts at 1,200, not at zero, because a line chart shows the range of its values. Read the values from the labels, not from the height of the line. The chart takes the width of its container and the font and text color of your page, so it can look a little different from the picture.
+
+If the page stays empty or the chart shows an error, see the console of the browser. Errors of the chart say which setting is wrong.
+
+### Without React: the core package
+
+The core package draws the same charts in any page that is built with a bundler such as Vite. It does not need React.
+
+Once the packages are published to npm (not yet), install it with `pnpm add @kurabe-charts/core`. Until then, run the commands that build the packages in [step 1](#1-install-the-react-package), and then run this in the folder of your app. It needs no override.
+
+<!-- example: add-core -->
+
+```sh
+pnpm add ../kurabe-charts-tarballs/kurabe-charts-core-0.1.0.tgz
+```
+
+Put an element for the chart in your page:
+
+<!-- example: core-html -->
+
+```html
+<div id="chart"></div>
+```
+
+Then run this in a script of the page that your bundler builds, after the element, such as `src/main.ts` in the TypeScript template of Vite:
 
 <!-- example: core -->
 
@@ -34,7 +145,7 @@ import { createLineChart } from '@kurabe-charts/core';
 
 const container = document.querySelector('#chart')!;
 
-const chart = createLineChart(container, {
+export const chart = createLineChart(container, {
     series: [
         {
             id: 'revenue',
@@ -52,6 +163,32 @@ const chart = createLineChart(container, {
 // Call chart.update() with new options to replace the data.
 // Call chart.destroy() to remove the chart from the page.
 ```
+
+It draws the same chart as the [React example](#3-check-what-you-see).
+
+CI installs the packed files of both packages into apps outside this repository, runs the React and core examples above as written, and type-checks the TypeScript examples of the sections below (see [CONTRIBUTING.md](CONTRIBUTING.md#check-the-packages-that-users-install)).
+
+## Supported environments
+
+- **Browsers:** Chrome, Edge, Firefox and Safari, on desktop and mobile, in versions released within the last 30 months. The library uses only web features that are [Baseline Widely available](https://web.dev/baseline) and includes no polyfills. Older versions are not supported. For example, shortening a long name needs `Intl.Segmenter`, which Firefox has had since version 125. The tests run on the Chromium, Firefox and WebKit builds of Playwright, not on the browsers that vendors ship, real mobile devices or older versions.
+- **React:** React 19.0.0 or later, below 20 (`react@^19.0.0`). Only `@kurabe-charts/react` needs it. `@kurabe-charts/core` works without React.
+- **Modules:** ES modules with type declarations. There is no CommonJS build. In TypeScript, set `moduleResolution` to `bundler`, `node16` or `nodenext`.
+- **Server rendering:** Importing either package on a server does not throw, but charts are drawn only in the browser. The functions of core need an element of a page, and the React components render an empty `div` on the server. The HTML from the server therefore has no chart and no values, and the `div` has no height until the chart is drawn. The packages have not been tested in a framework that supports React Server Components.
+
+## Not supported
+
+- **Other chart types.** Pie charts, scatter plots and others will follow. Maps, 3D charts and network diagrams are out of scope for now.
+- **Stacked bars.**
+- **CommonJS, React 18 or earlier and older browsers.** See [supported environments](#supported-environments).
+- **Charts drawn on the server.** Charts are drawn only in the browser.
+- **Zooming or panning by dragging, and built-in period buttons.** Your app [passes the period to show](#showing-a-part-of-the-period).
+- **Time zones other than UTC** for the labels and the tooltip.
+- **Translation** of the words that the chart adds, such as "missing". They are in English.
+- **Loading data and converting units or currencies.** Your app passes the values as they are shown.
+
+## Drawing a line chart
+
+`createLineChart` of core and `LineChart` of React draw line charts, as the examples in [Getting started](#getting-started) do.
 
 - Time labels are shown in UTC, and so are the months described below. `new Date('2025-01-01')` is midnight in UTC, while `new Date(2025, 0, 1)` is midnight in the local time zone and may be drawn on the previous day.
 - Write a missing value as `value: null`. The line is cut there, and the value is never drawn as zero or filled in. A value whose neighbours are both missing is drawn as a point.
@@ -252,7 +389,7 @@ A sparkline is a small line without axes, followed by its latest value. Use it t
 import { createSparkline } from '@kurabe-charts/core';
 
 // The container is the element that holds the sparkline, such as a table cell.
-const sparkline = createSparkline(document.querySelector('#sales-trend')!, {
+export const sparkline = createSparkline(document.querySelector('#sales-trend')!, {
     name: 'Sales',
     unit: 'million yen',
     data: [
@@ -579,27 +716,7 @@ Line, bar and combined charts need no setting for screen readers. The summary is
 
 ## Using the charts in React
 
-`@kurabe-charts/react` needs React 19, which your app provides. `LineChart` takes the same settings as `createLineChart`, `BarChart` as `createBarChart`, `ComboChart` as `createComboChart`, and `Sparkline` as [`createSparkline`](#drawing-a-sparkline). Changing the props redraws the chart, and removing the component removes the chart. On the server they render an empty `div`, and the browser draws the chart after the first render. It is not published to npm yet either.
-
-<!-- example: react -->
-
-```tsx
-import { LineChart } from '@kurabe-charts/react';
-
-const series = [
-    {
-        id: 'revenue',
-        name: 'Revenue',
-        data: [
-            { time: new Date('2025-01-01'), value: 1200 },
-            { time: new Date('2025-02-01'), value: 1260 },
-            { time: new Date('2025-03-01'), value: 1230 },
-        ],
-    },
-] as const;
-
-export const Revenue = () => <LineChart series={series} valueAxis={{ unit: 'million yen' }} />;
-```
+`@kurabe-charts/react` needs React 19, which your app provides. `LineChart` takes the same settings as `createLineChart`, `BarChart` as `createBarChart`, `ComboChart` as `createComboChart`, and `Sparkline` as [`createSparkline`](#drawing-a-sparkline). Changing the props redraws the chart, and removing the component removes the chart. On the server they render an empty `div`, and the browser draws the chart after the first render. [Getting started](#getting-started) shows an example of `LineChart`.
 
 - The entry of the package starts with `'use client'`, so a Server Component, such as one in a framework that supports React Server Components, can import `LineChart`, `BarChart`, `ComboChart` and `Sparkline` directly. The props that a Server Component passes must be values that React can send to the browser: plain objects, arrays, strings, numbers, `null` and `Date` work, so `series`, `valueAxis`, `rightValueAxis`, `timeAxis`, `timeRange`, `data` and `breakBefore` can be passed. Instances of classes, such as rows from some database libraries, and functions cannot. Convert them to plain objects first.
 - Define the `series`, `valueAxis`, `rightValueAxis`, `timeAxis`, `timeRange`, `data` and `breakBefore` values outside the component, or keep them with `useMemo`. The chart is redrawn whenever one of the props is a new object.
