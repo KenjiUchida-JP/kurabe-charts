@@ -18,11 +18,14 @@ const tooltipInput = find('input[name="tooltip"]', HTMLInputElement);
 const message = find('#message', HTMLParagraphElement);
 const toggle = find('#toggle', HTMLButtonElement);
 const labelsSelect = find('select[name="labels"]', HTMLSelectElement);
-const rangeSelect = find('select[name="range"]', HTMLSelectElement);
+const periodButtons = [...document.querySelectorAll<HTMLButtonElement>('.periods button')];
 const digitsSelect = find('select[name="digits"]', HTMLSelectElement);
 const rightDigitsSelect = find('select[name="right-digits"]', HTMLSelectElement);
 const widthSelect = find('select[name="width"]', HTMLSelectElement);
 const chartWidthSelect = find('select[name="chart-width"]', HTMLSelectElement);
+
+/** The number of years that the chart shows, or an empty string for all rows. */
+let years = '';
 
 const currentChoice = () =>
     chooseChart({
@@ -33,7 +36,7 @@ const currentChoice = () =>
         labelOrientation: labelsSelect.value as LabelOrientation,
         showPoints: pointsInput.checked,
         tooltip: tooltipInput.checked,
-        ...(rangeSelect.value && { years: Number(rangeSelect.value) }),
+        ...(years && { years: Number(years) }),
         ...(digitsSelect.value && { digits: Number(digitsSelect.value) }),
         ...(rightDigitsSelect.value && { rightDigits: Number(rightDigitsSelect.value) }),
         ...(chartWidthSelect.value && { chartWidth: Number(chartWidthSelect.value) }),
@@ -67,18 +70,30 @@ const show = () => {
 show();
 
 /** Shows why a chart cannot be drawn, for example while a color is being typed. A chart on the page keeps its drawing. */
-const explainErrors = (draw: () => void) => {
+const explainErrors = (draw: () => void): boolean => {
     message.textContent = '';
     try {
         draw();
+        return true;
     } catch (error) {
         message.textContent = `The chart could not be drawn: ${error instanceof Error ? error.message : String(error)}`;
+        return false;
     }
 };
 
 const update = () => {
     if (shown) explainErrors(show);
 };
+
+for (const button of periodButtons) {
+    button.addEventListener('click', () => {
+        const previous = years;
+        years = button.dataset['years'] ?? '';
+        // A chart that cannot be drawn again keeps its period, so the buttons keep naming that one.
+        if (shown && !explainErrors(show)) years = previous;
+        for (const other of periodButtons) other.setAttribute('aria-pressed', String(other.dataset['years'] === years));
+    });
+}
 
 dataSelect.addEventListener('change', () => {
     const { name, color } = firstSeries(dataSelect.value as DatasetKey);
@@ -88,7 +103,7 @@ dataSelect.addEventListener('change', () => {
 });
 
 for (const input of [nameInput, colorInput]) input.addEventListener('input', update);
-for (const control of [arrangementSelect, labelsSelect, rangeSelect, digitsSelect, rightDigitsSelect, chartWidthSelect, pointsInput, tooltipInput]) control.addEventListener('change', update);
+for (const control of [arrangementSelect, labelsSelect, digitsSelect, rightDigitsSelect, chartWidthSelect, pointsInput, tooltipInput]) control.addEventListener('change', update);
 
 grayscaleInput.addEventListener('change', () => {
     container.classList.toggle('grayscale', grayscaleInput.checked);

@@ -1,5 +1,4 @@
-import type { Page } from '@playwright/test';
-import { ChartPage, expect, test, variants, type BarDataKey, type ComboDataKey, type SeriesDataKey } from './chart-page.ts';
+import { ChartPage, expect, selectable, test, variants, type BarDataKey, type ComboDataKey, type SeriesDataKey } from './chart-page.ts';
 import { readScales, seriesExpectations, stretchesOf } from './expected.ts';
 
 /** Every dataset has ten years of rows, and the last one is in 2025. */
@@ -8,20 +7,6 @@ const datasets: readonly { readonly key: SeriesDataKey | BarDataKey | ComboDataK
     { key: 'bar-segments', three: '2023', five: '2021', all: '2016', last: '2025' },
     { key: 'combo-dense', three: '2023-01', five: '2021-01', all: '2016-01', last: '2025-12' },
 ];
-
-/** The first and the last time that the keyboard can select. */
-const selectable = async (page: Page, chart: ChartPage) => {
-    const place = page.locator('[data-kurabe-tooltip] [data-place]');
-    await page.locator('#toggle').focus();
-    await page.keyboard.press('Tab');
-    await page.keyboard.press('Home');
-    const first = await place.textContent();
-    await page.keyboard.press('End');
-    const last = await place.textContent();
-    await page.keyboard.press('Escape');
-    await chart.settle();
-    return { first, last };
-};
 
 for (const variant of variants) {
     test.describe(`${variant.name}: a time range`, () => {
@@ -35,19 +20,19 @@ for (const variant of variants) {
 
                 await chart.chooseYears(3);
                 const before = await drawing();
-                expect(await selectable(page, chart)).toEqual({ first: three, last });
+                expect(await selectable(chart)).toEqual({ first: three, last });
 
                 await chart.chooseYears(5);
                 expect(await drawing()).not.toBe(before);
-                expect(await selectable(page, chart)).toEqual({ first: five, last });
+                expect(await selectable(chart)).toEqual({ first: five, last });
 
                 await chart.chooseYears(3);
                 expect(await drawing()).toBe(before);
-                expect(await selectable(page, chart)).toEqual({ first: three, last });
+                expect(await selectable(chart)).toEqual({ first: three, last });
 
                 await chart.chooseYears(null);
                 expect(await drawing()).toBe(everything);
-                expect(await selectable(page, chart)).toEqual({ first: all, last });
+                expect(await selectable(chart)).toEqual({ first: all, last });
             });
         }
 

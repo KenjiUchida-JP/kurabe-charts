@@ -350,7 +350,136 @@ React では、同じオブジェクトを `timeRange={range}` と渡します�
 - 範囲の中に値がない系列には、名前の後に「(no data)」が付きます。どの系列にも値がないときは「No data to show」と表示します。
 - `timeRange` を指定しなければ、すべての行を表示します。渡した `data` の配列は変更しません。範囲の外の行にも、不正な値がないかの検査は行います。
 - 同じ幅で前の範囲に戻すと、同じグラフに戻ります。ツールチップは、選んでいた時点が範囲から外れると閉じます。
-- 範囲を選ぶボタンなどは、まだグラフにありません。スパークラインでは `timeRange` を使えません。
+- スパークラインでは `timeRange` を使えません。
+
+### ボタンで期間を切り替える
+
+グラフ自体はボタンを表示しないので、利用アプリでボタンを用意し、選んだ `timeRange` を渡します。グラフ上のドラッグは、期間ではなく、ツールチップの移動や横スクロールに使います。ブラウザ標準のボタンをグループにまとめると、マウス、タッチ、キーボードで操作できます。Tab でボタンに移動し、Enter か Space で選びます。
+
+<!-- example: period-buttons -->
+
+```ts
+import { createLineChart, type LineChartOptions } from '@kurabe-charts/core';
+
+const options: LineChartOptions = {
+    series: [
+        {
+            id: 'sales',
+            name: 'Sales',
+            data: [
+                { time: new Date('2020-12-01'), value: 640 },
+                { time: new Date('2021-12-01'), value: 690 },
+                { time: new Date('2022-12-01'), value: 720 },
+                { time: new Date('2023-12-01'), value: 810 },
+                { time: new Date('2024-12-01'), value: 790 },
+                { time: new Date('2025-12-01'), value: 860 },
+            ],
+        },
+    ],
+    valueAxis: { unit: 'million yen' },
+};
+const end = new Date('2025-12-01');
+const showing = (years: number): LineChartOptions => ({ ...options, timeRange: { end, years } });
+
+const container = document.querySelector('#chart')!;
+const chart = createLineChart(container, showing(3));
+
+// ボタンはグラフの外にあるので、グラフを描き直してもフォーカスはボタンに残ります。
+const group = document.createElement('div');
+group.className = 'periods';
+group.setAttribute('role', 'group');
+group.setAttribute('aria-label', 'Time range');
+
+const buttons = [3, 5].map((years) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = `${String(years)} years`;
+    button.setAttribute('aria-pressed', String(years === 3));
+    button.addEventListener('click', () => {
+        chart.update(showing(years));
+        // 更新の後で印を付けます。描けなかったグラフは期間が変わらないので、印もそのままにします。
+        for (const other of buttons) other.setAttribute('aria-pressed', String(other === button));
+    });
+    return button;
+});
+group.append(...buttons);
+container.before(group);
+```
+
+React では、選んだ年数を state で保持します。
+
+<!-- example: period-buttons-react -->
+
+```tsx
+import { LineChart } from '@kurabe-charts/react';
+import { useMemo, useState } from 'react';
+
+const series = [
+    {
+        id: 'sales',
+        name: 'Sales',
+        data: [
+            { time: new Date('2020-12-01'), value: 640 },
+            { time: new Date('2021-12-01'), value: 690 },
+            { time: new Date('2022-12-01'), value: 720 },
+            { time: new Date('2023-12-01'), value: 810 },
+            { time: new Date('2024-12-01'), value: 790 },
+            { time: new Date('2025-12-01'), value: 860 },
+        ],
+    },
+] as const;
+const valueAxis = { unit: 'million yen' };
+const end = new Date('2025-12-01');
+
+export const Sales = () => {
+    const [years, setYears] = useState(3);
+    const timeRange = useMemo(() => ({ end, years }), [years]);
+    return (
+        <>
+            <div className="periods" role="group" aria-label="Time range">
+                {[3, 5].map((choice) => (
+                    <button key={choice} type="button" aria-pressed={choice === years} onClick={() => setYears(choice)}>
+                        {choice} years
+                    </button>
+                ))}
+            </div>
+            <LineChart series={series} valueAxis={valueAxis} timeRange={timeRange} />
+        </>
+    );
+};
+```
+
+選んだボタンとフォーカスは、色以外の手がかりでも分かるようにします。
+
+```css
+.periods {
+    display: flex;
+    gap: 0.25rem;
+    margin-block-end: 0.5rem;
+}
+
+.periods button {
+    padding: 0.375rem 0.75rem;
+}
+
+/* 選んだ期間は下線と太字にして、色が分からなくても見分けられるようにします。 */
+.periods button[aria-pressed='true'] {
+    font-weight: 700;
+    text-decoration-line: underline;
+    text-decoration-thickness: 3px;
+    text-underline-offset: 3px;
+}
+
+.periods button:focus-visible {
+    outline: 3px solid;
+    outline-offset: 2px;
+}
+```
+
+- `aria-pressed` で、どの期間を選んでいるかを支援技術に伝えます。`aria-label` はグループの名前です。
+- 下線とフォーカスの枠は、ボタンの文字の色で描きます。暗い背景も使うページでは、[`color-scheme`](https://developer.mozilla.org/en-US/docs/Web/CSS/color-scheme) を背景に合わせて指定して、ブラウザがボタンをその背景向けに描くようにしてください。端末の設定に従うページでは、`:root { color-scheme: light dark; }` とします。
+- グラフは、動きを抑える設定に関係なく、アニメーションなしで描き直します。ボタンに transition を付ける場合は、`@media (prefers-reduced-motion: reduce)` で無効にしてください。
+- 切り替えた後も、ツールチップはこれまでどおり操作できます。
 
 ## 小数の桁数を指定する
 
