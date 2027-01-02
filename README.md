@@ -25,7 +25,7 @@ Pie charts, scatter plots and other types will follow. Maps, 3D charts and netwo
 
 ## Drawing a line chart
 
-The packages are not published to npm yet, and their names are provisional, so `pnpm add @kurabe-charts/core` does not work yet. CI installs the packed files of both packages into apps outside this repository and runs the first and the last example on this page as written, and type-checks the others (see [CONTRIBUTING.md](CONTRIBUTING.md#check-the-packages-that-users-install)). The [playground](playground/src/main.ts) shows the same chart in a working page.
+The packages are not published to npm yet, so `pnpm add @kurabe-charts/core` does not work yet. CI installs the packed files of both packages into apps outside this repository and runs the first and the last example on this page as written, and type-checks the others (see [CONTRIBUTING.md](CONTRIBUTING.md#check-the-packages-that-users-install)). The [playground](playground/src/main.ts) shows the same chart in a working page.
 
 <!-- example: core -->
 

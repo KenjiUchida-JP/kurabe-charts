@@ -25,7 +25,7 @@
 
 ## 折れ線を表示する
 
-パッケージは npm で未公開で、名前も仮のものです。そのため、`pnpm add @kurabe-charts/core` はまだ使えません。CI では、2 つのパッケージを pack したファイルを、このリポジトリの外のアプリに導入し、このページの最初と最後の例をそのまま実行し、残りの例は型を確かめています（[CONTRIBUTING.md](CONTRIBUTING.md#check-the-packages-that-users-install)、英語）。同じ折れ線が動くページは [playground](playground/src/main.ts) にあります。
+パッケージは npm で未公開です。そのため、`pnpm add @kurabe-charts/core` はまだ使えません。CI では、2 つのパッケージを pack したファイルを、このリポジトリの外のアプリに導入し、このページの最初と最後の例をそのまま実行し、残りの例は型を確かめています（[CONTRIBUTING.md](CONTRIBUTING.md#check-the-packages-that-users-install)、英語）。同じ折れ線が動くページは [playground](playground/src/main.ts) にあります。
 
 <!-- example: core -->
 
