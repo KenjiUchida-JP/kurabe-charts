@@ -691,6 +691,46 @@ Line, bar and combined charts need no setting for screen readers. The summary is
 - Define the `series`, `valueAxis`, `rightValueAxis`, `timeAxis`, `timeRange`, `data` and `breakBefore` values outside the component, or keep them with `useMemo`. The chart is redrawn whenever one of the props is a new object.
 - Invalid props, such as a `NaN` value, throw an error when React commits the render. Put an error boundary above the chart to show a message. The boundary shows the message until it is reset, so reset it when the props change, for example by changing its `key`. A chart that was already drawn is removed with the error.
 
+### Types of the data and the settings
+
+Import the types of the data and the settings that you pass to the components from `@kurabe-charts/react`. They are the same types as in `@kurabe-charts/core`, so your app does not have to add core as a dependency.
+
+> **Not in 0.1.0.** Version 0.1.0 of `@kurabe-charts/react` does not export these types, and importing one fails with `has no exported member` (TS2305). With that version, take a type from the props of a component instead, such as `LineChartProps['series'][number]` for `LineSeries` or `NonNullable<LineChartProps['timeRange']>` for `TimeRange`.
+
+<!-- example: react-types -->
+
+```tsx
+import { LineChart, type LineSeries, type TimeRange, type ValueAxisOptions } from '@kurabe-charts/react';
+
+const series: readonly LineSeries[] = [
+    {
+        id: 'sales',
+        name: 'Sales',
+        data: [
+            { time: new Date('2024-12-01'), value: 790 },
+            { time: new Date('2025-12-01'), value: 860 },
+        ],
+    },
+];
+const valueAxis: ValueAxisOptions = { unit: 'million yen' };
+
+// Pass a value such as { end: new Date('2025-12-01'), years: 3 }, or nothing to show all rows.
+export const SalesChart = ({ timeRange }: { readonly timeRange?: TimeRange }) => (
+    <LineChart series={series} valueAxis={valueAxis} timeRange={timeRange} />
+);
+```
+
+| Type | What it describes |
+| --- | --- |
+| `LineSeries`, `LinePoint` | A series of `LineChart` and one row of it. `Sparkline` takes `LinePoint` rows as `data`. |
+| `BarSeries`, `BarPoint` | A series of `BarChart` and one row of it. |
+| `ComboSeries`, `ComboBarSeries`, `ComboLineSeries` | A series of `ComboChart`: either one, the bars or the line. |
+| `ValueAxisSide` | The `axis` of a series of `ComboChart`. |
+| `ValueAxisOptions` | `valueAxis` and `rightValueAxis`. |
+| `TimeAxisOptions` | `timeAxis`. |
+| `TimeRange` | `timeRange`. |
+| `ObservationInterval` | `observationInterval` of `LineChart` and `Sparkline`, which is `'month'`. `BarChart` and `ComboChart` also accept `'year'`: use `BarChartProps['observationInterval']` or `ComboChartProps['observationInterval']` for their value. |
+
 ## Development
 
 You need Git, [Node.js](https://nodejs.org/) at the version in [.node-version](.node-version), and [pnpm](https://pnpm.io/installation) at the version in the `packageManager` field of [package.json](package.json). If you use [fnm](https://github.com/Schniz/fnm), run `fnm install` in the repository to get the right Node.js version.
