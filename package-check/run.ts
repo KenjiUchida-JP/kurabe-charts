@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { inspectPackage, inspectSet, type InspectContext, type PackageExpectation } from './inspect.ts';
 import {
+    checkAbsentPackages,
     checkListedFiles,
     checkLockfile,
     checkOutsideRepository,
@@ -18,8 +19,8 @@ import {
     type PackedTarball,
     type SourceMap,
 } from './isolation.ts';
-import { mutations } from './mutations.ts';
-import { codeWithoutComments, extractExample } from './readme.ts';
+import { mutations, setMutations } from './mutations.ts';
+import { checkStatedReactRange, codeWithoutComments, extractExample } from './readme.ts';
 import { readPackedFiles } from './tarball.ts';
 
 // Checks what users install, not what the repository builds: it packs both packages, inspects the tarballs, installs only
@@ -223,6 +224,12 @@ function execute(): void {
             if (!found.some((message) => detectedAs.test(message))) missed.push(`${expectation.name}: "${name}" was not noticed`);
         }
     }
+    for (const { name, apply, detectedAs } of setMutations) {
+        const damaged = { core: new Map(files.core), react: new Map(files.react) };
+        apply(damaged);
+        applied += 1;
+        if (!inspectSet(damaged).some((message) => detectedAs.test(message))) missed.push(`both packages: "${name}" was not noticed`);
+    }
     console.log(`applied ${String(applied)} kinds of damage to the real packages`);
     report('inspection finds damage', missed);
 
@@ -260,6 +267,19 @@ function execute(): void {
                 : [`The ${key} example of README.ja.md differs from README.md.`],
         ),
     ]);
+
+    stage('Both READMEs state the React versions of the package');
+    const reactRange = (JSON.parse(files.react.get('package.json')?.toString('utf8') ?? '{}') as { peerDependencies?: { react?: string } })
+        .peerDependencies?.react;
+    report(
+        'React versions in the READMEs',
+        reactRange === undefined
+            ? ['The React package has no peer dependency on react.']
+            : [
+                  ...checkStatedReactRange(readme, reactRange).map((problem) => `README.md: ${problem}`),
+                  ...checkStatedReactRange(japanese, reactRange).map((problem) => `README.ja.md: ${problem}`),
+              ],
+    );
 
     const versions = toolVersions();
     const packedTarballs = new Map<string, PackedTarball>(
@@ -320,7 +340,9 @@ function execute(): void {
         if (!report(`install the ${key} app`, install.status === 0 ? [] : [tail(install.stderr || install.stdout)])) continue;
 
         const appTarballs = app.uses.flatMap((name) => packedTarballs.get(name) ?? []);
-        report(`${key} app lock file`, checkLockfile(readFileSync(join(folder, 'pnpm-lock.yaml'), 'utf8'), folder, appTarballs, root));
+        const lock = readFileSync(join(folder, 'pnpm-lock.yaml'), 'utf8');
+        report(`${key} app lock file`, checkLockfile(lock, folder, appTarballs, root));
+        if (key === 'core') report('the core app installs no React', checkAbsentPackages(lock, ['react', 'react-dom']));
 
         // What was installed is the content of the packed files, and not a link to a folder of the repository.
         // The core that the React package loads is looked up from the folder of the React package, as Node.js and bundlers do.

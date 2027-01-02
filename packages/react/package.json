@@ -1,6 +1,6 @@
 {
     "name": "@kurabe-charts/react",
-    "version": "0.0.0",
+    "version": "0.1.0",
     "private": true,
     "description": "React components for Kurabe Charts",
     "license": "MIT",

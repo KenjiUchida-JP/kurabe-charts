@@ -96,6 +96,12 @@ export const checkLockfile = (lock: string, appFolder: string, tarballs: readonl
     return problems;
 };
 
+/** Checks that the lock file of an app installs none of the packages, also not as a peer that pnpm adds on its own. */
+export const checkAbsentPackages = (lock: string, names: readonly string[]): string[] =>
+    names
+        .filter((name) => new RegExp(`^ {2}'?${name}@`, 'm').test(lock))
+        .map((name) => `The lock file of the app installs ${name}, which the app must work without.`);
+
 /** Checks the list that `tsc --listFiles` printed: TypeScript must have read only files inside the app. */
 export const checkListedFiles = (listing: string, appFolder: string, repository: string): string[] => {
     const files = listing.split('\n').filter((line) => line.startsWith('/') || /^[A-Za-z]:[\\/]/.test(line));

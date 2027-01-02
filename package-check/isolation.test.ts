@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+    checkAbsentPackages,
     checkListedFiles,
     checkLockfile,
     checkOutsideRepository,
@@ -168,6 +169,21 @@ snapshots:
         expect(checkLockfile(lock(), app, [{ ...tarball, integrity: 'sha512-BBBB' }], '/repo')).toContainEqual(
             expect.stringMatching(/integrity/),
         );
+    });
+});
+
+describe('checkAbsentPackages', () => {
+    const lockOf = (...keys: string[]) => ['packages:', '', ...keys.flatMap((key) => [`  ${key}:`, '    resolution: {}', ''])].join('\n');
+    const react = ['react', 'react-dom'];
+
+    it('accepts a lock file without the packages', () => {
+        const lock = lockOf("'@kurabe-charts/core@file:../core.tgz'", 'd3-scale@4.0.2', 'react-is@19.0.0', "'@types/react@19.0.0'");
+
+        expect(checkAbsentPackages(lock, react)).toEqual([]);
+    });
+
+    it.each(['react', 'react-dom'])('rejects a lock file that installs %s', (name) => {
+        expect(checkAbsentPackages(lockOf('d3-scale@4.0.2', `${name}@19.0.0`), react)).toEqual([expect.stringContaining(`installs ${name},`)]);
     });
 });
 
