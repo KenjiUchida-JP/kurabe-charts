@@ -59,6 +59,8 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
     let watched: (EventTarget | null | undefined)[] = [];
     /** Whether the place that the keyboard selected last cannot be seen, so that the keys still move from it. */
     let unseen = false;
+    /** Whether the keyboard selected the place that is announced. It is then announced also while it cannot be seen. */
+    let byKeys = false;
 
     const stopsOf = (shown: Drawing): Stops => (found ??= shown.stops());
 
@@ -207,17 +209,22 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
         return draw('rect', { ...band, fill: 'currentColor', 'fill-opacity': 0.14, stroke: 'none', 'data-selected-band': '' });
     };
 
-    const close = (): void => {
+    const hide = (): void => {
         box?.remove();
         marks?.remove();
         box = marks = undefined;
         unseen = false;
-        announce();
         if (frame !== undefined) view?.cancelAnimationFrame(frame);
         frame = undefined;
         listen(document, documentHandlers, 'removeEventListener', true);
         for (const target of watched) listen(target, viewHandlers, 'removeEventListener', true);
         watched = [];
+    };
+
+    const close = (): void => {
+        hide();
+        byKeys = false;
+        announce();
     };
 
     const open = (): HTMLDivElement => {
@@ -230,12 +237,18 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
         return created;
     };
 
-    /** `reveal` scrolls to the place, for the keyboard, which can select one that is out of view. */
-    const select = (next: number, reveal = false): void => {
+    /**
+     * `reveal` scrolls to the place, for the keyboard, which can select one that is out of view. `keys` is whether the
+     * place was selected with the keyboard, now or before the chart was drawn again.
+     */
+    const select = (next: number, reveal = false, keys = reveal): void => {
         if (!drawing) return;
         const stops = stopsOf(drawing);
         const clamped = clamp(next, 0, stops.count - 1);
-        if (box && clamped === index) return;
+        if (box && clamped === index) {
+            byKeys ||= keys;
+            return;
+        }
         index = clamped;
         selected = stops.keyAt(index);
         marks?.remove();
@@ -255,8 +268,8 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
             place(box, drawing, stops);
         } else close();
         unseen = !isShown && reveal;
-        // キーボードで選んだ場所は、画面の外にあっても読めるようにする。
-        if (isShown || reveal) announce(text, (index / (stops.count - 1)) * 100 || 0);
+        byKeys = keys;
+        if (isShown || keys) announce(text, (index / (stops.count - 1)) * 100 || 0);
     };
 
     const reposition = (): void => {
@@ -265,6 +278,7 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
         const stops = stopsOf(drawing);
         // 選んだ場所が隠れると、値がほかのグラフや内容のものに見える。
         if (isSeen(drawing, stops)) place(box, drawing, stops);
+        else if (byKeys) hide();
         else close();
     };
 
@@ -318,9 +332,10 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
             const { key, altKey, ctrlKey, metaKey, shiftKey } = event;
             if (!drawing || altKey || ctrlKey || metaKey || shiftKey) return;
             if (key === 'Escape') {
-                if (!box) return;
-                event.stopPropagation();
+                const wasOpen = box !== undefined;
                 close();
+                if (!wasOpen) return;
+                event.stopPropagation();
             } else {
                 const stops = stopsOf(drawing);
                 const last = stops.count - 1;
@@ -356,7 +371,7 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
         follow,
         /** Follows a new drawing. Without one, the chart gets no tooltip. */
         connect: (next: Drawing | undefined): void => {
-            const wasOpen = box !== undefined;
+            const [wasOpen, wasUnseen, keys] = [box !== undefined, unseen, byKeys];
             close();
             drawing = next;
             found = undefined;
@@ -370,9 +385,11 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
             }
             listen(svg, chartHandlers, 'addEventListener');
             svg.setAttribute('tabindex', '0');
-            if (!wasOpen) return;
+            if (!wasOpen && !keys) return;
             const at = indexOfSelected(stopsOf(next));
-            if (at !== undefined) select(at);
+            if (at === undefined) return;
+            select(at, false, keys);
+            unseen = wasUnseen && !box;
         },
     };
 };

@@ -223,5 +223,71 @@ describe('what assistive technology reads', () => {
             press('ArrowLeft');
             expect(selected()).toBe('2024-02; Sales: 120 million yen');
         });
+
+        describe('with the keyboard, on a chart that the page cuts off', () => {
+            const moveChartTo = (top: number) =>
+                vi.spyOn(SVGElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, top, 600, 320));
+
+            it('has the new value after an update, and the keys go on from it', () => {
+                const chart = createLineChart(container, sales());
+                moveChartTo(5000);
+                focus();
+                press('ArrowLeft');
+
+                chart.update(sales([7, 8, 9]));
+                expect(tooltip()).toBeNull();
+                expect(selected()).toBe('2024-02; Sales: 8 million yen');
+                press('Home');
+                expect(selected()).toBe('2024-01; Sales: 7 million yen');
+
+                chart.update({ ...sales(), timeRange: { end: new Date('2024-03-01'), months: 1 } });
+                expect(selected()).toBe('No time selected');
+            });
+
+            it('stays when scrolling hides the tooltip, and the keys that scroll the page then belong to the page', () => {
+                const frames: FrameRequestCallback[] = [];
+                vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => frames.push(callback));
+                const chart = createLineChart(container, sales());
+                focus();
+                press('ArrowLeft');
+                expect(tooltip()).not.toBeNull();
+
+                moveChartTo(5000);
+                window.dispatchEvent(new Event('scroll'));
+                for (const callback of frames.splice(0)) callback(0);
+                expect(tooltip()).toBeNull();
+                expect(selected()).toBe('2024-02; Sales: 120 million yen');
+
+                chart.update(sales([7, 8, 9]));
+                expect(selected()).toBe('2024-02; Sales: 8 million yen');
+                press('Home');
+                expect(selected()).toBe('2024-02; Sales: 8 million yen');
+            });
+
+            it('is gone after Escape, which is left to the page', () => {
+                createLineChart(container, sales());
+                moveChartTo(5000);
+                focus();
+                const outside = vi.fn();
+                container.addEventListener('keydown', outside);
+
+                press('Escape');
+                expect(selected()).toBe('No time selected');
+                expect(outside).toHaveBeenCalledTimes(1);
+            });
+        });
+
+        it('is gone when scrolling hides the tooltip of the pointer', () => {
+            const frames: FrameRequestCallback[] = [];
+            vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => frames.push(callback));
+            createLineChart(container, sales());
+            svg().dispatchEvent(new PointerEvent('pointermove', { clientX: 0, clientY: 150, pointerType: 'mouse' }));
+            expect(selected()).toBe('2024-01; Sales: 100 million yen');
+
+            vi.spyOn(SVGElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 5000, 600, 320));
+            window.dispatchEvent(new Event('scroll'));
+            for (const callback of frames.splice(0)) callback(0);
+            expect(selected()).toBe('No time selected');
+        });
     });
 });
