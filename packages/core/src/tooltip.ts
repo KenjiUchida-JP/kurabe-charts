@@ -15,7 +15,10 @@ type Handlers = Readonly<Record<string, (event: never) => void>>;
 const MARGIN = 4;
 const OFFSET = 12;
 const MAX_WIDTH = 320;
-/** With more points than this on the lines, the marks of the selected place get a compositing layer of their own. */
+/**
+ * When the number of places times the number of series exceeds this, the marks of the selected place get a compositing
+ * layer of their own. For lines, that product is at least the number of their points.
+ */
 const LAYERED_POINTS = 10_000;
 
 const listen = (target: EventTarget | null | undefined, handlers: Handlers, method: 'addEventListener' | 'removeEventListener', capture = false): void => {
