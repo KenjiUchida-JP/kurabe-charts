@@ -284,7 +284,7 @@ export const SalesRow = () => (
 ```
 
 - **Each sparkline has its own scale.** Its height runs from its lowest to its highest value, and its width from its first to its last row. Zero is not included, so the line does not show where zero is. A small change can look large, so compare shapes between rows, not heights or slopes. When the size of the change matters, use a line chart with its axes.
-- The latest value is the value of the last row, written with all its digits as in the tooltip. When that value is `null`, the sparkline says **missing**. It never shows an earlier value in its place. The chart cannot know of rows that you do not pass: if a period should have a value and does not, pass a row with `value: null`.
+- The latest value is the value of the last row, written with all its digits, as in a tooltip without `fractionDigits`. When that value is `null`, the sparkline says **missing**. It never shows an earlier value in its place. The chart cannot know of rows that you do not pass: if a period should have a value and does not, pass a row with `value: null`.
 - Without any value, as with `data: []` or only `null`, it says **no data**.
 - Missing values, months without a row and `breakBefore` cut the line as in the line chart, and a value whose neighbours are both missing is drawn as a dot. Where the values on both sides of a cut are less than 8 px apart, two short slanted strokes (`//`) show it, smaller than in the line chart. Where many cuts follow each other closely, as when every other month of several years is missing, the strokes and dots show that the line is broken there but not how many times.
 - The line is 96 px wide. The latest value stands beside it, and moves below it when there is no room, so the lines of one table column have the same width. The line gets narrower only when the column itself is narrower than 96 px. A number is never cut off or broken, so in a column of a fixed width that is narrower than the number, the number reaches out of the column.
@@ -396,7 +396,7 @@ createComboChart(document.querySelector('#chart')!, {
 
 - `fractionDigits` is a whole number from 0 to 20. It applies to the labels of that axis and to the values of its series in the tooltip. Zeros fill up missing places: with 2, `1.5` is written `1.50`.
 - **The tooltip rounds the value that you passed, half away from zero.** With 2, `1.005` becomes `1.01` and `-1.005` becomes `−1.01`. A value that is rounded to zero is written without a sign, such as `0.00`, and looks the same as zero there. A missing value still says "missing".
-- **The labels of the axis are never rounded.** Where the steps of the axis need more decimal places than `fractionDigits`, all its labels get them. With 0, an axis in steps of 0.5 is still labeled `0.0`, `0.5`, `1.0`, because whole numbers would repeat a label or name a value that is not at that place.
+- **The labels of the axis are never rounded.** Where the steps of the axis need more decimal places than `fractionDigits`, all its labels get them. With 0, an axis in steps of 0.5 is still labeled `0.0`, `0.5`, `1.0`, because whole numbers would repeat a label or name a value that is not at that place. The tooltip keeps to `fractionDigits`, so there it is coarser than the axis: a point on the line of `0.5` reads `1`. Pass as many decimal places as your readers need to tell the values apart.
 - Only the text changes. Rounding does not move a point, a bar or a grid line to another value. Longer labels take more width, so the plot gets narrower, and a chart that follows its container becomes wider than it when they do not fit.
 - Without `fractionDigits`, the axis has as many decimal places as its steps need, and the tooltip shows [every digit](#reading-exact-values).
 - The chart does not convert units. To show yen as 億円 or a ratio as a percentage, convert the values before you pass them. The unit is always plain text, in a smaller font than the values.
@@ -404,7 +404,7 @@ createComboChart(document.querySelector('#chart')!, {
 
 ## Reading exact values
 
-Line, bar and combined charts have a tooltip with the exact values of one time. Sparklines have none. It shows the time in UTC and, for every series, the sample from the legend, the name, the value and the unit. A band behind the bars of a period, or a line through a time with rings on the values, shows which place is selected. The tooltip is on by default. Pass `tooltip: false` (`tooltip={false}` in React) to turn it off.
+Line, bar and combined charts have a tooltip with the values of one time, exact unless you [choose the decimal places](#choosing-the-decimal-places). Sparklines have none. It shows the time in UTC and, for every series, the sample from the legend, the name, the value and the unit. A band behind the bars of a period, or a line through a time with rings on the values, shows which place is selected. The tooltip is on by default. Pass `tooltip: false` (`tooltip={false}` in React) to turn it off.
 
 | Input | Show and move | Close |
 | --- | --- | --- |
@@ -412,7 +412,7 @@ Line, bar and combined charts have a tooltip with the exact values of one time. 
 | Touch | Tap the chart, or drag sideways. A vertical swipe scrolls the page. | Touch the page outside the chart, or swipe up or down. |
 | Keyboard | Move to the chart with Tab. Left and Right go one time back or forward, Page Up and Page Down a tenth of the times, and Home and End to the first and the last. A wide chart scrolls to the selected time. | Press Escape, or leave the chart with Tab. After Escape, Left or Right opens the tooltip again, and the other keys scroll the page. |
 
-- Unless you [choose the decimal places](#choosing-the-decimal-places), values are written with all the digits that the number has, so `0.1 + 0.2` reads `0.30000000000000004`. Thousands are grouped with commas and negative values start with "−", as on the value axis. Very large numbers (from 1e21) and very small ones (below 0.000001) then use the exponent form.
+- Without `fractionDigits`, values are written with all the digits that the number has, so `0.1 + 0.2` reads `0.30000000000000004`. Thousands are grouped with commas and negative values start with "−", as on the value axis. Very large numbers (from 1e21) and very small ones (below 0.000001) then use the exponent form.
 - **missing** stands for a value that is `null`. In a chart with bars and `observationInterval`, it also stands for a period without a row.
 - **not observed** stands for a series without a row at the selected time. A value of another time is never shown in its place.
 - A chart with bars lets you select every period that has a place. A line chart, and a combined chart without bars, let you select every time that has a row in any series, including rows with `null`. A month without any row cannot be selected there.
