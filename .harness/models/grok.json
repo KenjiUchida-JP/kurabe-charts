@@ -1,0 +1,5 @@
+{
+    "軽い": {"select": "軽量", "effort": "low"},
+    "標準": {"select": "標準", "effort": "medium"},
+    "難しい": {"select": "上位", "effort": "high"}
+}

@@ -1,0 +1,190 @@
+#!/bin/sh
+# sh で起動し、Python からは起動処理を文字列として読み飛ばす。
+""":"
+if command -v uv >/dev/null 2>&1; then
+    exec uv run --no-project --offline python -B "$0" "$@"
+fi
+exec python3 -B "$0" "$@"
+":"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from github_state import read, report_failure
+from worktree_state import FAILURES, entries
+
+# 起動に失敗して残った予約を、後から起動した別の担当に使わないための期限。
+EXPIRES = 120
+GUIDE = ".harness/GUIDE.md の「作業ツリーの名前」"
+
+
+def git(*args):
+    # 大きなリポジトリでは、作業ツリーの作成に時間がかかる。
+    result = subprocess.run(
+        ["git", *args], capture_output=True, check=True, timeout=300
+    )
+    return os.fsdecode(result.stdout).strip()
+
+
+def exists(ref):
+    command = ["git", "show-ref", "--verify", "--quiet", ref]
+    return not subprocess.run(command, check=False, timeout=10).returncode
+
+
+def reservation():
+    return Path(git("rev-parse", "--path-format=absolute", "--git-common-dir")) / (
+        "harness-worktree"
+    )
+
+
+def fresh(path):
+    return time.time() - path.stat().st_mtime < EXPIRES
+
+
+def hooked(root):
+    try:
+        settings = json.loads((root / ".claude/settings.json").read_bytes())
+        return "scripts/worktree" in json.dumps(settings["hooks"]["WorktreeCreate"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def main_tree():
+    return Path(os.fsdecode(next(entries())[b"worktree"]))
+
+
+def reserve(number):
+    """次に起動する担当へ渡す内容を控える。作業ツリーはまだ作らない。"""
+    if not hooked(main_tree()):
+        return (
+            ".claude/settings.json に WorktreeCreate フックがないため、"
+            f"作業ツリーは製品が決めた名前になります。{GUIDE}を確認してください"
+        )
+    path = reservation()
+    if path.exists() and fresh(path):
+        waiting = json.loads(path.read_bytes())["issue"]
+        if waiting != number:
+            return f"#{waiting} の担当が起動してから、もう一度実行してください"
+    # 手元の origin/HEAD は、GitHub で既定ブランチを変えても更新されない。
+    with report_failure():
+        repo = json.loads(read("repo", "view", "--json", "defaultBranchRef"))
+        base = "origin/" + repo["defaultBranchRef"]["name"]
+    git("fetch", "--quiet", "origin")
+    session = os.environ.get("CLAUDE_CODE_SESSION_ID")
+    path.write_text(json.dumps({"issue": number, "base": base, "session": session}))
+    return None
+
+
+def reserved(session):
+    """控えた内容を一度だけ取り出す。別のセッションの予約は残す。"""
+    path = reservation()
+    try:
+        record = json.loads(path.read_bytes())
+        if record["session"] and session and record["session"] != session:
+            return None
+        taken = path.with_name(f"{path.name}-{os.getpid()}")
+        path.rename(taken)
+    except FileNotFoundError:
+        return None
+    try:
+        return json.loads(taken.read_bytes()) if fresh(taken) else None
+    finally:
+        taken.unlink()
+
+
+def add(path, branch, base):
+    if exists(f"refs/heads/{branch}"):
+        git("worktree", "add", str(path), branch)
+    else:
+        git("worktree", "add", "--no-track", "-b", branch, str(path), base)
+    return path
+
+
+def prepare_issue(record):
+    """Issue の作業ツリーを用意する。既存の作業は同じ場所で続ける。"""
+    branch = f"issue-{record['issue']}"
+    main, *others = entries()
+    ref = f"refs/heads/{branch}".encode()
+    if main.get(b"branch") == ref:
+        raise ValueError(
+            f"{branch} をメインの作業ツリーで使用中です。"
+            "別のブランチに切り替えてから起動してください"
+        )
+    for fields in others:
+        if fields.get(b"branch") == ref:
+            if b"prunable" not in fields:
+                return os.fsdecode(fields[b"worktree"])
+            # フォルダーだけが削除されている。登録を消して作り直す。
+            git("worktree", "prune")
+    pushed = exists(f"refs/remotes/origin/{branch}")
+    return add(folder(branch), branch, f"origin/{branch}" if pushed else record["base"])
+
+
+def prepare_named(name):
+    """製品が渡した名前で用意する。登録済みなら、ブランチによらず同じ場所を返す。"""
+    if not all(
+        re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9._-]*", p) for p in name.split("/")
+    ):
+        raise ValueError(f"作業ツリーの名前に使えません: {name}")
+    name = name.replace("/", "+")
+    path = folder(name)
+    for fields in entries():
+        if fields[b"worktree"] == os.fsencode(path):
+            if b"prunable" not in fields:
+                return path
+            git("worktree", "prune")
+    base = "refs/remotes/origin/HEAD"
+    return add(path, f"worktree-{name}", base if exists(base) else "HEAD")
+
+
+def folder(name):
+    return main_tree() / ".claude/worktrees" / name
+
+
+def prepare(event):
+    # 名前を指定して起動したセッションには、担当用の予約を使わない。
+    name = event["name"]
+    record = reserved(event.get("session_id")) if name.startswith("agent-") else None
+    return prepare_issue(record) if record else prepare_named(name)
+
+
+def hook():
+    try:
+        event = json.load(sys.stdin)
+        os.chdir(event["cwd"])
+        print(prepare(event))
+    except (*FAILURES, TypeError) as error:
+        detail = getattr(error, "stderr", None)
+        return os.fsdecode(detail).strip() if detail else str(error)
+    return None
+
+
+def issue_number(text):
+    if not re.fullmatch(r"[1-9][0-9]*", text):
+        raise ValueError
+    return int(text)
+
+
+parser = argparse.ArgumentParser(
+    description="次に起動する担当の作業ツリーを issue-<番号> の名前で用意する。"
+)
+target = parser.add_mutually_exclusive_group(required=True)
+target.add_argument("issue", nargs="?", type=issue_number, help="担当させる Issue 番号")
+target.add_argument(
+    "--hook",
+    action="store_true",
+    help="Claude Code の WorktreeCreate フックから呼び出す",
+)
+args = parser.parse_args()
+try:
+    problem = hook() if args.hook else reserve(args.issue)
+except FAILURES:
+    problem = "Git リポジトリの状態を確認できません"
+if problem:
+    parser.exit(1, f"{problem}\n")

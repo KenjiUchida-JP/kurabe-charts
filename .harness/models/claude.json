@@ -1,0 +1,5 @@
+{
+    "軽い": {"model": "sonnet", "effort": "medium"},
+    "標準": {"model": "sonnet", "effort": "high"},
+    "難しい": {"model": "opus", "effort": "high"}
+}

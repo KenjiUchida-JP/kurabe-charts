@@ -1,0 +1,88 @@
+:root {
+    color-scheme: light dark;
+    font-family: system-ui, sans-serif;
+}
+
+main {
+    max-width: 45rem;
+    margin: 0 auto;
+}
+
+form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    align-items: end;
+    margin-block: 1.5rem;
+}
+
+label {
+    display: grid;
+    gap: 0.25rem;
+}
+
+.periods {
+    display: flex;
+    gap: 0.25rem;
+}
+
+.periods button {
+    padding: 0.375rem 0.75rem;
+}
+
+/* The chosen period is underlined and bold, so that it can be told apart without color. */
+.periods button[aria-pressed='true'] {
+    font-weight: 700;
+    text-decoration-line: underline;
+    text-decoration-thickness: 3px;
+    text-underline-offset: 3px;
+}
+
+.periods button:focus-visible {
+    outline: 3px solid;
+    outline-offset: 2px;
+}
+
+.grayscale {
+    filter: grayscale(1);
+}
+
+/* Rows with a sparkline each. A layout that does not fit scrolls sideways. */
+.rows {
+    overflow-x: auto;
+}
+
+.rows table {
+    border-collapse: collapse;
+}
+
+.rows .row > * {
+    padding: 0.25rem 0.5rem;
+    border-block-end: 1px solid #8884;
+    text-align: start;
+    font-weight: normal;
+}
+
+.rows .table-fixed {
+    table-layout: fixed;
+    width: 100%;
+}
+
+.rows .flex .row {
+    display: flex;
+    align-items: center;
+}
+
+.rows .flex .name {
+    flex: 0 0 7rem;
+}
+
+.rows .grid {
+    display: grid;
+    grid-template-columns: max-content auto max-content;
+    align-items: center;
+}
+
+.rows .grid .row {
+    display: contents;
+}

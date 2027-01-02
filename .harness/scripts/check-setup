@@ -1,0 +1,184 @@
+#!/bin/sh
+# sh で起動し、Python からは起動処理を文字列として読み飛ばす。
+""":"
+if command -v uv >/dev/null 2>&1; then
+    exec uv run --no-project --offline python -B "$0" "$@"
+fi
+exec python3 -B "$0" "$@"
+":"""
+
+import argparse
+import hashlib
+import json
+import os
+import posixpath
+import stat
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+MANIFEST = ".harness/manifest.json"
+VERSION = ".harness/VERSION"
+SKILLS = ".agents/skills"
+LINKS = ".claude/skills"
+BLOCKS = ("AGENTS.md", "CLAUDE.md", ".gitignore")
+
+
+def git(*args, check=True, **options):
+    return subprocess.run(
+        ["git", "-C", ROOT, *args],
+        check=check,
+        capture_output=True,
+        timeout=60,
+        **options,
+    )
+
+
+class Commit:
+    """指定したコミットの内容。作業ツリーにだけあるファイルは含めない。"""
+
+    def __init__(self, ref):
+        self.ref = ref
+        commit = ref + "^{commit}"
+        if git("rev-parse", "--verify", "--quiet", commit, check=False).returncode:
+            sys.exit(f"Git の参照を確認できません: {ref}")
+
+    def modes(self, names):
+        listed = git(
+            "ls-tree", "-r", "-z", "--full-tree", self.ref, "--", *names
+        ).stdout
+        modes = {}
+        for record in listed.split(b"\0")[:-1]:
+            info, _, name = record.partition(b"\t")
+            modes[os.fsdecode(name)] = int(info.split()[0], 8)
+        return modes
+
+    def read(self, name):
+        return git("cat-file", "blob", f"{self.ref}:{name}").stdout
+
+    def ignored(self, names):
+        return []
+
+
+class WorkingTree:
+    """コミット前の作業ツリー。Git の除外設定によるコミット漏れも調べる。"""
+
+    def modes(self, names):
+        paths = []
+        for name in names:
+            path = ROOT / name
+            if name == SKILLS and path.is_dir():
+                paths.extend(folder / "SKILL.md" for folder in path.iterdir())
+            elif name == LINKS and path.is_dir():
+                paths.extend(path.iterdir())
+            else:
+                paths.append(path)
+        return {
+            path.relative_to(ROOT).as_posix(): path.lstat().st_mode
+            for path in paths
+            if path.is_symlink() or path.is_file()
+        }
+
+    def read(self, name):
+        path = ROOT / name
+        return (
+            os.fsencode(os.readlink(path)) if path.is_symlink() else path.read_bytes()
+        )
+
+    def ignored(self, names):
+        # Git の管理前なら、該当なしとして扱う。
+        found = git(
+            "check-ignore",
+            "-z",
+            "--stdin",
+            check=False,
+            input=b"\0".join(map(os.fsencode, names)),
+        )
+        return [os.fsdecode(name) for name in found.stdout.split(b"\0") if name]
+
+
+def problems(source):
+    if MANIFEST not in source.modes([MANIFEST]):
+        yield f"{MANIFEST} がありません"
+        return
+    managed = json.loads(source.read(MANIFEST))["files"]
+    modes = source.modes([*managed, SKILLS, LINKS])
+    skills = {
+        name.split("/")[2]
+        for name, mode in modes.items()
+        if name.startswith(SKILLS + "/")
+        and name.count("/") == 3
+        and name.endswith("/SKILL.md")
+        and stat.S_ISREG(mode)
+    }
+
+    required = {*managed, SKILLS + "/verify/SKILL.md"}
+    for name in sorted(required):
+        mode = modes.get(name)
+        if mode is None:
+            yield f"{name} がありません"
+        elif not stat.S_ISREG(mode):
+            yield f"{name} は通常のファイルではありません"
+        elif (
+            name.startswith(".harness/scripts/")
+            and not posixpath.splitext(name)[1]
+            and not mode & stat.S_IXUSR
+        ):
+            yield f"{name} に実行権限がありません"
+        elif name == VERSION:
+            if hashlib.sha256(source.read(name)).hexdigest() != managed[name]:
+                yield f"{name} と配布記録が一致しません"
+        elif name in BLOCKS:
+            content = source.read(name)
+            if b"harness:begin" not in content or b"harness:end" not in content:
+                yield f"{name} にハーネスの共通部分がありません"
+
+    for skill in sorted(skills):
+        link = f"{LINKS}/{skill}"
+        if link not in modes:
+            yield f"{link} がありません。.harness/scripts/sync-skills で追加してください"
+        elif (
+            not stat.S_ISLNK(modes[link])
+            or os.fsdecode(source.read(link)) != f"../../{SKILLS}/{skill}"
+        ):
+            yield f"{link} が共通 Skill への相対リンクではありません"
+    for name, mode in sorted(modes.items()):
+        if posixpath.dirname(name) == LINKS and stat.S_ISLNK(mode):
+            target = posixpath.normpath(
+                posixpath.join(LINKS, os.fsdecode(source.read(name)))
+            )
+            if (
+                posixpath.dirname(target) == SKILLS
+                and posixpath.basename(target) not in skills
+            ):
+                yield f"{name} のリンク先がありません"
+
+    links = [f"{LINKS}/{skill}" for skill in skills]
+    for name in source.ignored(
+        sorted({MANIFEST, *required, *links} & {MANIFEST, *modes})
+    ):
+        yield f"{name} が Git の除外設定に含まれています"
+
+
+parser = argparse.ArgumentParser(
+    description="ハーネスの導入物がそろい、別の worktree でも使えるか確認する。"
+)
+parser.add_argument("ref", nargs="?", help="Git の参照。省略すると作業ツリー")
+args = parser.parse_args()
+try:
+    found = list(problems(Commit(args.ref) if args.ref else WorkingTree()))
+except (
+    OSError,
+    subprocess.SubprocessError,
+    ValueError,
+    KeyError,
+    TypeError,
+    AttributeError,
+):
+    parser.exit(
+        1, "ハーネスの導入状態を確認できません。配布記録と Git を確認してください。\n"
+    )
+for problem in found:
+    print(problem, file=sys.stderr)
+sys.exit(bool(found))

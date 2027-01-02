@@ -1,0 +1,57 @@
+#!/bin/sh
+# sh で起動し、Python からは起動処理を文字列として読み飛ばす。
+""":"
+if command -v uv >/dev/null 2>&1; then
+    exec uv run --no-project --offline python -B "$0" "$@"
+fi
+exec python3 -B "$0" "$@"
+":"""
+
+import argparse
+
+from github_state import run
+from queue_state import add_target, survey
+
+GROUPS = (
+    "ready",
+    "resume",
+    "running",
+    "waiting_checks",
+    "waiting_merge",
+    "blocked",
+)
+
+
+def summary():
+    milestone, records, extra = survey(args)
+    groups: dict[str, list[int]] = {key: [] for key in GROUPS}
+    for number, item in sorted(records.items()):
+        groups.setdefault(item["status"], []).append(number)
+
+    def pick(key, *statuses):
+        return {
+            number: item[key]
+            for number, item in records.items()
+            if key in item and (not statuses or item["status"] in statuses)
+        }
+
+    # 起動後に完了した番号と、対象の Milestone から外れた番号。
+    unlisted = sorted(set(args.running) - set(records)) if milestone is not None else []
+    return {
+        **({} if milestone is None else {"milestone": milestone}),
+        **groups,
+        "dependencies": pick("waiting"),
+        "difficulty": pick("difficulty", "ready", "resume", "waiting_merge"),
+        "reasons": pick("reason"),
+        "titles": pick("title", "ready", "resume", "running"),
+        **extra,
+        **({"unlisted": unlisted} if unlisted else {}),
+    }
+
+
+parser = argparse.ArgumentParser(
+    description="指定した Milestone または Issue の進行状況と、担当の割り当てに必要な項目を返す。"
+)
+add_target(parser, single=True)
+args = parser.parse_args()
+run(summary)

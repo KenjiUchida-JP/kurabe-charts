@@ -1,0 +1,108 @@
+#!/bin/sh
+# sh で起動し、Python からは起動処理を文字列として読み飛ばす。
+""":"
+if command -v uv >/dev/null 2>&1; then
+    exec uv run --no-project --offline python -B "$0" "$@"
+fi
+exec python3 -B "$0" "$@"
+":"""
+
+import argparse
+import json
+import re
+from pathlib import Path
+
+from github_state import DIFFICULTIES, classify, gh, run, single_issue
+
+
+def profile(product, level):
+    path = Path(__file__).resolve().parents[1] / "models" / f"{product}.json"
+    try:
+        entry = json.loads(path.read_text(encoding="utf-8"))[level]
+        if entry["effort"] not in ("low", "medium", "high", "xhigh", "max"):
+            raise ValueError
+        if set(entry) == {"model", "effort"} and re.fullmatch(
+            r"[A-Za-z0-9][A-Za-z0-9._:/-]*", entry["model"]
+        ):
+            return entry
+        if set(entry) == {"select", "effort"} and entry["select"] in (
+            "軽量",
+            "標準",
+            "上位",
+        ):
+            return entry
+    except (OSError, KeyError, TypeError, ValueError):
+        pass
+    raise SystemExit(
+        f"起動設定を確認してください。.harness/models/{product}.json の「{level}」"
+    )
+
+
+def check_issue(number, level, milestone):
+    repo, issue = single_issue(number)
+    item = classify(repo, issue, milestone)
+    if (
+        item["issue"] != number
+        or item.get("difficulty") != level
+        or item["status"] not in ("ready", "resume", "waiting_checks")
+        or (item["status"] != "ready" and not item["draft"])
+    ):
+        raise SystemExit(
+            "対象の状態、所属または難易度が一致しません。再取得してください。"
+        )
+    labeled = any(label["name"] == level for label in issue["labels"]["nodes"])
+    return (repo["nameWithOwner"], item.get("pr"), item.get("head")), labeled
+
+
+def promote(number, current, target, milestone):
+    before, labeled = check_issue(number, current, milestone)
+    command = ["issue", "edit", str(number), "--add-label", target]
+    if labeled:
+        command.extend(["--remove-label", current])
+    gh(*command)
+    after, confirmed = check_issue(number, target, milestone)
+    if before != after or not confirmed:
+        raise SystemExit("更新後の対象と難易度ラベルを再確認してください。")
+
+
+def route(args):
+    index = DIFFICULTIES.index(args.difficulty)
+    if args.escalate:
+        if not args.ceiling:
+            return {"status": "decision", "reason": "no_ceiling"}
+        index += 1
+    if index >= len(DIFFICULTIES):
+        return {"status": "decision", "reason": "highest"}
+    if args.ceiling and index > DIFFICULTIES.index(args.ceiling):
+        return {"status": "decision", "reason": "ceiling"}
+    level = DIFFICULTIES[index]
+    settings = profile(args.product, level)
+    status = "promote" if args.escalate else "assign"
+    if args.apply is not None:
+        promote(args.apply, args.difficulty, level, args.milestone_number)
+        status = "promoted"
+    return {"status": status, "difficulty": level, **settings}
+
+
+parser = argparse.ArgumentParser(
+    description="Worker の起動設定を返す。--apply の指定時だけ Issue の難易度を更新する。",
+    allow_abbrev=False,
+)
+parser.add_argument("product", choices=("claude", "codex", "grok"))
+parser.add_argument("difficulty", choices=DIFFICULTIES)
+parser.add_argument("--ceiling", choices=DIFFICULTIES, help="承認済みの難易度の上限")
+parser.add_argument("--escalate", choices=("stuck", "review"), help="格上げの理由")
+parser.add_argument(
+    "--apply", type=int, metavar="ISSUE", help="格上げを対象 Issue に反映"
+)
+parser.add_argument(
+    "--milestone-number",
+    type=int,
+    help="格上げの前後で、対象がこの番号の開いている Milestone に属することを確認",
+)
+args = parser.parse_args()
+if args.apply is not None and (args.apply < 1 or not args.escalate):
+    parser.error("--apply には正の Issue 番号と --escalate が必要です")
+if args.milestone_number is not None and args.apply is None:
+    parser.error("--milestone-number は --apply と一緒に指定してください")
+run(lambda: route(args))

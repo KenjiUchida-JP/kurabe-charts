@@ -1,0 +1,136 @@
+#!/bin/sh
+# sh で起動し、Python からは起動処理を文字列として読み飛ばす。
+""":"
+if command -v uv >/dev/null 2>&1; then
+    exec uv run --no-project --offline python -B "$0" "$@"
+fi
+exec python3 -B "$0" "$@"
+":"""
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from datetime import datetime, timezone
+
+from github_state import ACTIONS, FIELDS, GitHubError, gh, query
+
+HINTS = {
+    **ACTIONS,
+    "git_missing": "git が見つかりません。インストールと PATH を確認してください。",
+    "issues_disabled": "Issues が無効です。リポジトリの設定をユーザーに確認してください。",
+}
+# 最初の問い合わせに失敗したときの、問題の項目と確認できた項目。
+CONNECTED = ("gh", "network", "authentication")
+FAILURES = {
+    "gh_missing": ("gh", ()),
+    "denied": ("gh", ()),
+    "network": ("network", ("gh",)),
+    "auth": ("authentication", ("gh",)),
+    "repository": ("repository", ("gh",)),
+    "not_found": ("repository", CONNECTED),
+    "permission": ("repository", CONNECTED),
+    "rate_limit": ("graphql", CONNECTED),
+    "api_mismatch": ("graphql", CONNECTED),
+    "unknown": ("graphql", ("gh",)),
+}
+# issues は、着手判定で実際に使う項目を取得できるかも確認する。
+READS = {
+    "issues": ("issues", "nodes { FIELDS }".replace("FIELDS", FIELDS)),
+    "pull_requests": ("pullRequests", "totalCount"),
+    "milestones": ("milestones", "totalCount"),
+}
+
+
+def origin():
+    result = subprocess.run(
+        ["git", "config", "--get", "remote.origin.url"],
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=False,
+    )
+    parts = re.split(r"[/:]", re.sub(r"(\.git)?/*\s*$", "", result.stdout))
+    return "/".join(parts[-2:]).casefold()
+
+
+def retry_after():
+    """利用上限の解除時刻を返す。短時間の集中による制限では時刻が分からない。"""
+    try:
+        limit = json.loads(gh("api", "rate_limit"))["resources"]["graphql"]
+        if limit["remaining"] == 0:
+            reset = datetime.fromtimestamp(limit["reset"], timezone.utc)
+            return reset.strftime("%Y-%m-%dT%H:%M:%SZ")
+    except (GitHubError, ValueError, KeyError, TypeError):
+        pass
+    return None
+
+
+def diagnose():
+    report = dict.fromkeys(
+        (
+            "git",
+            *CONNECTED,
+            "repository",
+            "graphql",
+            *READS,
+            "viewer_permission",
+            "write_permission",
+        ),
+        "unverified",
+    )
+
+    def fail(item, kind, value="failed"):
+        report[item] = value
+        report.setdefault("problem", kind)
+        if kind == "rate_limit":
+            report["retry_after"] = retry_after()
+
+    remote = None
+    try:
+        remote = origin()
+        report["git"] = "ok"
+    except (OSError, subprocess.SubprocessError):
+        fail("git", "git_missing")
+    try:
+        repo = query("viewerPermission hasIssuesEnabled isArchived")
+        name, permission = repo["nameWithOwner"], repo["viewerPermission"]
+    except (GitHubError, KeyError, TypeError) as error:
+        kind = error.kind if isinstance(error, GitHubError) else "api_mismatch"
+        item, confirmed = FAILURES[kind]
+        report.update(dict.fromkeys(confirmed, "ok"))
+        fail(item, kind)
+        return report
+
+    report.update(dict.fromkeys((*CONNECTED, "repository", "graphql"), "ok"))
+    if remote is not None and name.casefold() != remote:
+        fail("repository", "repository", "mismatch")
+    for item, (field, selection) in READS.items():
+        try:
+            if query(f"{field}(first: 1) {{ {selection} }}")[field] is None:
+                raise GitHubError("api_mismatch")
+            report[item] = "readable"
+        except (GitHubError, KeyError, TypeError) as error:
+            kind = error.kind if isinstance(error, GitHubError) else "api_mismatch"
+            fail(item, kind)
+            if kind == "rate_limit":
+                break
+    if not repo["hasIssuesEnabled"]:
+        fail("issues", "issues_disabled", "disabled")
+    report["viewer_permission"] = permission or "unverified"
+    # 書き込める立場でも、トークンの範囲や実行環境の制限までは分からない。
+    if repo["isArchived"] or permission in ("READ", "TRIAGE"):
+        fail("write_permission", "permission", "insufficient")
+    return report
+
+
+argparse.ArgumentParser(
+    description="GitHub の利用環境を読み取りだけで診断し、問題の種類と対処を返す。"
+).parse_args()
+result = diagnose()
+problem = result.get("problem")
+if problem:
+    result["action"] = HINTS[problem]
+print(json.dumps(result, ensure_ascii=False, indent=4))
+sys.exit(bool(problem))

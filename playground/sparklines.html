@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Kurabe Charts sparklines</title>
+        <link rel="icon" href="data:," />
+        <link rel="stylesheet" href="/src/style.css" />
+        <script type="module" src="/src/sparklines.ts"></script>
+    </head>
+    <body>
+        <main>
+            <h1>Sparklines</h1>
+            <p>
+                All values are synthetic. This page uses <code>@kurabe-charts/core</code>.
+                <a href="/sparklines-react.html">Open the React version</a> or <a href="/">the other charts</a>.
+            </p>
+            <form id="controls">
+                <label>
+                    Layout
+                    <select name="layout">
+                        <option value="table-auto">Table, automatic layout</option>
+                        <option value="table-fixed">Table, fixed layout</option>
+                        <option value="flex">Flex rows</option>
+                        <option value="grid">Grid</option>
+                    </select>
+                </label>
+                <label>
+                    Container width
+                    <select name="width">
+                        <option value="">Fill the page</option>
+                        <option value="480">480 px</option>
+                        <option value="320">320 px</option>
+                        <option value="240">240 px</option>
+                    </select>
+                </label>
+                <label>
+                    <span><input type="checkbox" name="units" checked /> Units beside the values</span>
+                </label>
+                <label>
+                    <span><input type="checkbox" name="grayscale" /> Show in grayscale</span>
+                </label>
+                <button type="button" id="toggle">Remove sparklines</button>
+            </form>
+            <div id="rows" class="rows"></div>
+        </main>
+    </body>
+</html>

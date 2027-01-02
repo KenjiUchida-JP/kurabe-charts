@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Kurabe Charts playground</title>
+        <link rel="icon" href="data:," />
+        <link rel="stylesheet" href="/src/style.css" />
+        <script type="module" src="/src/main.ts"></script>
+    </head>
+    <body>
+        <main>
+            <h1>Kurabe Charts playground</h1>
+            <p>All values are synthetic. This page uses <code>@kurabe-charts/core</code>. <a href="/react.html">Open the React version</a> or <a href="/sparklines.html">the sparklines</a>.</p>
+            <form id="controls">
+                <label>
+                    Data
+                    <select name="data">
+                        <option value="revenue">Revenue, 24 months</option>
+                        <option value="margin">Margin, 12 months</option>
+                        <option value="gaps">Margin with gaps, monthly</option>
+                        <option value="irregular">Irregular observations, connected</option>
+                        <option value="large">Large values, 12 digits</option>
+                        <option value="empty">Only missing values</option>
+                        <option value="regions">Seven regions, 24 months</option>
+                        <option value="mixed">Four series, observed at different times</option>
+                        <option value="breaks">Two series, one with breaks</option>
+                        <option value="decade">Ten years of months with cuts</option>
+                        <option value="decade-regions">Three series over ten years</option>
+                        <option value="bar-profit">Bars: profit with gaps, monthly</option>
+                        <option value="bar-orders">Bars: orders, 24 months</option>
+                        <option value="bar-plan">Bars: plan and actual, quarterly</option>
+                        <option value="bar-segments">Bars: seven segments, 10 years</option>
+                        <option value="bar-changed">Bars: fiscal years with a changed closing date</option>
+                        <option value="bar-empty">Bars: only missing values</option>
+                        <option value="combo-margin">Combined: revenue and margin, monthly</option>
+                        <option value="combo-profit">Combined: profit and equity ratio</option>
+                        <option value="combo-segments">Combined: two segments and two ratios, 10 years</option>
+                        <option value="combo-dense">Combined: ten years of months with cuts</option>
+                        <option value="combo-units">Combined: two lines of different units</option>
+                        <option value="combo-planned">Combined: amounts that are all missing</option>
+                        <option value="combo-decimals">Combined: sales in 億円 and margin</option>
+                    </select>
+                </label>
+                <label>
+                    Name of the first series
+                    <input name="name" value="Revenue" required />
+                </label>
+                <label>
+                    Color of the first series
+                    <input name="color" placeholder="Automatic" />
+                </label>
+                <label>
+                    Series
+                    <select name="arrangement">
+                        <option value="all">All</option>
+                        <option value="reversed">All, in reverse order</option>
+                        <option value="without-first">Without the first</option>
+                    </select>
+                </label>
+                <label>
+                    Time labels
+                    <select name="labels">
+                        <option value="horizontal">Horizontal</option>
+                        <option value="slanted">Slanted</option>
+                    </select>
+                </label>
+                <div class="periods" role="group" aria-label="Time range">
+                    <button type="button" data-years="" aria-pressed="true">All rows</button>
+                    <button type="button" data-years="3" aria-pressed="false">3 years</button>
+                    <button type="button" data-years="5" aria-pressed="false">5 years</button>
+                </div>
+                <label>
+                    Decimal places
+                    <select name="digits">
+                        <option value="">Automatic</option>
+                        <option value="0">0</option>
+                        <option value="1">1</option>
+                        <option value="2">2</option>
+                        <option value="3">3</option>
+                    </select>
+                </label>
+                <label>
+                    On the right axis
+                    <select name="right-digits">
+                        <option value="">Automatic</option>
+                        <option value="0">0</option>
+                        <option value="1">1</option>
+                        <option value="2">2</option>
+                        <option value="3">3</option>
+                    </select>
+                </label>
+                <label>
+                    Container width
+                    <select name="width">
+                        <option value="">Fill the page</option>
+                        <option value="480">480 px</option>
+                        <option value="320">320 px</option>
+                        <option value="160">160 px</option>
+                    </select>
+                </label>
+                <label>
+                    Chart width
+                    <select name="chart-width">
+                        <option value="">Follow the container</option>
+                        <option value="900">Fixed at 900 px</option>
+                    </select>
+                </label>
+                <label>
+                    <span><input type="checkbox" name="points" /> Mark every point of the lines</span>
+                </label>
+                <label>
+                    <span><input type="checkbox" name="tooltip" checked /> Tooltip</span>
+                </label>
+                <label>
+                    <span><input type="checkbox" name="grayscale" /> Show in grayscale</span>
+                </label>
+                <button type="button" id="toggle">Remove chart</button>
+            </form>
+            <p id="message" role="alert"></p>
+            <div id="chart"></div>
+        </main>
+    </body>
+</html>

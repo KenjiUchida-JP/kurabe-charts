@@ -1,0 +1,46 @@
+# Python と Node.js がルートにある場合の例。採用前に対象と実行頻度を確定する。
+name: Security
+on:
+    pull_request:
+    schedule:
+        - cron: '17 3 * * 1'
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: security-${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    inspect:
+        runs-on: ubuntu-24.04
+        timeout-minutes: 10
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - name: 検査ツールを一時ディレクトリに用意する
+              id: scanner
+              working-directory: ${{ runner.temp }}
+              run: |
+                  curl -fsSL --retry 2 https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz -o scanner.tar.gz
+                  echo 'c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  scanner.tar.gz' | sha256sum -c -
+                  mkdir scanner
+                  tar -xzf scanner.tar.gz -C scanner trivy
+                  echo "$RUNNER_TEMP/scanner" >> "$GITHUB_PATH"
+            - name: 秘密情報
+              run: .harness/scripts/security secrets
+            - name: Python の依存関係
+              if: ${{ !cancelled() && steps.scanner.outcome == 'success' }}
+              run: .harness/scripts/security lock uv.lock
+            - name: Node.js の依存関係
+              if: ${{ !cancelled() && steps.scanner.outcome == 'success' }}
+              run: .harness/scripts/security lock pnpm-lock.yaml
+            - name: Python のサポートと更新
+              if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+              run: .harness/scripts/runtime python --check "$(cat .python-version)"
+            - name: Node.js のサポートと更新
+              if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+              run: .harness/scripts/runtime node --check "$(cat .node-version)"

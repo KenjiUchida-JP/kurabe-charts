@@ -1,0 +1,118 @@
+#!/bin/sh
+# sh で起動し、Python からは起動処理を文字列として読み飛ばす。
+""":"
+if command -v uv >/dev/null 2>&1; then
+    exec uv run --no-project --offline python -B "$0" "$@"
+fi
+exec python3 -B "$0" "$@"
+":"""
+
+import argparse
+import json
+import re
+from datetime import datetime, timezone
+from http.client import HTTPException
+from urllib.request import urlopen
+
+
+def fetch(url):
+    with urlopen(url, timeout=15) as response:
+        return json.load(response)
+
+
+def supported(language, today):
+    """新規に推奨できる系列と、既存環境でも使える系列の最新パッチを調べる。"""
+    if language == "node":
+        schedule = fetch(
+            "https://raw.githubusercontent.com/nodejs/Release/main/schedule.json"
+        )
+        series = {
+            name[1:]
+            for name, dates in schedule.items()
+            if dates.get("lts") and dates["lts"] <= today < dates["end"]
+        }
+        versions = (
+            release["version"].removeprefix("v")
+            for release in fetch("https://nodejs.org/dist/index.json")
+            if release.get("lts") and release["date"] <= today
+        )
+    else:
+        cycle = fetch("https://peps.python.org/api/release-cycle.json")
+        series = {
+            name
+            for name, branch in cycle.items()
+            if branch["status"] in ("bugfix", "security")
+        }
+        versions = (
+            release["name"].removeprefix("Python ")
+            for release in fetch(
+                "https://www.python.org/api/v2/downloads/release/?is_published=true&pre_release=false"
+            )
+            if release["is_published"]
+            and not release["pre_release"]
+            and release["release_date"][:10] <= today
+        )
+
+    available: dict[str, set[tuple[int, ...]]] = {}
+    for version in versions:
+        if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+            continue
+        branch = (
+            version.split(".")[0] if language == "node" else version.rsplit(".", 1)[0]
+        )
+        if branch in series:
+            available.setdefault(branch, set()).add(tuple(map(int, version.split("."))))
+    if not series or set(available) != series:
+        raise ValueError
+    return available
+
+
+def display(version):
+    return ".".join(map(str, version))
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="公式情報から新規向けの安定版と指定版の更新要否を調べる。"
+    )
+    parser.add_argument("language", choices=("node", "python"))
+    parser.add_argument("--check", metavar="X.Y.Z", help="既存環境の正確なバージョン")
+    args = parser.parse_args()
+    node = args.language == "node"
+    try:
+        versions = supported(
+            args.language, datetime.now(timezone.utc).date().isoformat()
+        )
+        best = max(
+            max(values)
+            for name, values in versions.items()
+            if not node or int(name) % 2 == 0
+        )
+        result = {"recommended": display(best), "status": "available"}
+        if args.check:
+            if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", args.check):
+                raise ValueError
+            branch = args.check.split(".")[0] if node else args.check.rsplit(".", 1)[0]
+            if branch not in versions:
+                result["status"] = "unsupported"
+            else:
+                values = versions[branch]
+                latest = max(values)
+                result["latest_in_series"] = display(latest)
+                current = tuple(map(int, args.check.split(".")))
+                if current not in values:
+                    raise ValueError
+                result["status"] = "current" if current == latest else "update"
+    except (OSError, HTTPException, ValueError, TypeError, KeyError, AttributeError):
+        print(
+            json.dumps(
+                {"status": "unknown", "reason": "check_version_or_official_data"}
+            )
+        )
+        return 2
+    print(json.dumps(result))
+    return int(result["status"] in ("unsupported", "update"))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
