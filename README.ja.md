@@ -7,7 +7,7 @@
 - **React で使う**　[導入して、最初の折れ線を表示する手順](#最初のグラフを表示する)。React 19（`react@^19.0.0`）、Vite などの bundler、新しいブラウザが必要です（[対応環境](#対応環境)）。
 - **React を使わない**　[core パッケージ](#react-を使わない場合core-パッケージ)を使います。
 
-> **現在の状況:** 開発の初期段階です。パッケージは npm で未公開なので、`pnpm add @kurabe-charts/react` はまだ使えません。このリポジトリから作ったパッケージを使う手順は、[最初のグラフを表示する](#最初のグラフを表示する)にあります。
+> **現在の状況:** 開発の初期段階です。[`@kurabe-charts/react`](https://www.npmjs.com/package/@kurabe-charts/react) と [`@kurabe-charts/core`](https://www.npmjs.com/package/@kurabe-charts/core) の 0.x 版を npm で公開しています。
 
 ## できること
 
@@ -23,44 +23,13 @@
 
 ### 1. React パッケージを導入する
 
-**npm で公開した後は**（まだ公開していません）、次のコマンド 1 つで導入できます。core パッケージも一緒に入ります。npm や Yarn では、それぞれのパッケージ追加コマンドを使ってください。
-
-```sh
-pnpm add @kurabe-charts/react
-```
-
-**公開するまでは**、このリポジトリから 2 つのパッケージを作り、ファイルとしてアプリに追加します。Git と、[.node-version](.node-version) に書かれた版の [Node.js](https://nodejs.org/)、[package.json](package.json) の `packageManager` に書かれた版の [pnpm](https://pnpm.io/installation) が必要です。アプリ側でも pnpm 10.5.1 以降を使う手順で、npm と Yarn では確かめていません。npm や Yarn を使うアプリで `pnpm add` を実行すると 2 つ目のロックファイルができるので、pnpm で新しく作ったアプリで試してください。
-
-アプリのフォルダがある場所で次のコマンドを実行してください。アプリ、`kurabe-charts`、`kurabe-charts-tarballs` のフォルダが横に並びます。
-
-<!-- example: pack -->
-
-```sh
-git clone https://github.com/KenjiUchida-JP/kurabe-charts.git
-cd kurabe-charts
-pnpm install --frozen-lockfile
-pnpm build:packages
-pnpm --filter "./packages/*" pack --pack-destination ../kurabe-charts-tarballs
-```
-
-React パッケージは core パッケージを版の番号で指定していますが、その版は npm にありません。core をファイルから取るように、アプリのルートフォルダの `pnpm-workspace.yaml` に次の行を追加します。ファイルがなければ作ります。すでに `overrides` がある場合は、その下に 2 行目だけを追加します。
-
-<!-- example: override -->
-
-```yaml
-overrides:
-    '@kurabe-charts/core': file:../kurabe-charts-tarballs/kurabe-charts-core-0.1.0.tgz
-```
-
-次に、アプリのフォルダで実行します。
+アプリのフォルダで次のコマンドを実行します。core パッケージも一緒に入ります。npm や Yarn では、それぞれのパッケージ追加コマンドを使ってください。
 
 <!-- example: add-react -->
 
 ```sh
-pnpm add ../kurabe-charts-tarballs/kurabe-charts-react-0.1.0.tgz
+pnpm add @kurabe-charts/react
 ```
-
-パスは、アプリが大きな pnpm workspace の一部ではない場合のものです。パッケージの公開後は、この override を削除して、`pnpm add @kurabe-charts/react` を実行してください。
 
 ### 2. 折れ線を表示する
 
@@ -120,12 +89,12 @@ export default function App() {
 
 core パッケージは、Vite などの bundler でビルドするページに、同じグラフを表示します。React は必要ありません。
 
-npm で公開した後は（まだ公開していません）、`pnpm add @kurabe-charts/core` で導入します。公開するまでは、[手順 1](#1-react-パッケージを導入する) のパッケージを作るコマンドを実行してから、アプリのフォルダで次を実行します。override は必要ありません。
+アプリのフォルダで次のコマンドを実行します。
 
 <!-- example: add-core -->
 
 ```sh
-pnpm add ../kurabe-charts-tarballs/kurabe-charts-core-0.1.0.tgz
+pnpm add @kurabe-charts/core
 ```
 
 ページに、グラフを表示する要素を置きます。

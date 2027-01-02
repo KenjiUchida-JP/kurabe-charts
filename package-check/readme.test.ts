@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { BUILD_FROM_REPOSITORY, UNPUBLISHED_NOTICE } from './inspect.ts';
 import { checkSameExamples, checkStatedReactRange, codeWithoutComments, extractExample, linkTargets } from './readme.ts';
 
 const read = (name: string): string => readFileSync(fileURLToPath(new URL(`../${name}`, import.meta.url)), 'utf8');
@@ -75,30 +76,36 @@ describe('the examples in the READMEs', () => {
             }
         }
     });
-
-    it('say before the first example that the packages are not published to npm', () => {
-        const beforeExample = (name: string) => read(name).split('<!-- example:')[0] ?? '';
-
-        expect(beforeExample('README.md')).toMatch(/not (?:yet )?(?:published|on npm|available on npm)/i);
-        expect(beforeExample('README.ja.md')).toMatch(/npm.*未公開|未公開.*npm/);
-    });
 });
 
-describe('getting the packages into an app before they are published', () => {
-    const version = (directory: string): string => (JSON.parse(read(`packages/${directory}/package.json`)) as { version: string }).version;
-    const tarball = (directory: string): string => `kurabe-charts-${directory}-${version(directory)}.tgz`;
-    const readmes = ['README.md', 'README.ja.md'];
+describe('installing the packages from npm', () => {
+    const readmes = [
+        { name: 'README.md', development: '## Development' },
+        { name: 'README.ja.md', development: '## 開発' },
+    ];
 
-    it.each(['pack', 'override', 'add-react', 'add-core', 'render', 'core-html'])('is written the same way in English and Japanese for %s', (kind) => {
-        expect(codeWithoutComments(extractExample(read('README.ja.md'), kind))).toBe(codeWithoutComments(extractExample(read('README.md'), kind)));
+    it.each(readmes)('is not described in $name as something that cannot be done yet', ({ name }) => {
+        expect(read(name)).not.toMatch(UNPUBLISHED_NOTICE);
     });
 
-    it.each(readmes)('names the files that are packed from the current versions in %s', (name) => {
+    it.each(readmes)('adds each package by its name in $name', ({ name }) => {
         const markdown = read(name);
 
-        expect(extractExample(markdown, 'override')).toContain(tarball('core'));
-        expect(extractExample(markdown, 'add-react')).toContain(tarball('react'));
-        expect(extractExample(markdown, 'add-core')).toContain(tarball('core'));
+        expect(extractExample(markdown, 'add-react')).toBe('pnpm add @kurabe-charts/react\n');
+        expect(extractExample(markdown, 'add-core')).toBe('pnpm add @kurabe-charts/core\n');
+    });
+
+    it.each(readmes)('needs no build from this repository and no override in $name', ({ name, development }) => {
+        // Contributors clone and build the repository, so only what comes before their section is for users.
+        const [guide, rest] = read(name).split(`\n${development}\n`);
+
+        expect(rest).toBeDefined();
+        expect(guide).not.toMatch(BUILD_FROM_REPOSITORY);
+        expect(guide).not.toMatch(/\boverrides\b/);
+    });
+
+    it.each(['add-react', 'add-core', 'render', 'core-html'])('is written the same way in English and Japanese for %s', (kind) => {
+        expect(codeWithoutComments(extractExample(read('README.ja.md'), kind))).toBe(codeWithoutComments(extractExample(read('README.md'), kind)));
     });
 });
 

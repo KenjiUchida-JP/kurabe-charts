@@ -14,9 +14,7 @@ You can write the report in English or Japanese.
 
 ## Supported versions
 
-The project is in early development and has no published release yet. Until the first release, reports are handled against the latest commit on the `develop` branch.
-
-From the first release on, these versions are supported:
+The project is in early development. These versions are supported:
 
 | Version | Reports accepted |
 | --- | --- |
