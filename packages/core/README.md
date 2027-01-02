@@ -2,7 +2,7 @@
 
 [日本語の案内](https://github.com/KenjiUchida-JP/kurabe-charts/blob/HEAD/README.ja.md)
 
-TypeScript charts for comparing values without misreading them, usable without a UI framework: line charts, bar charts, combined charts of bars and lines with value axes on the left and the right, and sparklines. Missing values are shown as gaps, never silently connected or filled in. The library makes no network requests and does not track usage.
+TypeScript charts for comparing values without misreading them, usable without a UI framework: line charts, bar charts, combined charts of bars and lines with value axes on the left and the right, and sparklines. A value of `null` is shown as a gap, never silently connected or filled in. A month without a row needs a setting, described under Missing values below. The library makes no network requests and does not track usage.
 
 This is the core package of [Kurabe Charts](https://github.com/KenjiUchida-JP/kurabe-charts). In a React app, use `@kurabe-charts/react` instead, which installs this package too.
 
@@ -53,6 +53,14 @@ export const chart = createLineChart(container, {
 ```
 
 The chart has the title **Revenue**, the unit **(million yen)** and one line through three points. Move the mouse over a point, or tap it, to see its date and value. Dates are shown in UTC. In a JavaScript file, delete the `!` after `querySelector('#chart')`.
+
+## Missing values
+
+In every chart, pass a missing value as a row with `value: null`, such as `{ time: new Date('2025-04-01'), value: null }`. A line is cut there, and a bar is left out.
+
+A month that has **no row** is not detected by default: a line connects the values before and after it, and a chart with bars gives no place to a month without a row in any series. For monthly data, set `observationInterval: 'month'` in the options of the chart, such as next to `series` in `createLineChart` or next to `data` in `createSparkline`. A line is then cut at a month without a row, and a chart with bars keeps a place for it. With this setting, each series can have only one row per month, and months are counted in UTC. For yearly data, bar charts and combined charts also accept `observationInterval: 'year'`, with the same effect per year. Line charts and sparklines do not accept it.
+
+The setting cannot tell that the latest months are absent. Pass rows with `value: null` for them, or a sparkline shows an earlier value as the latest one.
 
 ## Supported environments
 
