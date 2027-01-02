@@ -25,3 +25,9 @@ export const codeWithoutComments = (code: string): string =>
         .filter((line) => line.trim() !== '' && !line.trim().startsWith('//'))
         .join('\n')
         .concat('\n');
+
+/** Checks that a README states the React versions that the package asks for, written as the range of its manifest. */
+export const checkStatedReactRange = (markdown: string, range: string): string[] =>
+    markdown.includes(`\`react@${range}\``)
+        ? []
+        : [`The README does not state \`react@${range}\`, the React versions that the package asks for.`];

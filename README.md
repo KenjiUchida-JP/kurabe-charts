@@ -16,9 +16,16 @@ A TypeScript charting library for comparing values without misreading them. It a
 
 Pie charts, scatter plots and other types will follow. Maps, 3D charts and network diagrams are out of scope for now.
 
+## Supported environments
+
+- **Browsers:** Chrome, Edge, Firefox and Safari, on desktop and mobile, in versions released within the last 30 months. The library uses only web features that are [Baseline Widely available](https://web.dev/baseline) and includes no polyfills. Older versions are not supported. For example, shortening a long name needs `Intl.Segmenter`, which Firefox has had since version 125. The tests run on the Chromium, Firefox and WebKit builds of Playwright, not on the browsers that vendors ship, real mobile devices or older versions.
+- **React:** React 19.0.0 or later, below 20 (`react@^19.0.0`). Only `@kurabe-charts/react` needs it. `@kurabe-charts/core` works without React.
+- **Modules:** ES modules with type declarations. There is no CommonJS build. In TypeScript, set `moduleResolution` to `bundler`, `node16` or `nodenext`.
+- **Server rendering:** Importing either package on a server does not throw, but charts are drawn only in the browser. The functions of core need an element of a page, and the React components render an empty `div` on the server. The HTML from the server therefore has no chart and no values, and the `div` has no height until the chart is drawn. The packages have not been tested in a framework that supports React Server Components.
+
 ## Drawing a line chart
 
-The packages are not published to npm yet, and their names are provisional, so `pnpm add @kurabe-charts/core` does not work yet. CI installs the packed files of both packages into apps outside this repository and runs the first and the last example on this page as written, and type-checks the others (see [CONTRIBUTING.md](CONTRIBUTING.md#check-the-packages-that-users-install)). The [playground](playground/src/main.ts) shows the same chart in a working page.
+The packages are not published to npm yet, so `pnpm add @kurabe-charts/core` does not work yet. CI installs the packed files of both packages into apps outside this repository and runs the first and the last example on this page as written, and type-checks the others (see [CONTRIBUTING.md](CONTRIBUTING.md#check-the-packages-that-users-install)). The [playground](playground/src/main.ts) shows the same chart in a working page.
 
 <!-- example: core -->
 

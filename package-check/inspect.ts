@@ -254,18 +254,22 @@ export const inspectPackage = (files: Files, expectation: PackageExpectation, co
 
 const versionOf = (manifest: Json): string => (typeof manifest['version'] === 'string' ? manifest['version'] : '');
 
-/** Checks that the react package depends on exactly the core that was packed with it. */
+/** Checks that both packages have one version, and that the react package depends on exactly the core that was packed with it. */
 export const inspectSet = (packages: { readonly core: Files; readonly react: Files }): string[] => {
     const core = parseManifest(packages.core);
     const react = parseManifest(packages.react);
     if (typeof core === 'string' || typeof react === 'string') return [];
+    const problems: string[] = [];
+    // A workspace dependency becomes the version of core, so it stays correct while the versions of the two packages drift apart.
+    if (versionOf(react) !== versionOf(core)) {
+        problems.push(`The versions differ: react is ${versionOf(react)}, but core is ${versionOf(core)}. Both packages are released with one number.`);
+    }
     const dependencies = react['dependencies'];
     const specifier = isObject(dependencies) ? dependencies['@kurabe-charts/core'] : undefined;
-    if (specifier === undefined) return ['@kurabe-charts/react does not depend on @kurabe-charts/core, so an install would not bring the core it needs.'];
-    if (specifier !== versionOf(core)) {
-        return [
-            `@kurabe-charts/react depends on core ${JSON.stringify(specifier)}, but the core packed with it is ${versionOf(core)}.`,
-        ];
+    if (specifier === undefined) {
+        problems.push('@kurabe-charts/react does not depend on @kurabe-charts/core, so an install would not bring the core it needs.');
+    } else if (specifier !== versionOf(core)) {
+        problems.push(`@kurabe-charts/react depends on core ${JSON.stringify(specifier)}, but the core packed with it is ${versionOf(core)}.`);
     }
-    return [];
+    return problems;
 };

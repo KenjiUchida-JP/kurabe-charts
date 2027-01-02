@@ -8,7 +8,7 @@ import {
     validReact,
 } from './fixture.ts';
 import { inspectPackage, inspectSet, type PackageExpectation } from './inspect.ts';
-import { mutations } from './mutations.ts';
+import { mutations, setMutations } from './mutations.ts';
 
 const inspect = (files: Map<string, Buffer>, expectation: PackageExpectation) =>
     inspectPackage(files, expectation, fixtureContext);
@@ -264,6 +264,13 @@ describe('inspectSet', () => {
         expect(inspectSet({ core: validCore(), react })).toContainEqual(expect.stringMatching(/core "0\.0\.1".*0\.0\.0/s));
     });
 
+    it('rejects packages of different versions, even when react depends on the core of the set', () => {
+        const react = validReact();
+        edit(react, 'package.json', (text) => text.replace('"version": "0.0.0"', '"version": "0.0.1"'));
+
+        expect(inspectSet({ core: validCore(), react })).toEqual([expect.stringMatching(/react is 0\.0\.1.*core is 0\.0\.0/s)]);
+    });
+
     it('rejects a react package that does not depend on core', () => {
         const react = validReact();
         edit(react, 'package.json', (text) => text.replace('"@kurabe-charts/core": "0.0.0"', '"other": "0.0.0"'));
@@ -279,6 +286,15 @@ describe('the catalogue of damage', () => {
     it('has damage for both packages', () => {
         expect(mutations.length).toBeGreaterThanOrEqual(12);
     });
+
+    for (const { name, apply, detectedAs } of setMutations) {
+        it(`is noticed in the set of packages: ${name}`, () => {
+            const packages = { core: validCore(), react: validReact() };
+            apply(packages);
+
+            expect(inspectSet(packages)).toContainEqual(expect.stringMatching(detectedAs));
+        });
+    }
 
     for (const { name, only, apply, detectedAs } of mutations) {
         for (const packageName of Object.keys(fixtures) as (keyof typeof fixtures)[]) {

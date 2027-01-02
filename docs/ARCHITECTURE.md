@@ -14,14 +14,14 @@
 | 検証 | Vitest、Playwright、ESLint、publint | 計算、画面操作、依存の向き、配布物をそれぞれ確かめる |
 | 配布物の検証 | `pnpm pack` が作るファイルだけをリポジトリの外のアプリに導入する（`package-check/`） | ソースを使うテストでは、`files` の漏れや入口の誤り、別の core の混入といった、導入したときだけ起きる不具合を見つけられない |
 
-## 対応環境（仮）
+## 対応環境
 
-- ブラウザは Baseline の Widely available に含まれる機能だけを使い、Chromium、Firefox、WebKit で確認する。
+利用者向けの説明は README の「対応環境」にある。
+
+- ブラウザは Baseline の Widely available に含まれる機能だけを使い、Chromium、Firefox、WebKit で確認する。利用者には、Chrome、Edge、Firefox、Safari の直近 30 か月以内に公開された版を対応範囲として案内し、polyfill は含めない。新しい機能は、使えないブラウザでも失敗しない形でだけ使う。
 - React は 19 を対象とする。18 は要望があれば検討する。
 - 配布形式は ESM だけとする。サーバーで読み込んでもエラーにしないが、描画はブラウザで行う。
-- パッケージ名は `@kurabe-charts/core` と `@kurabe-charts/react` とする。
-
-この節は、npm での初回公開前に見直して確定する。
+- パッケージ名は `@kurabe-charts/core` と `@kurabe-charts/react` とする。scope は、管理者が持つ npm の組織 `kurabe-charts` のものを使う。
 
 ## ブランチ戦略
 
