@@ -33,6 +33,24 @@ export type ContainerWidth = 480 | 320 | 160 | null;
 export const labelOrientations = ['horizontal', 'slanted'] as const;
 export type LabelOrientation = (typeof labelOrientations)[number];
 
+export const periodsOf = (page: Page): Locator => page.getByRole('group', { name: 'Time range' });
+export const periodOf = (page: Page, name: string): Locator => periodsOf(page).getByRole('button', { name });
+
+/** The first and the last time that the keyboard can select. */
+export const selectable = async (chart: ChartPage) => {
+    const { page } = chart;
+    const place = page.locator('[data-kurabe-tooltip] [data-place]');
+    await page.locator('#toggle').focus();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Home');
+    const first = await place.textContent();
+    await page.keyboard.press('End');
+    const last = await place.textContent();
+    await page.keyboard.press('Escape');
+    await chart.settle();
+    return { first, last };
+};
+
 interface TextBox {
     readonly text: string;
     /**
@@ -156,7 +174,7 @@ export class ChartPage {
 
     /** Shows this many calendar years up to the latest row, or all rows. */
     async chooseYears(years: 3 | 5 | null): Promise<void> {
-        await this.page.locator('select[name="range"]').selectOption(years === null ? '' : String(years));
+        await periodOf(this.page, years === null ? 'All rows' : `${String(years)} years`).click();
         await this.settle();
     }
 

@@ -23,6 +23,12 @@ class ErrorBoundary extends Component<{ resetKey: string; children: ReactNode },
 
 const dataKeys = Object.keys(datasets) as DatasetKey[];
 
+const periods = [
+    { value: '', label: 'All rows' },
+    { value: '3', label: '3 years' },
+    { value: '5', label: '5 years' },
+] as const;
+
 // A NaN value is what an application would pass after a failed calculation.
 const breakValue = <Series extends { readonly data: readonly object[] }>(series: readonly Series[]): Series[] =>
     series.map((item) => ({ ...item, data: item.data.map((point, index) => (index === 1 ? { ...point, value: NaN } : point)) }));
@@ -138,20 +144,20 @@ function App() {
                         <option value="slanted">Slanted</option>
                     </select>
                 </label>
-                <label>
-                    Time range
-                    <select
-                        name="range"
-                        value={range}
-                        onChange={(event) => {
-                            setRange(event.target.value);
-                        }}
-                    >
-                        <option value="">All rows</option>
-                        <option value="3">Latest 3 years</option>
-                        <option value="5">Latest 5 years</option>
-                    </select>
-                </label>
+                <div className="periods" role="group" aria-label="Time range">
+                    {periods.map(({ value, label }) => (
+                        <button
+                            key={value}
+                            type="button"
+                            aria-pressed={value === range}
+                            onClick={() => {
+                                setRange(value);
+                            }}
+                        >
+                            {label}
+                        </button>
+                    ))}
+                </div>
                 <label>
                     Decimal places
                     <select

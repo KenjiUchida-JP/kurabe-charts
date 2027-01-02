@@ -350,7 +350,136 @@ In React, pass the same object as `timeRange={range}`, and keep it outside the c
 - A series without a value in the range has "(no data)" after its name, and when no series has one, the chart shows "No data to show".
 - Without `timeRange`, all rows are shown. Your `data` arrays are not changed, and rows outside the range are still checked for invalid values.
 - Going back to an earlier range at the same width draws the same chart again. A tooltip closes when its time is no longer in the range.
-- The chart has no buttons for choosing a range yet. Sparklines do not take `timeRange`.
+- Sparklines do not take `timeRange`.
+
+### Switching the period with buttons
+
+The chart draws no buttons of its own, so your app adds them and passes the chosen `timeRange`. A drag on the chart moves the tooltip or scrolls, not the period. Native buttons in a group work with a mouse, touch and the keyboard: Tab moves to a button, and Enter or Space chooses it.
+
+<!-- example: period-buttons -->
+
+```ts
+import { createLineChart, type LineChartOptions } from '@kurabe-charts/core';
+
+const options: LineChartOptions = {
+    series: [
+        {
+            id: 'sales',
+            name: 'Sales',
+            data: [
+                { time: new Date('2020-12-01'), value: 640 },
+                { time: new Date('2021-12-01'), value: 690 },
+                { time: new Date('2022-12-01'), value: 720 },
+                { time: new Date('2023-12-01'), value: 810 },
+                { time: new Date('2024-12-01'), value: 790 },
+                { time: new Date('2025-12-01'), value: 860 },
+            ],
+        },
+    ],
+    valueAxis: { unit: 'million yen' },
+};
+const end = new Date('2025-12-01');
+const showing = (years: number): LineChartOptions => ({ ...options, timeRange: { end, years } });
+
+const container = document.querySelector('#chart')!;
+const chart = createLineChart(container, showing(3));
+
+// The buttons are outside the chart, so the focus stays on them while it is drawn again.
+const group = document.createElement('div');
+group.className = 'periods';
+group.setAttribute('role', 'group');
+group.setAttribute('aria-label', 'Time range');
+
+const buttons = [3, 5].map((years) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = `${String(years)} years`;
+    button.setAttribute('aria-pressed', String(years === 3));
+    button.addEventListener('click', () => {
+        chart.update(showing(years));
+        // Marked after the update: a chart that cannot be drawn keeps its period, and so does the mark.
+        for (const other of buttons) other.setAttribute('aria-pressed', String(other === button));
+    });
+    return button;
+});
+group.append(...buttons);
+container.before(group);
+```
+
+In React, keep the chosen number of years in state.
+
+<!-- example: period-buttons-react -->
+
+```tsx
+import { LineChart } from '@kurabe-charts/react';
+import { useMemo, useState } from 'react';
+
+const series = [
+    {
+        id: 'sales',
+        name: 'Sales',
+        data: [
+            { time: new Date('2020-12-01'), value: 640 },
+            { time: new Date('2021-12-01'), value: 690 },
+            { time: new Date('2022-12-01'), value: 720 },
+            { time: new Date('2023-12-01'), value: 810 },
+            { time: new Date('2024-12-01'), value: 790 },
+            { time: new Date('2025-12-01'), value: 860 },
+        ],
+    },
+] as const;
+const valueAxis = { unit: 'million yen' };
+const end = new Date('2025-12-01');
+
+export const Sales = () => {
+    const [years, setYears] = useState(3);
+    const timeRange = useMemo(() => ({ end, years }), [years]);
+    return (
+        <>
+            <div className="periods" role="group" aria-label="Time range">
+                {[3, 5].map((choice) => (
+                    <button key={choice} type="button" aria-pressed={choice === years} onClick={() => setYears(choice)}>
+                        {choice} years
+                    </button>
+                ))}
+            </div>
+            <LineChart series={series} valueAxis={valueAxis} timeRange={timeRange} />
+        </>
+    );
+};
+```
+
+Style the chosen button and the focus with something other than color:
+
+```css
+.periods {
+    display: flex;
+    gap: 0.25rem;
+    margin-block-end: 0.5rem;
+}
+
+.periods button {
+    padding: 0.375rem 0.75rem;
+}
+
+/* Underlined and bold, so that the chosen period can be told apart without color. */
+.periods button[aria-pressed='true'] {
+    font-weight: 700;
+    text-decoration-line: underline;
+    text-decoration-thickness: 3px;
+    text-underline-offset: 3px;
+}
+
+.periods button:focus-visible {
+    outline: 3px solid;
+    outline-offset: 2px;
+}
+```
+
+- `aria-pressed` tells assistive technology which period is chosen, and `aria-label` names the group.
+- The underline and the focus ring are drawn in the text color of the button. If your page also has a dark background, set its [`color-scheme`](https://developer.mozilla.org/en-US/docs/Web/CSS/color-scheme) to match, so that the browser draws the buttons for that background. A page that follows the system setting uses `:root { color-scheme: light dark; }`.
+- The chart is drawn again without animation, also for readers who prefer reduced motion. If you add transitions to your buttons, turn them off in `@media (prefers-reduced-motion: reduce)`.
+- The tooltip works as before after a switch.
 
 ## Choosing the decimal places
 

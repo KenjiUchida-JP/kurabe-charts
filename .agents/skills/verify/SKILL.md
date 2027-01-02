@@ -62,6 +62,7 @@ pnpm install --frozen-lockfile
 | `sparkline.spec.ts` | スパークラインを並べた表で、`table-layout` の `auto` と `fixed`、flex、grid の 4 つの配置 × 4 つの幅 × core と React で、セルからはみ出さず、描き直しが繰り返されず、広げると元に戻ること、同じ列の線の幅がそろうこと、欠損、孤立した値、最新値の欠損、空の状態、単位の大きさ、Tab の移動先とツールチップがないこと、横のスクロール位置が保たれること、解除で監視と要素が残らないこと。2 つの場面の画像を含む |
 | `tooltip-layers.spec.ts` | 性能の測定ページで、点の多い折れ線（10 万点）はツールチップを開いている間だけ目印が細い合成レイヤーになること、目印の輪が線の点の上にあること、点の少ない折れ線（1,200 か月）はレイヤーを分けないことを確かめる。Chromium だけ |
 | `time-range.spec.ts` | 10 年分の折れ線、棒、複合グラフで、表示期間を 3 年、5 年、3 年と切り替えて、軸と線が期間の行に合うこと、3 年に戻すと同じ描画になること、ツールチップで選べる端の時点が期間と一致すること、線の切れ目が保たれることを core と React で確かめる |
+| `period-buttons.spec.ts` | 実例の期間のボタンで、折れ線、棒、複合グラフを 3 年、5 年、3 年と切り替える操作を、マウス、タッチ、キーボードのそれぞれだけで行えること、選んだボタンと表示の範囲が一致すること、フォーカスが残ること、選択が支援技術に伝わること、明暗の背景で下線とフォーカスの枠が出ること、動きを抑える設定でアニメーションがないこと、切り替え後もツールチップが使えること、描けないときは選択が変わらないこと（core）を core と React で確かめる |
 | `chart-lifecycle.spec.ts` | 解除と再表示を 20 回繰り返しても、要素、イベント、サイズの監視、予約した描画が増えないこと |
 
 - 画像は `e2e/screenshots/<名前>-<ブラウザ>.png` にある。許容差は 0 で、1 ピクセルでも違えば失敗する。不安定さを許容差で隠さない。同じ条件で繰り返して安定していることを確かめる。
@@ -99,7 +100,7 @@ pnpm install --frozen-lockfile
 | 中身の検査（`inspect.ts`） | `exports` の入口と型定義が実在する、`type: module`、配布するのは `package.json`・`LICENSE`・`dist` の `.js` と `.d.ts` だけ（テスト、デモ、ソース、source map を含まない）、`dist` の import がすべて配布物の中か宣言した依存を指す、端末固有のパス（ホームや一時フォルダ、pnpm のストア）を含まない、`workspace:` や `link:` を含まない、`LICENSE` がリポジトリのものと同じで著作権表示を含む、他のプロジェクトの表示（`/*!`、`@license`、`Copyright`）がない（依存を同梱した場合に必要になる表示が欠けないようにする）、react の入口が `'use client'` で始まる、react が同じ版の core に依存する |
 | 検査が誤りを見つけられること | 実際の tarball に、上の各項目を壊す変更（`mutations.ts`）を 1 つずつ加え、すべて見つかることを確かめる。見逃すと失敗する |
 | publint | 2 つの tarball を `--strict` で検査する |
-| README の例 | `README.md` の `<!-- example: core -->`、`<!-- example: react -->`、`<!-- example: several-series -->`、`<!-- example: breaks -->`、`<!-- example: time-range -->`、`<!-- example: bars -->` の直後のコードブロックを取り出し、アプリにそのまま置く（最後の 4 つは core のアプリに置き、型だけを確かめる）。`README.ja.md` の例と、コメントを除いて同じである |
+| README の例 | `README.md` の `<!-- example: core -->`、`<!-- example: react -->`、`<!-- example: several-series -->`、`<!-- example: breaks -->`、`<!-- example: time-range -->`、`<!-- example: period-buttons -->`、`<!-- example: period-buttons-react -->`、`<!-- example: bars -->` の直後のコードブロックを取り出し、アプリにそのまま置く（`core` と `react` 以外は型だけを確かめる。名前が `-react` で終わるものは react のアプリに、ほかは core のアプリに置く）。`README.ja.md` の例と、コメントを除いて同じである |
 | 導入 | 一時フォルダに core 用と react 用のアプリを作り、tarball だけを導入する（`pnpm install --ignore-scripts`）。React、Vite、TypeScript の版はこのリポジトリと同じ。react アプリでは、react が依存する core も、同じ変更の tarball に差し替える（`pnpm-workspace.yaml` の `overrides`。npm にある同名のものを取得しないためでもある） |
 | 導入物の確認 | ロックファイルが tarball のハッシュを持ち、`workspace:` や `link:`、リポジトリのパスを含まない。導入された `node_modules` の中身が tarball と同じ内容で、react が読み込む core も同じ tarball の内容である |
 | 型チェック | 各アプリで `tsc --noEmit`（`skipLibCheck: false`、strict）。読み込んだファイルがすべてアプリの中にある。型定義が効いていることは、間違った引数を渡す `@ts-expect-error` で確かめる |

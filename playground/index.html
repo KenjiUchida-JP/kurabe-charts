@@ -65,14 +65,11 @@
                         <option value="slanted">Slanted</option>
                     </select>
                 </label>
-                <label>
-                    Time range
-                    <select name="range">
-                        <option value="">All rows</option>
-                        <option value="3">Latest 3 years</option>
-                        <option value="5">Latest 5 years</option>
-                    </select>
-                </label>
+                <div class="periods" role="group" aria-label="Time range">
+                    <button type="button" data-years="" aria-pressed="true">All rows</button>
+                    <button type="button" data-years="3" aria-pressed="false">3 years</button>
+                    <button type="button" data-years="5" aria-pressed="false">5 years</button>
+                </div>
                 <label>
                     Decimal places
                     <select name="digits">

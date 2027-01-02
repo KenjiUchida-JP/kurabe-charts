@@ -21,6 +21,28 @@ label {
     gap: 0.25rem;
 }
 
+.periods {
+    display: flex;
+    gap: 0.25rem;
+}
+
+.periods button {
+    padding: 0.375rem 0.75rem;
+}
+
+/* The chosen period is underlined and bold, so that it can be told apart without color. */
+.periods button[aria-pressed='true'] {
+    font-weight: 700;
+    text-decoration-line: underline;
+    text-decoration-thickness: 3px;
+    text-underline-offset: 3px;
+}
+
+.periods button:focus-visible {
+    outline: 3px solid;
+    outline-offset: 2px;
+}
+
 .grayscale {
     filter: grayscale(1);
 }
