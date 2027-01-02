@@ -247,7 +247,7 @@ export const planLineChart = (
         subject: 'the line next to its labels',
         legendTextX: () => LEGEND_TEXT_X,
         hasValue: stretchesOf.map((stretches) => stretches.length > 0),
-        planValues: (top, bottom) => planValueAxis(extent, top, bottom),
+        planValues: (top, bottom) => planValueAxis(extent, top, bottom, options.valueAxis.fractionDigits),
         timeLength,
         listTimeLabels: () => listTimeLabels(period),
         planMarks: (index, x, y) => placeLine(stretchesOf[index] ?? [], (time) => x(time.getTime() - start), y, showPoints),

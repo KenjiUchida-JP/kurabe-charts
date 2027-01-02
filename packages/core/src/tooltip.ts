@@ -6,7 +6,7 @@ import { selfAndAncestors, visibleArea } from './surroundings.js';
 
 /** A drawing whose places can be selected. */
 export interface Drawing {
-    readonly plan: ChartPlan<unknown> & { readonly rightUnit?: string };
+    readonly plan: ChartPlan<unknown> & { readonly rightUnit?: string; readonly rightFractionDigits?: number | undefined };
     readonly stops: () => Stops;
 }
 
@@ -170,10 +170,11 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
             cell.setAttribute('data-value-of', series.id);
             cell.style.textAlign = 'right';
             if (typeof value === 'number') {
-                const number = element('b', formatValue(value));
+                const isRight = (series as { readonly axis?: string }).axis === 'right';
+                const number = element('b', formatValue(value, isRight ? plan.rightFractionDigits : plan.fractionDigits));
                 // 桁の途中で折り返すと、別の値に読める。
                 number.style.whiteSpace = 'nowrap';
-                const unit = element('span', (series as { readonly axis?: string }).axis === 'right' ? plan.rightUnit : plan.unit);
+                const unit = element('span', isRight ? plan.rightUnit : plan.unit);
                 unit.style.fontSize = '11px';
                 cell.append(number, ' ', unit);
             } else {

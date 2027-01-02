@@ -16,7 +16,7 @@ export interface LineChartProps {
      * that series gets marks only on the values that stand alone.
      */
     readonly showPoints?: boolean | undefined;
-    /** Shows the exact values under the pointer and for the keyboard. Defaults to `true`. */
+    /** Shows the values under the pointer and for the keyboard. Defaults to `true`. */
     readonly tooltip?: boolean | undefined;
     /** Omit it to follow the width of the parent element. */
     readonly width?: number | undefined;

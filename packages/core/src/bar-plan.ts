@@ -238,7 +238,7 @@ export const planBarChart = (
         subject: 'the bars next to their labels',
         legendTextX: () => LEGEND_TEXT_X,
         hasValue: series.map(({ data }) => data.some(({ value }) => value !== null)),
-        planValues: (top, bottom) => planValueAxis(extent, top, bottom),
+        planValues: (top, bottom) => planValueAxis(extent, top, bottom, options.valueAxis.fractionDigits),
         timeLength: count,
         listTimeLabels: () => listPeriodLabels(periods),
         minPlotWidth: minBarPlotWidth(count, series.length),

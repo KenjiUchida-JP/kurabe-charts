@@ -38,10 +38,23 @@ function App() {
     const [tooltip, setTooltip] = useState(true);
     const [labels, setLabels] = useState<LabelOrientation>('horizontal');
     const [range, setRange] = useState('');
+    const [digits, setDigits] = useState('');
+    const [rightDigits, setRightDigits] = useState('');
     const [shown, setShown] = useState(true);
     const [broken, setBroken] = useState(false);
 
-    const choice = chooseChart({ key, name, color, arrangement, labelOrientation: labels, showPoints, tooltip, ...(range && { years: Number(range) }) });
+    const choice = chooseChart({
+        key,
+        name,
+        color,
+        arrangement,
+        labelOrientation: labels,
+        showPoints,
+        tooltip,
+        ...(range && { years: Number(range) }),
+        ...(digits && { digits: Number(digits) }),
+        ...(rightDigits && { rightDigits: Number(rightDigits) }),
+    });
     const chart =
         choice.chart === 'line' ? (
             <LineChart {...choice.options} series={broken ? breakValue(choice.options.series) : choice.options.series} />
@@ -140,6 +153,38 @@ function App() {
                     </select>
                 </label>
                 <label>
+                    Decimal places
+                    <select
+                        name="digits"
+                        value={digits}
+                        onChange={(event) => {
+                            setDigits(event.target.value);
+                        }}
+                    >
+                        <option value="">Automatic</option>
+                        <option value="0">0</option>
+                        <option value="1">1</option>
+                        <option value="2">2</option>
+                        <option value="3">3</option>
+                    </select>
+                </label>
+                <label>
+                    On the right axis
+                    <select
+                        name="right-digits"
+                        value={rightDigits}
+                        onChange={(event) => {
+                            setRightDigits(event.target.value);
+                        }}
+                    >
+                        <option value="">Automatic</option>
+                        <option value="0">0</option>
+                        <option value="1">1</option>
+                        <option value="2">2</option>
+                        <option value="3">3</option>
+                    </select>
+                </label>
+                <label>
                     Container width
                     <select
                         name="width"
@@ -218,7 +263,7 @@ function App() {
             </form>
             <div id="chart" className={grayscale ? 'grayscale' : undefined} style={width ? { width: `${width}px` } : undefined}>
                 {shown && (
-                    <ErrorBoundary resetKey={`${key}|${name}|${color}|${arrangement}|${labels}|${range}|${String(showPoints)}|${String(tooltip)}|${String(broken)}`}>
+                    <ErrorBoundary resetKey={`${key}|${name}|${color}|${arrangement}|${labels}|${range}|${digits}|${rightDigits}|${String(showPoints)}|${String(tooltip)}|${String(broken)}`}>
                         {chart}
                     </ErrorBoundary>
                 )}

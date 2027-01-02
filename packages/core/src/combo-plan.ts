@@ -1,6 +1,7 @@
 import { scaleLinear } from 'd3-scale';
 import { listPeriodLabels, minBarPlotWidth, periodsOf, periodStops, placeBars, type Bar } from './bar-plan.js';
 import {
+    labelTicks,
     planChart,
     planValueAxis,
     timeScale,
@@ -30,6 +31,7 @@ export interface ComboPlan extends ChartPlan<ComboMarks> {
     readonly rightTicks: readonly AxisTick[];
     /** Unit of the right axis, and the text to draw at the right end. Empty when no series uses the axis. */
     readonly rightUnit: string;
+    readonly rightFractionDigits: number | undefined;
     readonly rightUnitLabel: string;
     /** Center of every period. Empty when the lines are placed by their times. */
     readonly periodTicks: readonly number[];
@@ -65,16 +67,22 @@ const extentOf = (
     return highest - lowest < SMALLEST_RANGE ? [0, 1] : [lowest, highest];
 };
 
-const planAxes = (left: Extent | undefined, right: Extent | undefined, top: number, bottom: number): ValueAxes => {
+const planAxes = (
+    left: Extent | undefined,
+    right: Extent | undefined,
+    top: number,
+    bottom: number,
+    leftDigits: number | undefined,
+    rightDigits: number | undefined,
+): ValueAxes => {
     if (left && right) {
         const count = Math.max(2, Math.floor((bottom - top) / VALUE_TICK_SPACING));
-        const axisOf = (values: readonly number[]) => {
+        const axisOf = (values: readonly number[], digits: number | undefined) => {
             const scale = scaleLinear([values[0] ?? 0, values.at(-1) ?? 0], [bottom, top]);
-            const format = scale.tickFormat(values.length - 1);
-            return { scale, values, ticks: values.map((value) => ({ position: scale(value), label: format(value) })) };
+            return { scale, values, ticks: labelTicks(scale, values, values.length - 1, digits) };
         };
         const [leftValues, rightValues] = shareTicks(left, right, count);
-        const [leftAxis, rightAxis] = [axisOf(leftValues), axisOf(rightValues)];
+        const [leftAxis, rightAxis] = [axisOf(leftValues, leftDigits), axisOf(rightValues, rightDigits)];
         const zeroOnLeft = leftAxis.values.includes(0) || !rightAxis.values.includes(0);
         return {
             scale: zeroOnLeft ? leftAxis.scale : rightAxis.scale,
@@ -84,7 +92,7 @@ const planAxes = (left: Extent | undefined, right: Extent | undefined, top: numb
             rightTicks: rightAxis.ticks,
         };
     }
-    const only = planValueAxis(left ?? right ?? [0, 1], top, bottom);
+    const only = planValueAxis(left ?? right ?? [0, 1], top, bottom, left ? leftDigits : rightDigits);
     return {
         scale: only.scale,
         leftScale: only.scale,
@@ -95,7 +103,7 @@ const planAxes = (left: Extent | undefined, right: Extent | undefined, top: numb
 };
 
 /** What the plan and the places to select both follow from. */
-const prepare = ({ series, observationInterval }: ComboChartOptions) => {
+const prepare = ({ series, observationInterval, valueAxis, rightValueAxis }: ComboChartOptions) => {
     const barSeries = series.filter((item) => item.type === 'bar');
     const stretchesOf = series.map((item) =>
         item.type === 'line' ? splitIntoStretches(item.data, observationInterval, item.breakBefore) : [],
@@ -115,7 +123,8 @@ const prepare = ({ series, observationInterval }: ComboChartOptions) => {
 
     const left = extentOf(series, stretchesOf, 'left');
     const right = extentOf(series, stretchesOf, 'right');
-    const planValues = (top: number, bottom: number) => planAxes(left, right, top, bottom);
+    const planValues = (top: number, bottom: number) =>
+        planAxes(left, right, top, bottom, valueAxis.fractionDigits, rightValueAxis?.fractionDigits);
     return { barSeries, stretchesOf, hasValue, periods, periodCount, observed, start, timeLength, positionOf, planValues };
 };
 
@@ -183,6 +192,7 @@ export const planComboChart = (
         unit: units[0] ? valueAxis.unit : '',
         unitLabel: fitUnit(units[0], units[1]),
         rightUnit: units[1] ? (rightValueAxis?.unit ?? '') : '',
+        rightFractionDigits: rightValueAxis?.fractionDigits,
         rightUnitLabel: fitUnit(units[1], units[0]),
         periodTicks: isEmpty ? [] : Array.from({ length: periodCount }, (_, index) => x(index + 0.5)),
     };

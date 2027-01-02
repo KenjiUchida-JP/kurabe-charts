@@ -10,7 +10,7 @@ export interface BarChartProps {
     /** The calendar period to show, the same for every series. Omit it to show all rows. */
     readonly timeRange?: BarChartOptions['timeRange'] | undefined;
     readonly observationInterval?: BarChartOptions['observationInterval'] | undefined;
-    /** Shows the exact values under the pointer and for the keyboard. Defaults to `true`. */
+    /** Shows the values under the pointer and for the keyboard. Defaults to `true`. */
     readonly tooltip?: boolean | undefined;
     /** Omit it to follow the width of the parent element. */
     readonly width?: number | undefined;

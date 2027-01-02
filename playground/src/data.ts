@@ -189,7 +189,7 @@ interface ComboDataset {
 const monthEnds = (values: readonly (number | null)[]): LinePoint[] =>
     values.map((value, month) => ({ time: new Date(Date.UTC(2025, month + 1, 0)), value }));
 
-type ComboKey = 'combo-margin' | 'combo-profit' | 'combo-segments' | 'combo-dense' | 'combo-units' | 'combo-planned';
+type ComboKey = 'combo-margin' | 'combo-profit' | 'combo-segments' | 'combo-dense' | 'combo-units' | 'combo-planned' | 'combo-decimals';
 
 const combos: Readonly<Record<ComboKey, ComboDataset>> = {
     'combo-margin': {
@@ -311,6 +311,18 @@ const combos: Readonly<Record<ComboKey, ComboDataset>> = {
             { type: 'line', axis: 'right', id: 'rate', name: 'Rate', data: monthly(2025, [2.4, 3.1, 2.8, 3.6]) },
         ],
     },
+    'combo-decimals': {
+        chart: 'combo',
+        title: 'Combined: sales in 億円 and margin',
+        unit: '億円',
+        rightUnit: '%',
+        observationInterval: 'month',
+        // The steps of both axes are smaller than one, so they need decimal places. March is missing, and April is zero.
+        series: [
+            { type: 'bar', axis: 'left', id: 'sales', name: 'Sales', data: monthly(2025, [1.005, 1.28, null, 0, -0.35, 1.94]) },
+            { type: 'line', axis: 'right', id: 'margin', name: 'Margin', data: monthly(2025, [1.125, 0.75, 0.5, null, -0.25, 2.25]) },
+        ],
+    },
 };
 
 type SingleKey = 'revenue' | 'margin' | 'gaps' | 'irregular' | 'large' | 'empty';
@@ -417,6 +429,9 @@ export interface Settings {
     readonly tooltip: boolean;
     /** Calendar years to show up to the latest row. Without it, the chart shows all rows. */
     readonly years?: number;
+    /** Decimal places of the values on the only or the left axis, and on the right one. */
+    readonly digits?: number;
+    readonly rightDigits?: number;
     /** A fixed width of the chart. Without one, the chart follows its container. */
     readonly chartWidth?: number;
 }
@@ -427,11 +442,11 @@ export type ChartChoice =
     | { readonly chart: 'bar'; readonly options: BarChartOptions }
     | { readonly chart: 'combo'; readonly options: ComboChartOptions };
 
-export const chooseChart = ({ key, name, color, arrangement, labelOrientation, showPoints, tooltip, years, chartWidth }: Settings): ChartChoice => {
+export const chooseChart = ({ key, name, color, arrangement, labelOrientation, showPoints, tooltip, years, digits, rightDigits, chartWidth }: Settings): ChartChoice => {
     const dataset = datasets[key];
     const latest = Math.max(...dataset.series.flatMap(({ data }) => data.map(({ time }) => time.getTime())));
     const shared = {
-        valueAxis: { unit: dataset.unit },
+        valueAxis: { unit: dataset.unit, ...(digits !== undefined && { fractionDigits: digits }) },
         ...(labelOrientation === 'slanted' && { timeAxis: { labelOrientation } }),
         ...(!tooltip && { tooltip }),
         ...(years !== undefined && { timeRange: { end: new Date(latest), years } }),
@@ -449,7 +464,7 @@ export const chooseChart = ({ key, name, color, arrangement, labelOrientation, s
             options: {
                 ...shared,
                 series: arrange(dataset.series),
-                rightValueAxis: { unit: rightUnit },
+                rightValueAxis: { unit: rightUnit, ...(rightDigits !== undefined && { fractionDigits: rightDigits }) },
                 ...(showPoints && { showPoints }),
                 ...(observationInterval && { observationInterval }),
             },
