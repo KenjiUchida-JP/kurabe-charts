@@ -303,6 +303,55 @@ export const SalesRow = () => (
 | `width` | 線の幅（CSS ピクセル）で、24 以上です。最新の値は、その横に値の幅で並びます。指定しない場合の幅は上の説明のとおりです。 |
 | `height` | 線の高さ（CSS ピクセル）で、12 以上です。初期値は 24 です。 |
 
+## 表示する期間を絞る
+
+折れ線、棒、複合グラフに `timeRange` を渡すと、データのうち直近の数年や数か月だけを表示できます。データは全部の行を渡したままで構いません。範囲の外の行は、どの系列でも同じようにグラフが除きます。
+
+<!-- example: time-range -->
+
+```ts
+import { createLineChart, type LineChartOptions } from '@kurabe-charts/core';
+
+const options: LineChartOptions = {
+    series: [
+        {
+            id: 'sales',
+            name: 'Sales',
+            data: [
+                { time: new Date('2020-12-01'), value: 640 },
+                { time: new Date('2021-12-01'), value: 690 },
+                { time: new Date('2022-12-01'), value: 720 },
+                { time: new Date('2023-12-01'), value: 810 },
+                { time: new Date('2024-12-01'), value: 790 },
+                { time: new Date('2025-12-01'), value: 860 },
+            ],
+        },
+    ],
+    valueAxis: { unit: 'million yen' },
+};
+const end = new Date('2025-12-01');
+
+// 2023 年、2024 年、2025 年を表示します。2022 年 12 月 1 日の行は含みません。
+const chart = createLineChart(document.querySelector('#chart')!, { ...options, timeRange: { end, years: 3 } });
+
+// 2021 年から 2025 年までを表示し、軸も増えた行に合わせて変わります。
+chart.update({ ...options, timeRange: { end, years: 5 } });
+```
+
+React では、同じオブジェクトを `timeRange={range}` と渡します。部品の外で定義するか、`useMemo` で保持してください。
+
+- `end` は、表示する最後の時刻です。`years` か `months` のどちらか一方を、正の整数で一緒に渡します。グラフは終点を推測しません。直近の数年を表示するときは、最新の行の時刻を渡してください。
+- **`end` ちょうどの行は含み、そこから指定した長さだけ前の時刻ちょうどの行は含みません。** `end` が 2025 年 12 月 1 日で `years: 3` なら、2022 年 12 月 1 日より後、2025 年 12 月 1 日までの行を表示します。そのため、毎月の行がそろった 3 年分は、37 行ではなく 36 行です。
+- 長さは UTC の暦で数え、行数では数えません。行のない月があるときは、表示する行が減るだけで、さらに古い行が入ることはありません。
+- **`observationInterval` を指定した場合は、月や年の単位で比べます。** 各行が 1 つの月や年を表すためです。`end` を含む月や年が最後になり、指定した長さの数だけ月や年を表示します。そのため、同じ月の月初と月末の日付を持つ行は、そろって表示されます。`observationInterval: 'year'` のときの `months` は、12 の倍数にしてください。
+- `observationInterval` を指定しない場合は、時刻を瞬間として比べます。`end` と同じ日でも、`end` より後の時刻の行は表示しません。月の最後の日からは、さかのぼった月の最後の日まで数えます。たとえば 2025 年 2 月 28 日までの 1 年は、2024 年 2 月 29 日より後から始まります。さかのぼった月に同じ日がないときは、その月の最後の日とします。
+- `end` と行の時刻は、`new Date('2025-02-28')` のように UTC の 0 時で作ってください。現地の 0 時で作った日付は、UTC では別の日になったり、夏時間の切り替えで 1 時間ずれたりします。そのため、`observationInterval` を指定しないと、範囲の始まりの行が誤って入ることがあります。たとえば日本時間の月末で作った行では、2025 年 2 月 28 日までの 1 年に、2024 年 2 月 29 日の行が入ります。
+- 軸、凡例、ツールチップは、範囲の中の行だけを渡した場合と同じになります。時間軸は範囲の中の最初の行から最後の行までなので、指定した期間より短いことがあります。欠損した値、行のない月、`breakBefore` では、これまでどおり線が切れます。前後の値が範囲の外にある値は、点で描きます。
+- 範囲の中に値がない系列には、名前の後に「(no data)」が付きます。どの系列にも値がないときは「No data to show」と表示します。
+- `timeRange` を指定しなければ、すべての行を表示します。渡した `data` の配列は変更しません。範囲の外の行にも、不正な値がないかの検査は行います。
+- 同じ幅で前の範囲に戻すと、同じグラフに戻ります。ツールチップは、選んでいた時点が範囲から外れると閉じます。
+- 範囲を選ぶボタンなどは、まだグラフにありません。スパークラインでは `timeRange` を使えません。
+
 ## 正確な値を読む
 
 折れ線、棒、複合グラフには、選んだ時点の正確な値を示すツールチップがあります。スパークラインにはありません。時点（UTC）と、すべての系列の凡例の見本、名前、値、単位を表示します。選んだ場所は、期間の棒の背後の帯か、その時刻を通る線と値を囲む輪で示します。初期設定で有効です。無効にするには `tooltip: false`（React では `tooltip={false}`）を指定します。
@@ -349,8 +398,8 @@ const series = [
 export const Revenue = () => <LineChart series={series} valueAxis={{ unit: 'million yen' }} />;
 ```
 
-- パッケージの入口は `'use client'` で始まるので、React Server Components に対応したフレームワークなどのサーバーコンポーネントから、`LineChart`、`BarChart`、`ComboChart`、`Sparkline` を直接 import できます。サーバーコンポーネントが渡す props は、React がブラウザへ送れる値に限ります。プレーンなオブジェクト、配列、文字列、数値、`null`、`Date` は渡せるので、`series`、`valueAxis`、`rightValueAxis`、`timeAxis`、`data`、`breakBefore` を渡せます。データベースのライブラリが返す行のようなクラスのインスタンスや、関数は渡せません。先にプレーンなオブジェクトへ変換してください。
-- `series`、`valueAxis`、`rightValueAxis`、`timeAxis`、`data`、`breakBefore` は、部品の外で定義するか `useMemo` で保持します。props のどれかが新しいオブジェクトになるたびに、グラフを描き直します。
+- パッケージの入口は `'use client'` で始まるので、React Server Components に対応したフレームワークなどのサーバーコンポーネントから、`LineChart`、`BarChart`、`ComboChart`、`Sparkline` を直接 import できます。サーバーコンポーネントが渡す props は、React がブラウザへ送れる値に限ります。プレーンなオブジェクト、配列、文字列、数値、`null`、`Date` は渡せるので、`series`、`valueAxis`、`rightValueAxis`、`timeAxis`、`timeRange`、`data`、`breakBefore` を渡せます。データベースのライブラリが返す行のようなクラスのインスタンスや、関数は渡せません。先にプレーンなオブジェクトへ変換してください。
+- `series`、`valueAxis`、`rightValueAxis`、`timeAxis`、`timeRange`、`data`、`breakBefore` は、部品の外で定義するか `useMemo` で保持します。props のどれかが新しいオブジェクトになるたびに、グラフを描き直します。
 - `NaN` の値などの不正な props を渡すと、React が描画を確定するときにエラーになります。メッセージを表示するには、グラフの上位にエラー境界を置きます。エラー境界は、リセットするまでメッセージを表示し続けるので、props が変わったときに（たとえば `key` を変えて）リセットしてください。すでに描いたグラフも、エラーとともに取り除かれます。
 
 ## 開発

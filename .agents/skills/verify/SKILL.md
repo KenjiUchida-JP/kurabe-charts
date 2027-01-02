@@ -60,6 +60,7 @@ pnpm install --frozen-lockfile
 | `combo-screenshots.spec.ts` | 複合グラフの 7 つの場面の画像（白黒、暗い背景、狭い幅を含む）。core と React は同じ画像と比べる |
 | `sparkline.spec.ts` | スパークラインを並べた表で、`table-layout` の `auto` と `fixed`、flex、grid の 4 つの配置 × 4 つの幅 × core と React で、セルからはみ出さず、描き直しが繰り返されず、広げると元に戻ること、同じ列の線の幅がそろうこと、欠損、孤立した値、最新値の欠損、空の状態、単位の大きさ、Tab の移動先とツールチップがないこと、横のスクロール位置が保たれること、解除で監視と要素が残らないこと。2 つの場面の画像を含む |
 | `tooltip-layers.spec.ts` | 性能の測定ページで、点の多い折れ線（10 万点）はツールチップを開いている間だけ目印が細い合成レイヤーになること、目印の輪が線の点の上にあること、点の少ない折れ線（1,200 か月）はレイヤーを分けないことを確かめる。Chromium だけ |
+| `time-range.spec.ts` | 10 年分の折れ線、棒、複合グラフで、表示期間を 3 年、5 年、3 年と切り替えて、軸と線が期間の行に合うこと、3 年に戻すと同じ描画になること、ツールチップで選べる端の時点が期間と一致すること、線の切れ目が保たれることを core と React で確かめる |
 | `chart-lifecycle.spec.ts` | 解除と再表示を 20 回繰り返しても、要素、イベント、サイズの監視、予約した描画が増えないこと |
 
 - 画像は `e2e/screenshots/<名前>-<ブラウザ>.png` にある。許容差は 0 で、1 ピクセルでも違えば失敗する。不安定さを許容差で隠さない。同じ条件で繰り返して安定していることを確かめる。
@@ -97,7 +98,7 @@ pnpm install --frozen-lockfile
 | 中身の検査（`inspect.ts`） | `exports` の入口と型定義が実在する、`type: module`、配布するのは `package.json`・`LICENSE`・`dist` の `.js` と `.d.ts` だけ（テスト、デモ、ソース、source map を含まない）、`dist` の import がすべて配布物の中か宣言した依存を指す、端末固有のパス（ホームや一時フォルダ、pnpm のストア）を含まない、`workspace:` や `link:` を含まない、`LICENSE` がリポジトリのものと同じで著作権表示を含む、他のプロジェクトの表示（`/*!`、`@license`、`Copyright`）がない（依存を同梱した場合に必要になる表示が欠けないようにする）、react の入口が `'use client'` で始まる、react が同じ版の core に依存する |
 | 検査が誤りを見つけられること | 実際の tarball に、上の各項目を壊す変更（`mutations.ts`）を 1 つずつ加え、すべて見つかることを確かめる。見逃すと失敗する |
 | publint | 2 つの tarball を `--strict` で検査する |
-| README の例 | `README.md` の `<!-- example: core -->`、`<!-- example: react -->`、`<!-- example: several-series -->`、`<!-- example: breaks -->`、`<!-- example: bars -->` の直後のコードブロックを取り出し、アプリにそのまま置く（最後の 3 つは core のアプリに置き、型だけを確かめる）。`README.ja.md` の例と、コメントを除いて同じである |
+| README の例 | `README.md` の `<!-- example: core -->`、`<!-- example: react -->`、`<!-- example: several-series -->`、`<!-- example: breaks -->`、`<!-- example: time-range -->`、`<!-- example: bars -->` の直後のコードブロックを取り出し、アプリにそのまま置く（最後の 4 つは core のアプリに置き、型だけを確かめる）。`README.ja.md` の例と、コメントを除いて同じである |
 | 導入 | 一時フォルダに core 用と react 用のアプリを作り、tarball だけを導入する（`pnpm install --ignore-scripts`）。React、Vite、TypeScript の版はこのリポジトリと同じ。react アプリでは、react が依存する core も、同じ変更の tarball に差し替える（`pnpm-workspace.yaml` の `overrides`。npm にある同名のものを取得しないためでもある） |
 | 導入物の確認 | ロックファイルが tarball のハッシュを持ち、`workspace:` や `link:`、リポジトリのパスを含まない。導入された `node_modules` の中身が tarball と同じ内容で、react が読み込む core も同じ tarball の内容である |
 | 型チェック | 各アプリで `tsc --noEmit`（`skipLibCheck: false`、strict）。読み込んだファイルがすべてアプリの中にある。型定義が効いていることは、間違った引数を渡す `@ts-expect-error` で確かめる |
@@ -248,6 +249,7 @@ playground で、次の操作の結果をブラウザで確かめる。単体テ
 - 「Data」で「Bars」から始まるデータを選ぶと、棒グラフになる。0 の期間には薄い印があり、欠損の期間は空く。負の棒は 0 から下に伸びる。「Seven segments」は「Show in grayscale」でも模様と並び順で凡例と対応づけられる。
 - 「Data」で「Combined」から始まるデータを選ぶと、複合グラフになる。左右に単位が出て、凡例の系列名の後に「(left)」「(right)」が付く。両側に 0 があるときは同じ高さになる。「Show in grayscale」でも、棒に重なる線と記号を読める。
 - 「Data」で「Two series, one with breaks」を選ぶと、1 系列目の線だけが 3 か所と欠損した 11 月で切れ、8 月と 12 月の値は点になる。
+- 「Data」で「Three series over ten years」を選び、「Time range」を「Latest 3 years」、「Latest 5 years」、「Latest 3 years」と切り替えると、時間軸と値の軸が変わり、最後に最初と同じグラフへ戻る。Home キーで選べる最初の時点は、時間軸の始まりと同じになる。
 - 「Remove chart」を押すと、`#chart` の中が空になる。「Show chart」で再び表示される。
 - 幅 375 px 程度で表示しても、ラベルが重ならず、端で切れない。
 - 「Container width」を 160 px、480 px、「Fill the page」に切り替える、またはウィンドウの幅を変えると、グラフの幅が追従する。160 px でも線と軸が読める。

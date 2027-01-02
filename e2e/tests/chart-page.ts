@@ -154,6 +154,12 @@ export class ChartPage {
         await this.settle();
     }
 
+    /** Shows this many calendar years up to the latest row, or all rows. */
+    async chooseYears(years: 3 | 5 | null): Promise<void> {
+        await this.page.locator('select[name="range"]').selectOption(years === null ? '' : String(years));
+        await this.settle();
+    }
+
     async setContainerWidth(width: ContainerWidth): Promise<void> {
         await this.page.locator('select[name="width"]').selectOption(width === null ? '' : String(width));
         await this.settle();
@@ -169,6 +175,8 @@ export class ChartPage {
      * on the page, so an image is taken where the chart is at the same place whatever the page has above it.
      */
     async isolate(): Promise<void> {
+        // The chart moves up, and would open its tooltip under a pointer that stayed on a control.
+        await this.page.mouse.move(0, 0);
         await this.page.addStyleTag({ content: 'h1, p, form { display: none !important; }' });
         await this.settle();
     }

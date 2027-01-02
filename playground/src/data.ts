@@ -415,6 +415,8 @@ export interface Settings {
     readonly showPoints: boolean;
     /** Whether the values of a selected time can be read. */
     readonly tooltip: boolean;
+    /** Calendar years to show up to the latest row. Without it, the chart shows all rows. */
+    readonly years?: number;
     /** A fixed width of the chart. Without one, the chart follows its container. */
     readonly chartWidth?: number;
 }
@@ -425,12 +427,14 @@ export type ChartChoice =
     | { readonly chart: 'bar'; readonly options: BarChartOptions }
     | { readonly chart: 'combo'; readonly options: ComboChartOptions };
 
-export const chooseChart = ({ key, name, color, arrangement, labelOrientation, showPoints, tooltip, chartWidth }: Settings): ChartChoice => {
+export const chooseChart = ({ key, name, color, arrangement, labelOrientation, showPoints, tooltip, years, chartWidth }: Settings): ChartChoice => {
     const dataset = datasets[key];
+    const latest = Math.max(...dataset.series.flatMap(({ data }) => data.map(({ time }) => time.getTime())));
     const shared = {
         valueAxis: { unit: dataset.unit },
         ...(labelOrientation === 'slanted' && { timeAxis: { labelOrientation } }),
         ...(!tooltip && { tooltip }),
+        ...(years !== undefined && { timeRange: { end: new Date(latest), years } }),
         ...(chartWidth !== undefined && { width: chartWidth }),
     };
     /** Applies the name, the color and the arrangement that were chosen to the series of any kind of chart. */

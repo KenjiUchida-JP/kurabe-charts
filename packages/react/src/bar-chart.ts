@@ -7,6 +7,8 @@ export interface BarChartProps {
     readonly series: BarChartOptions['series'];
     readonly valueAxis: BarChartOptions['valueAxis'];
     readonly timeAxis?: BarChartOptions['timeAxis'] | undefined;
+    /** The calendar period to show, the same for every series. Omit it to show all rows. */
+    readonly timeRange?: BarChartOptions['timeRange'] | undefined;
     readonly observationInterval?: BarChartOptions['observationInterval'] | undefined;
     /** Shows the exact values under the pointer and for the keyboard. Defaults to `true`. */
     readonly tooltip?: boolean | undefined;

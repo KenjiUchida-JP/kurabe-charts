@@ -1,4 +1,4 @@
-import { assertChartOptions, invalidSetting, isDate, type TimeAxisOptions, type ValueAxisOptions } from './chart-options.js';
+import { assertChartOptions, invalidSetting, isDate, type TimeAxisOptions, type TimeRange, type ValueAxisOptions } from './chart-options.js';
 
 /** One observation on a line. */
 export interface LinePoint {
@@ -45,6 +45,11 @@ export interface LineChartOptions {
     readonly series: readonly LineSeries[];
     readonly valueAxis: ValueAxisOptions;
     readonly timeAxis?: TimeAxisOptions;
+    /**
+     * The calendar period to show, the same for every series. Rows outside it are left out, and the axes and the tooltip
+     * follow the rows inside it. Without it, all rows are shown.
+     */
+    readonly timeRange?: TimeRange;
     /**
      * How often observations of every series are expected. With `"month"`, a line is cut wherever a month has no row.
      * Without it, rows are connected however far apart they are, and only `null` values and `breakBefore` cut the line.

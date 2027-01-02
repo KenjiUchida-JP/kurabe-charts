@@ -303,6 +303,55 @@ export const SalesRow = () => (
 | `width` | Width of the line in CSS pixels, at least 24. The latest value takes its own width beside it. Without it, the width is decided as described above. |
 | `height` | Height of the line in CSS pixels, at least 12. Defaults to 24. |
 
+## Showing a part of the period
+
+Pass `timeRange` to a line, bar or combined chart to show only the latest years or months of the data. Keep passing all rows: the chart leaves out the others, for every series alike.
+
+<!-- example: time-range -->
+
+```ts
+import { createLineChart, type LineChartOptions } from '@kurabe-charts/core';
+
+const options: LineChartOptions = {
+    series: [
+        {
+            id: 'sales',
+            name: 'Sales',
+            data: [
+                { time: new Date('2020-12-01'), value: 640 },
+                { time: new Date('2021-12-01'), value: 690 },
+                { time: new Date('2022-12-01'), value: 720 },
+                { time: new Date('2023-12-01'), value: 810 },
+                { time: new Date('2024-12-01'), value: 790 },
+                { time: new Date('2025-12-01'), value: 860 },
+            ],
+        },
+    ],
+    valueAxis: { unit: 'million yen' },
+};
+const end = new Date('2025-12-01');
+
+// Shows 2023, 2024 and 2025. The row of December 1, 2022 is not included.
+const chart = createLineChart(document.querySelector('#chart')!, { ...options, timeRange: { end, years: 3 } });
+
+// Shows 2021 to 2025, with axes that follow the added rows.
+chart.update({ ...options, timeRange: { end, years: 5 } });
+```
+
+In React, pass the same object as `timeRange={range}`, and keep it outside the component or with `useMemo`.
+
+- `end` is the latest time to show. Pass either `years` or `months` with it, as a positive whole number. The chart does not choose the end: pass the time of your latest row to show the latest years.
+- **The row at `end` is included, and the row exactly the given length earlier is not.** With `end` on December 1, 2025 and `years: 3`, the rows after December 1, 2022 up to December 1, 2025 are shown. So three complete years of monthly rows are 36 rows, not 37.
+- The length is counted on the calendar in UTC, never in rows. When months are absent, fewer rows are shown, not older ones.
+- **With `observationInterval`, whole months or years are compared**, because each row stands for one. The month or year that contains `end` is the last one shown, and the given length is the number of them. Rows dated at the start and at the end of the same month are therefore shown together. With `observationInterval: 'year'`, `months` must be a multiple of 12.
+- Without `observationInterval`, times are compared as instants: a row later on the day of `end` than `end` itself is not shown. From the last day of a month, the chart counts back to the last day of a month, so one year up to February 28, 2025 starts after February 29, 2024. A day that the earlier month does not have becomes its last day.
+- Make `end` and the times of the rows at midnight in UTC, such as `new Date('2025-02-28')`. A date made at local midnight can be on another day in UTC, or an hour off after a clock change, so without `observationInterval` a row at the start of the range may be included by mistake. In Tokyo, rows at local month ends up to February 28, 2025 would include February 29, 2024 in one year.
+- The axes, the legend and the tooltip follow the rows inside the range, as if you had passed only those. The time axis runs from the first to the last of these rows, so it can be shorter than the range. Missing values, months without a row and `breakBefore` cut the line as before, and a value whose neighbours are outside the range is drawn as a point.
+- A series without a value in the range has "(no data)" after its name, and when no series has one, the chart shows "No data to show".
+- Without `timeRange`, all rows are shown. Your `data` arrays are not changed, and rows outside the range are still checked for invalid values.
+- Going back to an earlier range at the same width draws the same chart again. A tooltip closes when its time is no longer in the range.
+- The chart has no buttons for choosing a range yet. Sparklines do not take `timeRange`.
+
 ## Reading exact values
 
 Line, bar and combined charts have a tooltip with the exact values of one time. Sparklines have none. It shows the time in UTC and, for every series, the sample from the legend, the name, the value and the unit. A band behind the bars of a period, or a line through a time with rings on the values, shows which place is selected. The tooltip is on by default. Pass `tooltip: false` (`tooltip={false}` in React) to turn it off.
@@ -349,8 +398,8 @@ const series = [
 export const Revenue = () => <LineChart series={series} valueAxis={{ unit: 'million yen' }} />;
 ```
 
-- The entry of the package starts with `'use client'`, so a Server Component, such as one in a framework that supports React Server Components, can import `LineChart`, `BarChart`, `ComboChart` and `Sparkline` directly. The props that a Server Component passes must be values that React can send to the browser: plain objects, arrays, strings, numbers, `null` and `Date` work, so `series`, `valueAxis`, `rightValueAxis`, `timeAxis`, `data` and `breakBefore` can be passed. Instances of classes, such as rows from some database libraries, and functions cannot. Convert them to plain objects first.
-- Define the `series`, `valueAxis`, `rightValueAxis`, `timeAxis`, `data` and `breakBefore` values outside the component, or keep them with `useMemo`. The chart is redrawn whenever one of the props is a new object.
+- The entry of the package starts with `'use client'`, so a Server Component, such as one in a framework that supports React Server Components, can import `LineChart`, `BarChart`, `ComboChart` and `Sparkline` directly. The props that a Server Component passes must be values that React can send to the browser: plain objects, arrays, strings, numbers, `null` and `Date` work, so `series`, `valueAxis`, `rightValueAxis`, `timeAxis`, `timeRange`, `data` and `breakBefore` can be passed. Instances of classes, such as rows from some database libraries, and functions cannot. Convert them to plain objects first.
+- Define the `series`, `valueAxis`, `rightValueAxis`, `timeAxis`, `timeRange`, `data` and `breakBefore` values outside the component, or keep them with `useMemo`. The chart is redrawn whenever one of the props is a new object.
 - Invalid props, such as a `NaN` value, throw an error when React commits the render. Put an error boundary above the chart to show a message. The boundary shows the message until it is reset, so reset it when the props change, for example by changing its `key`. A chart that was already drawn is removed with the error.
 
 ## Development

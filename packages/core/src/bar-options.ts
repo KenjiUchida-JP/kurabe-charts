@@ -1,4 +1,4 @@
-import { assertChartOptions, type TimeAxisOptions, type ValueAxisOptions } from './chart-options.js';
+import { assertChartOptions, type TimeAxisOptions, type TimeRange, type ValueAxisOptions } from './chart-options.js';
 import type { ObservationInterval } from './line-options.js';
 
 /** The value of one period. */
@@ -39,6 +39,11 @@ export interface BarChartOptions {
     /** The value axis always includes zero. */
     readonly valueAxis: ValueAxisOptions;
     readonly timeAxis?: TimeAxisOptions;
+    /**
+     * The calendar period to show, the same for every series. Rows outside it are left out, and the axes and the tooltip
+     * follow the rows inside it. Without it, all rows are shown.
+     */
+    readonly timeRange?: TimeRange;
     /**
      * The calendar period, in UTC, that each row stands for. Every month or year between the first and the last row then
      * has a place of the same width, and one without a row stays empty. Each series has at most one row per period,

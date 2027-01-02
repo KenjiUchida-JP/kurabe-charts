@@ -1,9 +1,10 @@
-import { assertContainer } from './chart-options.js';
+import { assertContainer, type TimeRange } from './chart-options.js';
 import { LABEL_FONT_SIZE, type ChartPlan, type ChartSize, type MeasureText } from './chart-plan.js';
 import { assignStyles, type SeriesStyle, type StyleAssignment } from './series-style.js';
 import type { Stops } from './stops.js';
 import { selfAndAncestors } from './surroundings.js';
 import { drawIn, type Attributes, type Draw } from './svg.js';
+import { withinTimeRange } from './time-range.js';
 import { createTooltip } from './tooltip.js';
 
 export type { Attributes, Draw };
@@ -44,7 +45,9 @@ const availableWidth = (container: Element): number => {
 };
 
 interface MountOptions {
-    readonly series: readonly { readonly id: string }[];
+    readonly series: readonly { readonly id: string; readonly data: readonly { readonly time: Date }[] }[];
+    readonly observationInterval?: 'month' | 'year';
+    readonly timeRange?: TimeRange;
     readonly width?: number;
     readonly height?: number;
     readonly tooltip?: boolean;
@@ -186,6 +189,7 @@ export const mountChart = <Options extends MountOptions, Plan extends ChartPlan<
 
     const draw = (next: Options): void => {
         kind.assertOptions(next);
+        const visible = withinTimeRange(next);
         const attached = svg.parentNode === container;
         if (!attached) container.append(svg);
         const canWiden = next.width === undefined;
@@ -193,7 +197,7 @@ export const mountChart = <Options extends MountOptions, Plan extends ChartPlan<
         const nextStyles = assignStyles(next.series, styles);
         let plan: Plan;
         try {
-            plan = kind.plan(next, size, measureText, nextStyles);
+            plan = kind.plan(visible, size, measureText, nextStyles);
         } catch (error) {
             if (!attached) svg.remove();
             throw error;
@@ -204,7 +208,7 @@ export const mountChart = <Options extends MountOptions, Plan extends ChartPlan<
         svg.setAttribute('aria-label', (kind.describe ?? describePlan)(plan));
         svg.replaceChildren(...drawPlan(drawElement, plan, kind));
         const hasTooltip = next.tooltip !== false && plan.emptyMessage === undefined;
-        tooltip.connect(hasTooltip ? { plan, stops: () => kind.stops(next, plan) } : undefined);
+        tooltip.connect(hasTooltip ? { plan, stops: () => kind.stops(visible, plan) } : undefined);
         if (hasTooltip) tooltip.fit(canWiden ? size.width : roomOfFixedWidth());
         current = next;
         styles = nextStyles;

@@ -1,4 +1,4 @@
-import { assertChartOptions, invalidSetting, type TimeAxisOptions, type ValueAxisOptions } from './chart-options.js';
+import { assertChartOptions, invalidSetting, type TimeAxisOptions, type TimeRange, type ValueAxisOptions } from './chart-options.js';
 import type { BarSeries } from './bar-options.js';
 import { assertBreaks, type LineSeries, type ObservationInterval } from './line-options.js';
 
@@ -35,6 +35,11 @@ export interface ComboChartOptions {
     /** The value axis on the right. It is required when a series uses it. */
     readonly rightValueAxis?: ValueAxisOptions;
     readonly timeAxis?: TimeAxisOptions;
+    /**
+     * The calendar period to show, the same for every series. Rows outside it are left out, and the axes and the tooltip
+     * follow the rows inside it. Without it, all rows are shown.
+     */
+    readonly timeRange?: TimeRange;
     /**
      * The calendar period, in UTC, that each row stands for. A line is cut wherever a period has no row, and each series has
      * at most one row per period. In a chart with bars, bars and points of the same month or year then share a place,

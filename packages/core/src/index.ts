@@ -1,7 +1,7 @@
 export { createBarChart } from './bar-chart.js';
 export type { BarChart } from './bar-chart.js';
 export type { BarChartOptions, BarPoint, BarSeries } from './bar-options.js';
-export type { TimeAxisOptions, ValueAxisOptions } from './chart-options.js';
+export type { TimeAxisOptions, TimeRange, ValueAxisOptions } from './chart-options.js';
 export { createComboChart } from './combo-chart.js';
 export type { ComboChart } from './combo-chart.js';
 export type { ComboBarSeries, ComboChartOptions, ComboLineSeries, ComboSeries, ValueAxisSide } from './combo-options.js';

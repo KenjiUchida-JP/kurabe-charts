@@ -37,10 +37,11 @@ function App() {
     const [width, setWidth] = useState('');
     const [tooltip, setTooltip] = useState(true);
     const [labels, setLabels] = useState<LabelOrientation>('horizontal');
+    const [range, setRange] = useState('');
     const [shown, setShown] = useState(true);
     const [broken, setBroken] = useState(false);
 
-    const choice = chooseChart({ key, name, color, arrangement, labelOrientation: labels, showPoints, tooltip });
+    const choice = chooseChart({ key, name, color, arrangement, labelOrientation: labels, showPoints, tooltip, ...(range && { years: Number(range) }) });
     const chart =
         choice.chart === 'line' ? (
             <LineChart {...choice.options} series={broken ? breakValue(choice.options.series) : choice.options.series} />
@@ -125,6 +126,20 @@ function App() {
                     </select>
                 </label>
                 <label>
+                    Time range
+                    <select
+                        name="range"
+                        value={range}
+                        onChange={(event) => {
+                            setRange(event.target.value);
+                        }}
+                    >
+                        <option value="">All rows</option>
+                        <option value="3">Latest 3 years</option>
+                        <option value="5">Latest 5 years</option>
+                    </select>
+                </label>
+                <label>
                     Container width
                     <select
                         name="width"
@@ -203,7 +218,7 @@ function App() {
             </form>
             <div id="chart" className={grayscale ? 'grayscale' : undefined} style={width ? { width: `${width}px` } : undefined}>
                 {shown && (
-                    <ErrorBoundary resetKey={`${key}|${name}|${color}|${arrangement}|${labels}|${String(showPoints)}|${String(tooltip)}|${String(broken)}`}>
+                    <ErrorBoundary resetKey={`${key}|${name}|${color}|${arrangement}|${labels}|${range}|${String(showPoints)}|${String(tooltip)}|${String(broken)}`}>
                         {chart}
                     </ErrorBoundary>
                 )}
