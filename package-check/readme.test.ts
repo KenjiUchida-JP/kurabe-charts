@@ -149,7 +149,7 @@ describe('the README of each package', () => {
         { name: 'core', examples: ['core-html', 'core'] },
         { name: 'react', examples: ['react'] },
     ];
-    const repositoryFile = /^https:\/\/github\.com\/KenjiUchida-JP\/kurabe-charts\/blob\/HEAD\/([^#?]+)$/;
+    const repositoryFile = /^https:\/\/github\.com\/KenjiUchida-JP\/kurabe-charts\/blob\/HEAD\/([^#?]+)(?:[#?].*)?$/;
 
     it.each(packageReadmes)('of $name shows how to install it from npm and where it runs', ({ name }) => {
         const markdown = read(`packages/${name}/README.md`);

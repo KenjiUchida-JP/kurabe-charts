@@ -272,7 +272,15 @@ describe('inspectPackage', () => {
             expect(inspect(files, coreExpectation)).toEqual([]);
         });
 
-        it.each(['The packages are not published to npm yet.', 'It is not on npm yet.', 'パッケージは npm で未公開です。'])(
+        it.each([
+            'The packages are not published to npm yet.',
+            'It is not on npm yet.',
+            "The packages aren't published to npm yet.",
+            'This package isn’t on npm yet.',
+            'The packages are not\npublished yet.',
+            'パッケージは npm で未公開です。',
+            'npm にはまだ公開されていません。',
+        ])(
             'rejects the notice "%s", which would stay on the published version',
             (line) => {
                 const files = validCore();
