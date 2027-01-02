@@ -12,7 +12,7 @@ A TypeScript charting library for comparing values without misreading them, with
 ## What it draws
 
 - Line charts, bar charts and combined charts of bars and lines (with value axes on the left and the right), each with up to seven series, and sparklines
-- Missing values shown as gaps, never silently connected or filled in
+- Values passed as `null` shown as gaps, never silently connected or filled in. To treat a month without a row as missing, set `observationInterval`
 - A React package, and a core package that works without React
 - Mouse, touch and keyboard interaction, and values that screen readers can read
 - No network requests or usage tracking

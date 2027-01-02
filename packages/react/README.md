@@ -2,7 +2,7 @@
 
 [日本語の案内](https://github.com/KenjiUchida-JP/kurabe-charts/blob/HEAD/README.ja.md)
 
-React components for comparing values without misreading them: line charts, bar charts, combined charts of bars and lines with value axes on the left and the right, and sparklines. Missing values are shown as gaps, never silently connected or filled in. The library makes no network requests and does not track usage.
+React components for comparing values without misreading them: line charts, bar charts, combined charts of bars and lines with value axes on the left and the right, and sparklines. A value of `null` is shown as a gap, never silently connected or filled in. A month without a row needs a setting, described under Missing values below. The library makes no network requests and does not track usage.
 
 This is the React package of [Kurabe Charts](https://github.com/KenjiUchida-JP/kurabe-charts). Without React, use `@kurabe-charts/core`.
 
@@ -41,6 +41,14 @@ export const Revenue = () => <LineChart series={series} valueAxis={{ unit: 'mill
 ```
 
 Then render `<Revenue />` where you want the chart. It has the title **Revenue**, the unit **(million yen)** and one line through three points. Move the mouse over a point, or tap it, to see its date and value. Dates are shown in UTC. In a JavaScript app, name the file `.jsx` and delete `as const`.
+
+## Missing values
+
+In every chart, pass a missing value as a row with `value: null`, such as `{ time: new Date('2025-04-01'), value: null }`. A line is cut there, and a bar is left out.
+
+A month that has **no row** is not detected by default: a line connects the values before and after it, and a chart with bars gives no place to a month without a row in any series. For monthly data, pass `observationInterval="month"` to the component: `<LineChart>`, `<BarChart>`, `<ComboChart>` or `<Sparkline>`. A line is then cut at a month without a row, and a chart with bars keeps a place for it. With this setting, each series can have only one row per month, and months are counted in UTC.
+
+The setting cannot tell that the latest months are absent. Pass rows with `value: null` for them, or a `<Sparkline>` shows an earlier value as the latest one.
 
 ## Supported environments
 
