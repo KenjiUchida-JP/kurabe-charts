@@ -31,3 +31,28 @@ export const checkStatedReactRange = (markdown: string, range: string): string[]
     markdown.includes(`\`react@${range}\``)
         ? []
         : [`The README does not state \`react@${range}\`, the React versions that the package asks for.`];
+
+/**
+ * The targets of the links and images of a Markdown document, including reference definitions and HTML. Code is left out,
+ * because brackets in it are not links.
+ */
+export const linkTargets = (markdown: string): string[] => {
+    const text = markdown.replace(/^ {0,3}(`{3,}|~{3,})[\s\S]*?^ {0,3}\1/gm, '').replace(/`[^`\n]*`/g, '');
+    const patterns = [/\]\(\s*<?([^)\s>]+)/g, /^ {0,3}\[[^\]]+\]:\s*<?([^\s>]+)/gm, /\b(?:href|src|srcset)\s*=\s*["']([^"'\s]+)/g];
+    return patterns
+        .flatMap((pattern) => [...text.matchAll(pattern)])
+        .sort((a, b) => a.index - b.index)
+        .map((match) => match[1] ?? '');
+};
+
+/** Checks that the README of a package has the examples of the README of the repository, exactly as written there. */
+export const checkSameExamples = (packaged: string, repository: string, names: readonly string[]): string[] =>
+    names.flatMap((name) => {
+        try {
+            return extractExample(packaged, name) === extractExample(repository, name)
+                ? []
+                : [`The ${name} example differs from the one of README.md.`];
+        } catch (error) {
+            return [error instanceof Error ? error.message : String(error)];
+        }
+    });

@@ -21,7 +21,7 @@ import {
     type SourceMap,
 } from './isolation.ts';
 import { mutations, setMutations } from './mutations.ts';
-import { checkStatedReactRange, codeWithoutComments, extractExample } from './readme.ts';
+import { checkSameExamples, checkStatedReactRange, codeWithoutComments, extractExample } from './readme.ts';
 import { readPackedFiles } from './tarball.ts';
 
 // Checks what users install, not what the repository builds: it packs both packages, inspects the tarballs, installs only
@@ -297,7 +297,15 @@ function execute(): void {
         ),
     ]);
 
-    stage('Both READMEs state the React versions of the package');
+    // The apps run the examples of README.md, so the packed READMEs are shown to work when they have the same code.
+    stage('The READMEs of the packages have the same examples');
+    const packagedReadmes = { core: files.core.get('README.md')?.toString('utf8') ?? '', react: files.react.get('README.md')?.toString('utf8') ?? '' };
+    report('package README examples', [
+        ...checkSameExamples(packagedReadmes.core, readme, ['core-html', 'core']).map((problem) => `@kurabe-charts/core: ${problem}`),
+        ...checkSameExamples(packagedReadmes.react, readme, ['react']).map((problem) => `@kurabe-charts/react: ${problem}`),
+    ]);
+
+    stage('The READMEs state the React versions of the package');
     const reactRange = (JSON.parse(files.react.get('package.json')?.toString('utf8') ?? '{}') as { peerDependencies?: { react?: string } })
         .peerDependencies?.react;
     report(
@@ -307,6 +315,7 @@ function execute(): void {
             : [
                   ...checkStatedReactRange(readme, reactRange).map((problem) => `README.md: ${problem}`),
                   ...checkStatedReactRange(japanese, reactRange).map((problem) => `README.ja.md: ${problem}`),
+                  ...checkStatedReactRange(packagedReadmes.react, reactRange).map((problem) => `@kurabe-charts/react README.md: ${problem}`),
               ],
     );
 

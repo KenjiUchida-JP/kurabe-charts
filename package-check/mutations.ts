@@ -72,6 +72,26 @@ export const mutations: readonly Mutation[] = [
         detectedAs: /imports \.\/.*not in the package/s,
     },
     {
+        name: 'the README is missing',
+        apply: (files) => files.delete('README.md'),
+        detectedAs: /no README\.md/,
+    },
+    {
+        name: 'the README links to a file by a relative path',
+        apply: (files) => edit(files, 'README.md', (text) => `${text}\n[日本語](../../README.ja.md)\n`),
+        detectedAs: /does not open outside the repository/,
+    },
+    {
+        name: 'the README says that the package is not on npm',
+        apply: (files) => edit(files, 'README.md', (text) => `${text}\nThe packages are not published to npm yet.\n`),
+        detectedAs: /not published/,
+    },
+    {
+        name: 'the README explains how to build the package from the repository',
+        apply: (files) => edit(files, 'README.md', (text) => `${text}\ngit clone https://github.com/KenjiUchida-JP/kurabe-charts.git\n`),
+        detectedAs: /built from the repository/,
+    },
+    {
         name: 'the license file is missing',
         apply: (files) => files.delete('LICENSE'),
         detectedAs: /no LICENSE file/,

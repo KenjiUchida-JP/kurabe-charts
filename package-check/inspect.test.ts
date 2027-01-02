@@ -238,6 +238,71 @@ describe('inspectPackage', () => {
         });
     });
 
+    describe('the README', () => {
+        const append = (files: Map<string, Buffer>, line: string) => edit(files, 'README.md', (text) => `${text}\n${line}\n`);
+
+        it.each([
+            [validCore, coreExpectation],
+            [validReact, reactExpectation],
+        ])('rejects a package without README.md', (valid, expectation) => {
+            const files = valid();
+            files.delete('README.md');
+
+            expect(inspect(files, expectation)).toContainEqual(expect.stringMatching(/no README\.md/));
+        });
+
+        it.each([
+            '[日本語](../../README.ja.md)',
+            '[guide](README.ja.md "title")',
+            '![chart](e2e/screenshots/packaged-line-chromium.png)',
+            '<img src="chart.png" alt="chart">',
+            '[guide]: ./docs/guide.md',
+            '[root](/KenjiUchida-JP/kurabe-charts)',
+        ])('rejects %s, which does not open outside the repository', (line) => {
+            const files = validCore();
+            append(files, line);
+
+            expect(inspect(files, coreExpectation)).toContainEqual(expect.stringMatching(/does not open outside the repository/));
+        });
+
+        it('accepts absolute links, links inside the page and brackets in code', () => {
+            const files = validCore();
+            append(files, '[a](https://example.com/a) [b](#install) `handlers[name](value)`\n\n```ts\nhandlers[name](value);\n```');
+
+            expect(inspect(files, coreExpectation)).toEqual([]);
+        });
+
+        it.each([
+            'The packages are not published to npm yet.',
+            'It is not on npm yet.',
+            "The packages aren't published to npm yet.",
+            'This package isn’t on npm yet.',
+            'The packages are not\npublished yet.',
+            'パッケージは npm で未公開です。',
+            'npm にはまだ公開されていません。',
+        ])(
+            'rejects the notice "%s", which would stay on the published version',
+            (line) => {
+                const files = validCore();
+                append(files, line);
+
+                expect(inspect(files, coreExpectation)).toContainEqual(expect.stringMatching(/not published/));
+            },
+        );
+
+        it.each([
+            'git clone https://github.com/KenjiUchida-JP/kurabe-charts.git',
+            'pnpm build:packages',
+            'pnpm --filter "./packages/*" pack --pack-destination ../out',
+            'pnpm add ../kurabe-charts-tarballs/kurabe-charts-core-0.1.0.tgz',
+        ])('rejects the step "%s", which builds the package from the repository', (line) => {
+            const files = validCore();
+            append(files, `\`\`\`sh\n${line}\n\`\`\``);
+
+            expect(inspect(files, coreExpectation)).toContainEqual(expect.stringMatching(/built from the repository/));
+        });
+    });
+
     describe('use client', () => {
         it('rejects an entry of the react package that does not start with the directive', () => {
             const files = validReact();

@@ -1,7 +1,7 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { checkStatedReactRange, codeWithoutComments, extractExample } from './readme.ts';
+import { checkSameExamples, checkStatedReactRange, codeWithoutComments, extractExample, linkTargets } from './readme.ts';
 
 const read = (name: string): string => readFileSync(fileURLToPath(new URL(`../${name}`, import.meta.url)), 'utf8');
 
@@ -111,5 +111,65 @@ describe('checkStatedReactRange', () => {
         expect(checkStatedReactRange('Needs `react@^19.0.0`.', '^18.0.0 || ^19.0.0')).toEqual([
             expect.stringContaining('`react@^18.0.0 || ^19.0.0`'),
         ]);
+    });
+});
+
+describe('linkTargets', () => {
+    it('returns the targets of links, images, reference definitions and HTML', () => {
+        const markdown = '[a](https://a.example) [![b](b.png "B")](c.md)\n\n[d]: ./d.md\n<img src="e.png"> <a href=\'f.md\'>f</a>';
+
+        expect(linkTargets(markdown)).toEqual(['https://a.example', 'b.png', 'c.md', './d.md', 'e.png', 'f.md']);
+    });
+
+    it('ignores what is written in code', () => {
+        expect(linkTargets('`a[b](c)`\n\n```ts\nd[e](f);\n```\n')).toEqual([]);
+    });
+});
+
+describe('checkSameExamples', () => {
+    const example = (code: string) => `<!-- example: core -->\n\n\`\`\`ts\n${code}\n\`\`\`\n`;
+
+    it('accepts an example that is written the same way', () => {
+        expect(checkSameExamples(example('a();'), `# Title\n\n${example('a();')}`, ['core'])).toEqual([]);
+    });
+
+    it('rejects an example that differs, even only in a comment', () => {
+        expect(checkSameExamples(example('a();'), example('// Note.\na();'), ['core'])).toEqual([
+            expect.stringContaining('The core example'),
+        ]);
+    });
+
+    it('reports a missing example instead of throwing', () => {
+        expect(checkSameExamples('# Title\n', example('a();'), ['core'])).toEqual([expect.stringContaining('example: core')]);
+    });
+});
+
+describe('the README of each package', () => {
+    const packageReadmes = [
+        { name: 'core', examples: ['core-html', 'core'] },
+        { name: 'react', examples: ['react'] },
+    ];
+    const repositoryFile = /^https:\/\/github\.com\/KenjiUchida-JP\/kurabe-charts\/blob\/HEAD\/([^#?]+)(?:[#?].*)?$/;
+
+    it.each(packageReadmes)('of $name shows how to install it from npm and where it runs', ({ name }) => {
+        const markdown = read(`packages/${name}/README.md`);
+
+        expect(markdown).toContain(`pnpm add @kurabe-charts/${name}\n`);
+        expect(markdown).toMatch(/^## Supported environments$/m);
+    });
+
+    it.each(packageReadmes)('of $name has the examples of README.md, as written there', ({ name, examples }) => {
+        expect(checkSameExamples(read(`packages/${name}/README.md`), read('README.md'), examples)).toEqual([]);
+    });
+
+    it.each(packageReadmes)('of $name leads to the Japanese guide, and only to files that exist', ({ name }) => {
+        const targets = linkTargets(read(`packages/${name}/README.md`));
+
+        expect(targets).toContain('https://github.com/KenjiUchida-JP/kurabe-charts/blob/HEAD/README.ja.md');
+        const files = targets.flatMap((target) => {
+            const path = repositoryFile.exec(target)?.[1];
+            return path === undefined ? [] : [path];
+        });
+        for (const path of files) expect(existsSync(fileURLToPath(new URL(`../${path}`, import.meta.url))), path).toBe(true);
     });
 });

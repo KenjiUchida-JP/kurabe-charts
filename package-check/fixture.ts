@@ -17,7 +17,7 @@ export const reactExpectation: PackageExpectation = { name: '@kurabe-charts/reac
 
 const json = (value: unknown): Buffer => Buffer.from(`${JSON.stringify(value, null, 4)}\n`);
 
-/** A small package that satisfies every check, shaped like the real ones: ESM files, declarations and a license. */
+/** A small package that satisfies every check, shaped like the real ones: ESM files, declarations, a README and a license. */
 export const validCore = (): Map<string, Buffer> =>
     new Map([
         [
@@ -35,6 +35,7 @@ export const validCore = (): Map<string, Buffer> =>
             }),
         ],
         ['LICENSE', Buffer.from(fixtureLicense)],
+        ['README.md', Buffer.from('# @kurabe-charts/core\n\nCharts.\n')],
         ['dist/index.js', Buffer.from(`export { createLineChart } from './line-chart.js';\n`)],
         ['dist/index.d.ts', Buffer.from(`export { createLineChart } from './line-chart.js';\n`)],
         [
@@ -62,6 +63,7 @@ export const validReact = (): Map<string, Buffer> =>
             }),
         ],
         ['LICENSE', Buffer.from(fixtureLicense)],
+        ['README.md', Buffer.from('# @kurabe-charts/react\n\nCharts.\n')],
         ['dist/index.js', Buffer.from(`'use client';\nexport { LineChart } from './line-chart.js';\n`)],
         ['dist/index.d.ts', Buffer.from(`export { LineChart } from './line-chart.js';\n`)],
         [
