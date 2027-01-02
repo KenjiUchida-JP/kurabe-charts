@@ -45,7 +45,7 @@ describe('createLineChart', () => {
         expect(texts(container)).toEqual(
             expect.arrayContaining(['Sales', '(million yen)', '2024-01', '2024-03', '100', '140']),
         );
-        expect(container.querySelector('svg')?.getAttribute('aria-label')).toBe('Sales (million yen)');
+        expect(container.querySelector('svg')?.getAttribute('aria-label')).toBe('Line chart of Sales (million yen), 2024-01 to 2024-03');
     });
 
     it('draws the unit smaller than the numbers of the value axis', () => {
@@ -139,7 +139,7 @@ describe('createLineChart', () => {
         expect(texts(container)).toEqual(expect.arrayContaining(['Sales', '(million yen)', 'No data to show']));
         expect(texts(container)).toHaveLength(3);
         expect(container.querySelector('path, circle, line')).toBeNull();
-        expect(container.querySelector('svg')?.getAttribute('aria-label')).toBe('Sales (million yen): no data');
+        expect(container.querySelector('svg')?.getAttribute('aria-label')).toBe('Line chart of Sales (million yen), no data');
     });
 
     it('moves between a drawing and an empty state when the data is replaced', () => {

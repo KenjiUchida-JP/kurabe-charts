@@ -70,9 +70,12 @@ export const createStops = (series: readonly Rows[], { keys, keyOf, x, labels, a
     },
 });
 
-/** Writes times as the time axis does. A single time keeps its whole date, which a year or a month alone would hide. */
-export const exactLabels = (times: readonly Date[]): string[] => {
-    const labels = formatTimes(times);
+/**
+ * Writes times as the time axis does when it shows all of `among`. A single time keeps its whole date, which a year or a
+ * month alone would hide.
+ */
+export const exactLabels = (times: readonly Date[], among = times): string[] => {
+    const labels = formatTimes(times, among);
     const [only] = times;
     if (times.length === 1 && only && (labels[0]?.length ?? 0) < 10) labels[0] = only.toISOString().slice(0, 10);
     return labels;

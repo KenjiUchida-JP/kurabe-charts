@@ -59,6 +59,8 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
     let watched: (EventTarget | null | undefined)[] = [];
     /** Whether the place that the keyboard selected last cannot be seen, so that the keys still move from it. */
     let unseen = false;
+    /** Whether the keyboard selected the place that is announced. It is then announced also while the tooltip is closed. */
+    let byKeys = false;
 
     const stopsOf = (shown: Drawing): Stops => (found ??= shown.stops());
 
@@ -78,13 +80,13 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
      * Whether a part of the selected place in the plot can be seen. A place at a side edge stays despite rounding.
      * A chart that is not rendered hides the tooltip beside it too.
      */
-    const isSeen = ({ plan }: Drawing, stops: Stops): boolean => {
+    const isSeen = ({ plan }: Drawing, stops: Stops, at = index): boolean => {
         const chart = svg.getBoundingClientRect();
         const parent = svg.parentElement;
         if (!chart.width || !parent) return true;
         const scale = chart.width / plan.width;
         const area = visibleArea(parent, view?.getComputedStyle(svg).position ?? '');
-        const middle = chart.left + stops.x(index) * scale;
+        const middle = chart.left + stops.x(at) * scale;
         const half = ((stops.width ?? 0) * scale) / 2;
         return (
             Math.min(middle + half, area.right) - Math.max(middle - half, area.left) >= -1 &&
@@ -152,11 +154,13 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
         return created;
     };
 
-    const contentOf = ({ plan }: Drawing, stops: Stops, highlight: SVGElement): Element[] => {
+    /** The content of the box, and the same as a text. */
+    const contentOf = ({ plan }: Drawing, stops: Stops, highlight: SVGElement) => {
         const header = element('div', stops.label(index));
         header.setAttribute('data-place', '');
         header.style.gridColumn = '1 / -1';
         header.style.fontWeight = '600';
+        const values = [stops.label(index)];
         const rows = plan.series.flatMap((series, item) => {
             const { value, mark } = stops.read(item, index);
             const sample = draw('svg', { width: series.textX, height: 12, 'aria-hidden': 'true' });
@@ -180,10 +184,17 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
             } else {
                 cell.textContent = value === null ? 'missing' : 'not observed';
             }
+            values.push(`${series.name}: ${cell.textContent}`);
             if (mark) highlight.append(draw('circle', { cx: mark.x, cy: mark.y, r: 7, 'data-selected-of': series.id }));
             return [sample, name, cell];
         });
-        return [header, ...rows];
+        return { content: [header, ...rows], text: values.join('; ') };
+    };
+
+    /** Tells assistive technology the values of the selected place, and where it is from 0 to 100, as the value of a slider. */
+    const announce = (text = 'No time selected', position = 100): void => {
+        svg.setAttribute('aria-valuenow', String(position));
+        svg.setAttribute('aria-valuetext', text);
     };
 
     /** A band behind the bars of a period, and a line through a time without bars. */
@@ -198,16 +209,27 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
         return draw('rect', { ...band, fill: 'currentColor', 'fill-opacity': 0.14, stroke: 'none', 'data-selected-band': '' });
     };
 
-    const close = (): void => {
+    const hide = (): void => {
         box?.remove();
         marks?.remove();
         box = marks = undefined;
-        unseen = false;
         if (frame !== undefined) view?.cancelAnimationFrame(frame);
         frame = undefined;
         listen(document, documentHandlers, 'removeEventListener', true);
         for (const target of watched) listen(target, viewHandlers, 'removeEventListener', true);
         watched = [];
+    };
+
+    const close = (): void => {
+        hide();
+        unseen = byKeys = false;
+        announce();
+    };
+
+    /** Closes the tooltip, but goes on announcing a place that the keyboard selected. */
+    const dismiss = (): void => {
+        if (byKeys) hide();
+        else close();
     };
 
     const open = (): HTMLDivElement => {
@@ -220,12 +242,27 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
         return created;
     };
 
-    /** `reveal` scrolls to the place, for the keyboard, which can select one that is out of view. */
-    const select = (next: number, reveal = false): void => {
+    /**
+     * `reveal` scrolls to the place, for the keyboard, which can select one that is out of view. `keys` is whether the
+     * place was selected with the keyboard, now or before the chart was drawn again. Without `opens`, the place is only
+     * announced.
+     */
+    const select = (next: number, reveal = false, keys = reveal, opens = true): void => {
         if (!drawing) return;
         const stops = stopsOf(drawing);
         const clamped = clamp(next, 0, stops.count - 1);
-        if (box && clamped === index) return;
+        if (clamped === index) {
+            keys ||= byKeys;
+            if (box) {
+                byKeys = keys;
+                return;
+            }
+        }
+        // 見えない場所は開けないので、ポインターがそこを指しても、キーボードで選んだ値を残す。
+        if (byKeys && !reveal && !isSeen(drawing, stops, clamped)) {
+            hide();
+            return;
+        }
         index = clamped;
         selected = stops.keyAt(index);
         marks?.remove();
@@ -237,15 +274,16 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
         svg.append(marks);
         // 滑らかなスクロールの途中では場所が見えないので、すぐに移動する。
         if (reveal) marks.firstElementChild?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
-        if (!isSeen(drawing, stops)) {
-            close();
-            unseen = reveal;
-            return;
-        }
-        unseen = false;
-        box ??= open();
-        box.replaceChildren(...contentOf(drawing, stops, marks));
-        place(box, drawing, stops);
+        const { content, text } = contentOf(drawing, stops, marks);
+        const isShown = opens && isSeen(drawing, stops);
+        if (isShown) {
+            box ??= open();
+            box.replaceChildren(...content);
+            place(box, drawing, stops);
+        } else close();
+        unseen = !isShown && reveal;
+        byKeys = keys;
+        if (isShown || keys) announce(text, (index / (stops.count - 1)) * 100 || 0);
     };
 
     const reposition = (): void => {
@@ -254,7 +292,7 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
         const stops = stopsOf(drawing);
         // 選んだ場所が隠れると、値がほかのグラフや内容のものに見える。
         if (isSeen(drawing, stops)) place(box, drawing, stops);
-        else close();
+        else dismiss();
     };
 
     // scroll のイベントの中で位置を変えると、Firefox が警告を出すので、次のフレームで変える。
@@ -276,12 +314,15 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
     };
     const viewHandlers: Handlers = { scroll: follow, resize: follow };
 
-    const point = ({ clientX, clientY, pointerType }: PointerEvent): void => {
+    const point = ({ type, clientX, clientY, movementX, movementY, pointerType }: PointerEvent): void => {
         if (!drawing) return;
+        // WebKit は、止まっているマウスの下でページが動いたときも pointermove を送る。キーボードで選んだ値をそれで変えない。
+        // 移動量を知らせないブラウザでは、動いたものとして扱う。
+        if (byKeys && type === 'pointermove' && pointerType === 'mouse' && movementX === 0 && movementY === 0) return;
         const rect = svg.getBoundingClientRect();
         const scale = rect.width ? drawing.plan.width / rect.width : 1;
         if ((clientY - rect.top) * scale < drawing.plan.plot.top) {
-            if (pointerType === 'mouse') close();
+            if (pointerType === 'mouse') dismiss();
             return;
         }
         const stops = stopsOf(drawing);
@@ -293,10 +334,10 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
         pointermove: point,
         // タッチでは指を離すと leave が起きるので、閉じない。
         pointerleave: ({ pointerType }: PointerEvent) => {
-            if (pointerType === 'mouse') close();
+            if (pointerType === 'mouse') dismiss();
         },
         // ブラウザがタッチをスクロールに使い始めた。
-        pointercancel: close,
+        pointercancel: dismiss,
         focus: () => {
             if (!drawing || box || !svg.matches(':focus-visible')) return;
             const stops = stopsOf(drawing);
@@ -307,15 +348,17 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
             const { key, altKey, ctrlKey, metaKey, shiftKey } = event;
             if (!drawing || altKey || ctrlKey || metaKey || shiftKey) return;
             if (key === 'Escape') {
-                if (!box) return;
-                event.stopPropagation();
+                const wasOpen = box !== undefined;
                 close();
+                if (!wasOpen) return;
+                event.stopPropagation();
             } else {
                 const stops = stopsOf(drawing);
                 const last = stops.count - 1;
                 const page = Math.ceil(last / 10);
                 const from = box ? index : (indexOfSelected(stops) ?? last);
-                const moving = box !== undefined || unseen;
+                const isArrow = key === 'ArrowLeft' || key === 'ArrowRight';
+                const moving = box !== undefined || unseen || (byKeys && isArrow);
                 const moves: Readonly<Record<string, number>> = {
                     ArrowLeft: from - 1,
                     ArrowRight: from + 1,
@@ -325,8 +368,8 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
                     End: last,
                 };
                 const to = moves[key];
-                // 閉じている間は、ページを動かすキーを横取りしない。左右の矢印は、動かさずに同じ場所を開く。
-                if (to === undefined || (!moving && key !== 'ArrowLeft' && key !== 'ArrowRight')) return;
+                // 閉じている間は、ページを動かすキーを横取りしない。左右の矢印は、値を伝えていなければ、動かさずに同じ場所を開く。
+                if (to === undefined || (!moving && !isArrow)) return;
                 select(moving ? to : from, true);
             }
             event.preventDefault();
@@ -345,21 +388,26 @@ export const createTooltip = (svg: SVGSVGElement, draw: Draw, drawSample: (serie
         follow,
         /** Follows a new drawing. Without one, the chart gets no tooltip. */
         connect: (next: Drawing | undefined): void => {
-            const wasOpen = box !== undefined;
+            const [wasOpen, wasUnseen, keys] = [box !== undefined, unseen, byKeys];
             close();
             drawing = next;
             found = undefined;
+            // スクリーンリーダーは、スライダーにフォーカスがある間、矢印キーを横取りせずにグラフへ渡す。
+            svg.setAttribute('role', next ? 'slider' : 'img');
             if (!next) {
                 listen(svg, chartHandlers, 'removeEventListener');
-                svg.removeAttribute('tabindex');
+                for (const name of ['tabindex', 'aria-valuenow', 'aria-valuetext']) svg.removeAttribute(name);
                 svg.style.touchAction = '';
                 return;
             }
             listen(svg, chartHandlers, 'addEventListener');
             svg.setAttribute('tabindex', '0');
-            if (!wasOpen) return;
+            if (!wasOpen && !keys) return;
             const at = indexOfSelected(stopsOf(next));
-            if (at !== undefined) select(at);
+            if (at === undefined) return;
+            // 閉じていたツールチップは、グラフの更新では開かない。
+            select(at, false, keys, wasOpen);
+            unseen = wasUnseen;
         },
     };
 };

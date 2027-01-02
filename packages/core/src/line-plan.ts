@@ -7,13 +7,14 @@ import {
     timeScale,
     type ChartPlan,
     type ChartSize,
+    type Ends,
     type MeasureText,
     type TimeLabels,
 } from './chart-plan.js';
 import type { LineChartOptions, LineSeries } from './line-options.js';
 import { splitIntoStretches, type PresentPoint } from './line-segments.js';
 import { assignStyles, type StyleAssignment } from './series-style.js';
-import { timeStops, type Stops } from './stops.js';
+import { exactLabels, timeStops, type Stops } from './stops.js';
 
 /** What is drawn for the values of one series. */
 export interface LineMarks {
@@ -124,6 +125,8 @@ interface Period {
     readonly times: number;
     /** Shortest time between two rows of the same series. Infinite when no series has two rows. */
     readonly shortestInterval: number;
+    /** The first and the last time, as the tooltip writes them among all times. */
+    readonly ends: Ends;
 }
 
 export const periodOf = (series: readonly Pick<LineSeries, 'data'>[]): Period => {
@@ -144,7 +147,10 @@ export const periodOf = (series: readonly Pick<LineSeries, 'data'>[]): Period =>
             end = Math.max(end, previous);
         }
     }
-    return { start: new Date(start), end: new Date(end), times: times.size, shortestInterval };
+    const [first, last] = [new Date(start), new Date(end)];
+    const all = series.flatMap(({ data }) => data.map(({ time }) => time));
+    const labels = exactLabels(all.length === 0 ? [] : times.size > 1 ? [first, last] : [first], all);
+    return { start: first, end: last, times: times.size, shortestInterval, ends: [labels[0], labels.at(-1)] };
 };
 
 /** Lists ways to label the time axis, from the most to the least preferred. */
@@ -248,6 +254,7 @@ export const planLineChart = (
         legendTextX: () => LEGEND_TEXT_X,
         hasValue: stretchesOf.map((stretches) => stretches.length > 0),
         planValues: (top, bottom) => planValueAxis(extent, top, bottom, options.valueAxis.fractionDigits),
+        period: period.ends,
         timeLength,
         listTimeLabels: () => listTimeLabels(period),
         planMarks: (index, x, y) => placeLine(stretchesOf[index] ?? [], (time) => x(time.getTime() - start), y, showPoints),

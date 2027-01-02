@@ -155,7 +155,7 @@ describe.each(kinds)('a time range in a %s chart', (kind) => {
         chart.show({ end: new Date('2015-12-01'), years: 3 });
 
         expect(texts()).toContain('No data to show');
-        expect(svg().getAttribute('aria-label')).toMatch(/: no data$/);
+        expect(svg().getAttribute('aria-label')).toMatch(/, no data$/);
         expect(svg().hasAttribute('tabindex')).toBe(false);
 
         chart.show({ end: new Date('2024-03-01'), months: 1 });

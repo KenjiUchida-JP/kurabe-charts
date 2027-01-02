@@ -6,6 +6,7 @@ import {
     timeScale,
     type ChartPlan,
     type ChartSize,
+    type Ends,
     type MeasureText,
     type TimeLabels,
 } from './chart-plan.js';
@@ -136,6 +137,8 @@ export const periodsOf = (series: readonly Pick<BarSeries, 'data'>[], interval: 
     };
 };
 
+export const periodEnds = ({ forms: [exact = []] }: Periods): Ends => [exact[0], exact.at(-1)];
+
 /** Lists ways to label the periods, from every period to fewer of them. */
 export function* listPeriodLabels({ forms, isEven, perYear }: Periods): Generator<TimeLabels> {
     const all = forms[0] ?? [];
@@ -239,6 +242,7 @@ export const planBarChart = (
         legendTextX: () => LEGEND_TEXT_X,
         hasValue: series.map(({ data }) => data.some(({ value }) => value !== null)),
         planValues: (top, bottom) => planValueAxis(extent, top, bottom, options.valueAxis.fractionDigits),
+        period: periodEnds(periods),
         timeLength: count,
         listTimeLabels: () => listPeriodLabels(periods),
         minPlotWidth: minBarPlotWidth(count, series.length),

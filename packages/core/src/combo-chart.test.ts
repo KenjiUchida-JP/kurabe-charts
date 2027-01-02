@@ -50,7 +50,7 @@ describe('createComboChart', () => {
         expect(order('[data-series-id="margin"]')).toBeGreaterThan(order('[data-series-id="sales"]'));
         expect(texts()).toEqual(expect.arrayContaining(['(million yen)', '(%)', 'Sales (left)', 'Margin (right)', '300', '2024-01']));
         expect(all('[data-axis="right"]').length).toBeGreaterThanOrEqual(2);
-        expect(find('svg').getAttribute('aria-label')).toBe('Sales (left axis, million yen), Margin (right axis, %)');
+        expect(find('svg').getAttribute('aria-label')).toBe('Combined chart of Sales (left axis, million yen), Margin (right axis, %), 2024-01 to 2024-05');
     });
 
     it('draws both units smaller than the numbers of the axes', () => {
@@ -117,10 +117,10 @@ describe('createComboChart', () => {
 
     it('describes a series without data and an empty chart', () => {
         const chart = createComboChart(container, chartOf([sales, { ...margin, data: rows([null]) }]));
-        expect(find('svg').getAttribute('aria-label')).toBe('Sales (left axis, million yen), Margin (right axis, %, no data)');
+        expect(find('svg').getAttribute('aria-label')).toBe('Combined chart of Sales (left axis, million yen), Margin (right axis, %, no data), 2024-01 to 2024-05');
 
         chart.update(chartOf([{ ...sales, data: [] }, { ...margin, data: [] }]));
-        expect(find('svg').getAttribute('aria-label')).toBe('Sales (left axis, million yen), Margin (right axis, %): no data');
+        expect(find('svg').getAttribute('aria-label')).toBe('Combined chart of Sales (left axis, million yen), Margin (right axis, %), no data');
         expect(texts()).toContain('No data to show');
     });
 

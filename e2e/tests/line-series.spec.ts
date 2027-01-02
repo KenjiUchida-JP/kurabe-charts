@@ -81,7 +81,7 @@ for (const variant of variants) {
                         await chart.setContainerWidth(width);
                         const inspection = await chart.inspect();
                         expect(inspection.drawing.width).toBe(inspection.available);
-                        expect(inspection.drawing.label).toBe(`${names.join(', ')} (${unit})`);
+                        expect(inspection.drawing.label).toContain(`Line chart of ${names.join(', ')} (${unit}), 20`);
                         expect(inspection.series.map(({ id }) => id)).toEqual(Object.keys(lines));
                         expectTextsApart(inspection);
                         expectLegendReadable(inspection, names);

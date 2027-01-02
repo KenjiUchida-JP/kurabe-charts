@@ -27,6 +27,7 @@ export const drawBarSample = (draw: Draw, style: SeriesStyle, x: number, middle:
     drawBars(draw, style, [{ x, y: middle - LEGEND_BAR_SIZE / 2, width: LEGEND_BAR_SIZE, height: LEGEND_BAR_SIZE }]);
 
 const BAR_CHART: ChartKind<BarChartOptions, BarPlan> = {
+    name: 'Bar chart',
     assertOptions: assertBarChartOptions,
     plan: planBarChart,
     stops: barStops,

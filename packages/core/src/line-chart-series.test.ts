@@ -154,7 +154,7 @@ describe('several series drawn by createLineChart', () => {
         expect(entryOf('a').textContent).toBe('Name of a (no data)');
         expect(entryOf('b').textContent).toBe('Name of b');
         expect(entryOf('c').textContent).toBe('Name of c (no data)');
-        expect(find('svg').getAttribute('aria-label')).toBe('Name of a (no data), Name of b, Name of c (no data) (million yen)');
+        expect(find('svg').getAttribute('aria-label')).toBe('Line chart of Name of a (no data), Name of b, Name of c (no data) (million yen), 2024-01 to 2024-03');
     });
 
     it('shows the empty state with the names when no series has a value', () => {
@@ -166,7 +166,7 @@ describe('several series drawn by createLineChart', () => {
             '(million yen)',
             'No data to show',
         ]);
-        expect(find('svg').getAttribute('aria-label')).toBe('Name of a, Name of b (million yen): no data');
+        expect(find('svg').getAttribute('aria-label')).toBe('Line chart of Name of a, Name of b (million yen), no data');
     });
 
     it('keeps the full text of a shortened name in a title', () => {

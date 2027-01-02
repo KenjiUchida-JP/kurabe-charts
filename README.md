@@ -346,7 +346,7 @@ In React, pass the same object as `timeRange={range}`, and keep it outside the c
 - **With `observationInterval`, whole months or years are compared**, because each row stands for one. The month or year that contains `end` is the last one shown, and the given length is the number of them. Rows dated at the start and at the end of the same month are therefore shown together. With `observationInterval: 'year'`, `months` must be a multiple of 12.
 - Without `observationInterval`, times are compared as instants: a row later on the day of `end` than `end` itself is not shown. From the last day of a month, the chart counts back to the last day of a month, so one year up to February 28, 2025 starts after February 29, 2024. A day that the earlier month does not have becomes its last day.
 - Make `end` and the times of the rows at midnight in UTC, such as `new Date('2025-02-28')`. A date made at local midnight can be on another day in UTC, or an hour off after a clock change, so without `observationInterval` a row at the start of the range may be included by mistake. In Tokyo, rows at local month ends up to February 28, 2025 would include February 29, 2024 in one year.
-- The axes, the legend and the tooltip follow the rows inside the range, as if you had passed only those. The time axis runs from the first to the last of these rows, so it can be shorter than the range. Missing values, months without a row and `breakBefore` cut the line as before, and a value whose neighbours are outside the range is drawn as a point.
+- The axes, the legend, the tooltip and the [summary for screen readers](#reading-a-chart-with-assistive-technology) follow the rows inside the range, as if you had passed only those. The time axis runs from the first to the last of these rows, so it can be shorter than the range. Missing values, months without a row and `breakBefore` cut the line as before, and a value whose neighbours are outside the range is drawn as a point.
 - A series without a value in the range has "(no data)" after its name, and when no series has one, the chart shows "No data to show".
 - Without `timeRange`, all rows are shown. Your `data` arrays are not changed, and rows outside the range are still checked for invalid values.
 - Going back to an earlier range at the same width draws the same chart again. A tooltip closes when its time is no longer in the range.
@@ -547,11 +547,28 @@ Line, bar and combined charts have a tooltip with the values of one time, exact 
 - A chart with bars lets you select every period that has a place. A line chart, and a combined chart without bars, let you select every time that has a row in any series, including rows with `null`. A month without any row cannot be selected there.
 - Names and units are always shown as text. HTML in them is not interpreted.
 - Each chart with a tooltip and a value can be focused, which adds one Tab stop per chart. On a page with many charts, such as one in every row of a table, turn the tooltip off where it is not needed.
-- The values are not announced to screen readers yet.
+- Screen readers get the same values. See [Reading a chart with assistive technology](#reading-a-chart-with-assistive-technology).
 - The tooltip reads the `data` arrays again when it is used. Do not change them in place; pass new arrays to `update` (or new props).
 - The tooltip is shown only while a part of the selected time can be seen inside the plot. It closes, or does not open, when scrolling or a container cuts that place off, even if the legend or the time axis is still in view. Elements drawn on top of the chart, such as a sticky header, are not taken into account, and neither are `clip-path` or the inside of a closed shadow root that the chart is slotted into.
 - The tooltip stays inside the window, also from a container with `overflow: hidden`. One that is taller than the window, as with many long names on a low screen, is cut off at the bottom. In a chart that is wider than its container, a sideways swipe scrolls instead of moving the tooltip; a tap still selects.
 - The tooltip uses the `Canvas` and `CanvasText` colors of the browser. If you set `--kurabe-chart-background`, it uses that background and the text color of the chart.
+
+### Reading a chart with assistive technology
+
+Line, bar and combined charts need no setting for screen readers. The summary is the accessible name of the chart, and a chart with a tooltip and a value is a slider whose value is the selected time.
+
+| What | Example |
+| --- | --- |
+| Summary | `Combined chart of Sales (left axis, 億円), Margin (right axis, %), 2025-01 to 2025-06` |
+| Selected time | `2025-02; Sales: 1.28 億円; Margin: 0.8 %` |
+
+- **The summary** has the kind of the chart, every series with its unit, and the first and the last time that are shown. In a combined chart, it also says which axis each series uses. It follows `timeRange` and every update. A series without a value is marked "no data", and when no series has one, "no data" stands in place of the period.
+- **The selected time** has the name, the value and the unit of every series, written as in the tooltip, also with `fractionDigits`. "missing" and "not observed" mean the same as there, so a missing value never reads as `0`.
+- Move to the chart with Tab, which selects the time that was selected last, or the latest one. The [keys of the tooltip](#reading-exact-values) then move between the times. As in the table there, Page Up goes back and Page Down goes forward, which is the other way round than in many sliders.
+- Before a time is selected and after the tooltip is closed, the chart says "No time selected". It also does when a new range leaves the selected time out, so no old value stays behind. A time that the keyboard selected can still be read while its tooltip is not shown, which is where the page cuts it off or scrolls it away, and after the mouse leaves the chart. An update then changes the values without opening the tooltip, and Left and Right go on from that time and open it. Pointing at another time selects that one instead.
+- With `tooltip: false`, the chart is an image with the same summary. It cannot be focused, and its values cannot be read one by one. Give readers a table of the numbers where they need them.
+- A sparkline is an image that is named after its series, unit and latest value. It adds no Tab stop.
+- The words of the chart, such as "missing", are in English.
 
 ## Using the charts in React
 

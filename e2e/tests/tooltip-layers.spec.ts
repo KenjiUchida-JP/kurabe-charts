@@ -44,7 +44,7 @@ const draw = (page: Page, dataset: 'months1200' | 'points100k') =>
     }, dataset);
 
 const tooltipOf = (page: Page) => page.locator('[data-kurabe-tooltip]');
-const drawingOf = (page: Page) => page.locator('#chart svg[role="img"]');
+const drawingOf = (page: Page) => page.locator('#chart svg[aria-label]');
 
 /** Points the mouse at a share of the width of the drawing. */
 const hover = async (page: Page, share: number) => {

@@ -49,7 +49,7 @@ describe('createBarChart', () => {
 
         expect(barCount('a')).toBe(3);
         expect(texts()).toEqual(expect.arrayContaining(['Name of a', '(million yen)', '2024-01', '2024-04', '0', '120']));
-        expect(find('svg').getAttribute('aria-label')).toBe('Name of a (million yen)');
+        expect(find('svg').getAttribute('aria-label')).toBe('Bar chart of Name of a (million yen), 2024-01 to 2024-04');
         expect(container.querySelector('[data-legend-of]')).toBeNull();
     });
 
@@ -110,7 +110,7 @@ describe('createBarChart', () => {
         createBarChart(container, chartOf(seriesOf('a', values)));
 
         expect(texts()).toEqual(['Name of a', '(million yen)', 'No data to show']);
-        expect(find('svg').getAttribute('aria-label')).toBe('Name of a (million yen): no data');
+        expect(find('svg').getAttribute('aria-label')).toBe('Bar chart of Name of a (million yen), no data');
         expect(container.querySelector('[data-series-id]')).toBeNull();
     });
 
