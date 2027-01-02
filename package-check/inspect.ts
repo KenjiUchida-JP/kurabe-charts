@@ -251,8 +251,8 @@ const checkClientDirective = (manifest: Json, files: Files): string[] => {
 };
 
 // The README of a published version cannot be changed, and readers open it on the page of the package on npm.
-const UNPUBLISHED_NOTICE = /\bunpublished\b|(?:\bnot|n['’]t)\s+(?:yet\s+)?(?:(?:been\s+)?published|(?:available\s+)?on\s+npm)\b|未公開|公開(?:し|され)ていません/i;
-const BUILD_FROM_REPOSITORY = /\bgit clone\b|\bbuild:packages\b|\bpnpm\b[^\n]*\bpack\b|\.tgz\b/;
+export const UNPUBLISHED_NOTICE = /\bunpublished\b|(?:\bnot|n['’]t)\s+(?:yet\s+)?(?:(?:been\s+)?published|(?:available\s+)?on\s+npm)\b|未公開|公開(?:し|され)ていません/i;
+export const BUILD_FROM_REPOSITORY = /\bgit clone\b|\bbuild:packages\b|\bpnpm\b[^\n]*\bpack\b|\.tgz\b/;
 
 const checkReadme = (files: Files): string[] => {
     const content = files.get('README.md');

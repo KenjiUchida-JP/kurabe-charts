@@ -10,7 +10,7 @@
 | 認証 | `npm login` で得る 2 時間のセッションと、公開のたびに求められる 2FA | 左と同じ。移した後は Trusted Publisher（OIDC）の短期の認証と、管理者の 2FA による承認 |
 | 長期間有効なトークン | 使わない。作らない | 使わない。作らない |
 
-初回を手元から行うのは、[Trusted Publisher を登録するには、パッケージが npm に存在している必要がある](https://github.com/npm/cli/blob/v11.21.0/docs/lib/content/commands/npm-trust.md)ためである。[staged publishing](https://docs.npmjs.com/staged-publishing) は未公開のパッケージにも使えるが、承認の前に仮の版 `0.0.0-stage` が一般に公開されるので使わない。2FA を省けるトークンでの直接の公開は、npm が [2027-02-28 を目標に終了する](https://github.blog/changelog/2026-12-14-npm-ending-bypass-2fa-direct-publishing-feb-28-2027-whats-next-ga/)予定で、2FA による手元からの公開はその後も使える。
+初回を手元から行うのは、[Trusted Publisher を登録するには、パッケージが npm に存在している必要がある](https://github.com/npm/cli/blob/v11.21.0/docs/lib/content/commands/npm-trust.md)ためである。手元からの公開に [staged publishing](https://docs.npmjs.com/staged-publishing) は使わない。公開するのは[手順 2](#2-公開するファイルを作る) で検査したファイルそのもので、`npm publish` のたびに 2FA を求められるので、別の承認の段階を足しても確かめられることが増えないためである。2FA を省けるトークンでの直接の公開は、npm が [2027-02-28 を目標に終了する](https://github.blog/changelog/2026-12-14-npm-ending-bypass-2fa-direct-publishing-feb-28-2027-whats-next-ga/)予定で、2FA による手元からの公開はその後も使える。
 
 手元から公開した版には、どのソースから作られたかを示す来歴（provenance）が付かない。代わりに、公開したファイルがタグから作ったものと同じであることを、ハッシュで確かめる。
 
@@ -42,7 +42,7 @@ npm org ls kurabe-charts --registry https://registry.npmjs.org/
 - 用途、導入方法、最小例、対応環境の説明が、公開する版と合っている。
 - リンク（日本語の案内を含む）を開き、参照先に届く。
 
-README がないこと、相対パスのリンクや画像、未公開という案内、リポジトリから作る手順、ルートの `README.md` と異なる最小例は、配布物の検証が見つける。ルートの `README.md` と `README.ja.md` はリポジトリの文書で、この時点では「未公開」の案内のままにし、[公開後に更新する](#6-利用者向けの案内を更新する)。
+README がないこと、相対パスのリンクや画像、未公開という案内、リポジトリから作る手順、ルートの `README.md` と異なる最小例は、配布物の検証が見つける。ルートの `README.md` と `README.ja.md` はリポジトリの文書で、変更が必要なら[公開後に更新する](#6-利用者向けの案内を更新する)。
 
 続けて、次の順に進める。
 
@@ -80,7 +80,23 @@ pnpm npm-release status ../kurabe-charts-v0.1.0
 
 npm の状態を調べ、公開してよい場合だけ、次に実行する `npm publish` を 1 つ表示する。表示されたコマンドをそのまま実行し、2FA で承認する。終わったら `status` を再び実行する。1 回目は core、2 回目は react の公開が表示され、3 回目は公開後の確認に進むよう表示される。
 
-公開の直後は、npm に反映されるまで `absent` と表示されることがある。数分待って `status` を実行し直す。
+### 受け付けの後、npm の処理を待つ
+
+`npm publish` が依頼を受け付けると、`+ @kurabe-charts/core@0.1.0` のように版を表示して正常に終わる（HTTP 202、`Your package is being processed`）。npm はその後で非同期に処理し、[版を検査してから導入できるようにする](https://blog.github.com/changelog/2026-07-28-npm-publish-time-malware-scanning-and-dual-use-metadata/)ので、版はまだ導入できないことがある。承認の操作は要らない。この間の `status` は `absent` と表示し、**同じ版の公開コマンドをもう一度表示することがある。受け付けられた版の `npm publish` はやり直さない。** 数分おきに `status` を実行し直し、`same` になってから次に進む。処理が終わるまで、その版には `npm deprecate` も取り消しも使えない。
+
+検査は通常 5 分ほどで終わるが、15 分以上かかることもある。15 分を超えても `absent` のままなら、公開し直さずに、npm からの通知と [npm の稼働状況](https://status.npmjs.org/)を確かめる。
+
+- 受け付けられていれば、手動の審査で保留されている可能性があるので待つ。長引く場合は npm に問い合わせる。
+- 拒否された場合は、ファイルの内容に原因があるとして[中止し](#4-途中で止まったとき)、次の版にする。
+- `npm publish` がエラーで終わって受け付けられたか分からない場合は、通知がなく `absent` のままなら、受け付けられていないとみなして[再開の条件](#4-途中で止まったとき)を確かめる。
+
+0.1.0 の公開で観察した経過は次のとおりである。時間の目安であり、npm が保証する値ではない。
+
+- 新しいパッケージは、処理の間、仮の版 `0.0.0-stage` だけが一般に見える。公開後もこの版は残るが、`latest` は公開した版を指す。
+- core は、版の情報が出るまで約 4 分かかり、ファイル本体を取得できたのはその約 2 分後だった。
+- react は、ファイル本体を取得できるまで約 5 分かかった。
+
+`status` が `same` と表示しても、ファイル本体を取得できるまでは導入に失敗する。その間に `verify` が失敗した場合は、時間を置いてやり直す。
 
 `packages/` のフォルダで `npm publish` や `pnpm publish` を実行すると、失敗して終わる。検証していないファイルの公開を防ぐためなので、`--ignore-scripts` を付けて避けない。
 
@@ -90,8 +106,8 @@ npm の状態を調べ、公開してよい場合だけ、次に実行する `np
 
 | `status` の結果 | 意味 | すること |
 |---|---|---|
-| core も react も `absent` | 何も公開されていない | 原因がログインの期限切れや通信の失敗なら、表示されたコマンドで再開する |
-| core が `same`、react が `absent` | core だけが公開された | 下の「再開してよい条件」をすべて満たせば、react の公開から再開する |
+| core も react も `absent` | npm にこの版がない。公開されていないか、受け付けた版を npm が処理している | `npm publish` が受け付けられていれば、[処理を待つ](#受け付けの後npm-の処理を待つ)。受け付けられておらず、原因がログインの期限切れや通信の失敗なら、表示されたコマンドで再開する |
+| core が `same`、react が `absent` | core は公開された。react は、公開されていないか、処理中である | react の `npm publish` が受け付けられていれば、処理を待つ。そうでなく、下の「再開してよい条件」をすべて満たせば、react の公開から再開する |
 | core も react も `same` | 両方が公開された | [公開後の確認](#5-npm-から導入して確かめる)に進む |
 | どちらかが `unknown` | npm の状態が分からない | 何も公開しない。[npm の稼働状況](https://status.npmjs.org/)を確かめ、答えが得られてから `status` をやり直す |
 | どちらかが `different` | 承認したものと違う内容が公開されている | 中止する。誰が公開したかを npm のページとアカウントで調べる。覚えがなければ、npm のパスワードと 2FA を見直し、npm に連絡する |
@@ -139,14 +155,7 @@ pnpm npm-release verify ../kurabe-charts-v0.1.0
 
 ここで更新するのはリポジトリの文書である。配布物の README は公開した版に固定されていて、この手順では変わらない。直すときは次の版にする。
 
-案内は、**両方のパッケージで手順 5 が成功した後**に、1 つの PR でまとめて更新する。core だけが公開された段階や、`verify` が終わる前には変えない。初回の公開では、次を更新する。
-
-- `README.md` と `README.ja.md`: 「未公開」の表示を消し、導入の手順を `pnpm add @kurabe-charts/react` と `pnpm add @kurabe-charts/core` に置き換える。リポジトリから作る手順と `overrides` を消す。
-- `package-check/readme.test.ts`: 「未公開」の表示と、リポジトリから作る手順を求めるテストを、新しい案内に合わせる。
-- `SECURITY.md`: 「Supported versions」から、公開前についての記述を消す。
-- `CONTRIBUTING.md` と `docs/SECURITY.md`: 未公開を前提とする記述を直す。
-
-2 回目以降は、README の版や使い方が変わる場合だけ更新する。
+案内は、README に書く版や使い方が変わる場合だけ更新する。**両方のパッケージで手順 5 が成功した後**に、1 つの PR でまとめて直す。core だけが公開された段階や、`verify` が終わる前には変えない。
 
 ## GitHub Actions からの公開に移すとき
 

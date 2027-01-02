@@ -7,7 +7,7 @@ A TypeScript charting library for comparing values without misreading them, with
 - **React:** [install it and show your first line chart](#getting-started). It needs React 19 (`react@^19.0.0`), a bundler such as Vite and a recent browser ([supported environments](#supported-environments)).
 - **Without React:** use [the core package](#without-react-the-core-package).
 
-> **Status:** Early development. The packages are not published to npm yet, so `pnpm add @kurabe-charts/react` does not work yet. [Getting started](#getting-started) shows how to use packages that you build from this repository.
+> **Status:** Early development. The packages are published to npm as 0.x versions: [`@kurabe-charts/react`](https://www.npmjs.com/package/@kurabe-charts/react) and [`@kurabe-charts/core`](https://www.npmjs.com/package/@kurabe-charts/core).
 
 ## What it draws
 
@@ -23,44 +23,13 @@ These steps add a line chart to an existing React app. The examples are written 
 
 ### 1. Install the React package
 
-**Once the packages are published to npm** (not yet), this one command will be all you need. It also installs the core package. With npm or Yarn, use their command to add a package.
-
-```sh
-pnpm add @kurabe-charts/react
-```
-
-**Until then**, build the two packages from this repository and add them to your app as files. You need Git, [Node.js](https://nodejs.org/) at the version in [.node-version](.node-version) and [pnpm](https://pnpm.io/installation) at the version in the `packageManager` field of [package.json](package.json). These steps use pnpm 10.5.1 or later in your app too, and have not been checked with npm or Yarn. In an app that uses npm or Yarn, `pnpm add` would add a second lock file, so try the steps in a new app that you create with pnpm.
-
-Run these commands in the folder that holds the folder of your app, so that your app, `kurabe-charts` and `kurabe-charts-tarballs` stand side by side:
-
-<!-- example: pack -->
-
-```sh
-git clone https://github.com/KenjiUchida-JP/kurabe-charts.git
-cd kurabe-charts
-pnpm install --frozen-lockfile
-pnpm build:packages
-pnpm --filter "./packages/*" pack --pack-destination ../kurabe-charts-tarballs
-```
-
-The React package asks for the core package by its version number, which is not on npm. Tell pnpm to take it from the file: add these lines to `pnpm-workspace.yaml` in the root folder of your app. Create the file if there is none, and if it already has `overrides`, add only the second line under it.
-
-<!-- example: override -->
-
-```yaml
-overrides:
-    '@kurabe-charts/core': file:../kurabe-charts-tarballs/kurabe-charts-core-0.1.0.tgz
-```
-
-Then, in the folder of your app:
+Run this in the folder of your app. It also installs the core package. With npm or Yarn, use their command to add a package.
 
 <!-- example: add-react -->
 
 ```sh
-pnpm add ../kurabe-charts-tarballs/kurabe-charts-react-0.1.0.tgz
+pnpm add @kurabe-charts/react
 ```
-
-The paths assume an app that is not part of a larger pnpm workspace. After the packages are published, remove the override and run `pnpm add @kurabe-charts/react`.
 
 ### 2. Show a line chart
 
@@ -120,12 +89,12 @@ If the page stays empty or the chart shows an error, see the console of the brow
 
 The core package draws the same charts in any page that is built with a bundler such as Vite. It does not need React.
 
-Once the packages are published to npm (not yet), install it with `pnpm add @kurabe-charts/core`. Until then, run the commands that build the packages in [step 1](#1-install-the-react-package), and then run this in the folder of your app. It needs no override.
+Run this in the folder of your app:
 
 <!-- example: add-core -->
 
 ```sh
-pnpm add ../kurabe-charts-tarballs/kurabe-charts-core-0.1.0.tgz
+pnpm add @kurabe-charts/core
 ```
 
 Put an element for the chart in your page:
